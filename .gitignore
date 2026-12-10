@@ -1,0 +1,16 @@
+node_modules/
+dist/
+addons/slidevideo/runtime/
+coverage/
+.env
+.env.*
+!.env.example
+.slidevideo/
+runs/
+artifacts/
+*.log
+.DS_Store
+.venv/
+.jj/
+/.worktrees/
+/website/media/

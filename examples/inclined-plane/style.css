@@ -1,0 +1,293 @@
+.slidev-vclick-target {
+  transition: opacity 200ms ease, transform 200ms ease !important;
+}
+
+.slidev-vclick-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(4px) !important;
+}
+
+/* Hero & illustration glass frame */
+.ip-hero-card {
+  background: rgba(18, 24, 62, 0.84);
+  border: 1px solid rgba(129, 140, 248, 0.36);
+  border-radius: 15px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 14px 32px rgba(7, 10, 28, 0.38);
+}
+
+.ip-hero-img-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(165, 180, 252, 0.24);
+  height: 216px;
+}
+
+.ip-hero-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ip-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.ip-stat-chip {
+  background: rgba(11, 16, 44, 0.88);
+  border: 1px solid rgba(99, 102, 241, 0.32);
+  border-radius: 9px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ip-stat-label {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #a5b4fc;
+  white-space: nowrap;
+}
+
+.ip-stat-val {
+  font-family: var(--ob-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.ip-stat-val.amber { color: #f6c453; }
+.ip-stat-val.cyan { color: #38bdf8; }
+.ip-stat-val.emerald { color: #2dd4bf; }
+.ip-stat-val.coral { color: #fb7185; }
+
+/* Prussian blueprint diagram stage */
+.ip-stage {
+  background-color: #141c44;
+  background-image:
+    linear-gradient(rgba(129, 140, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(129, 140, 248, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border: 1px solid #3c4d8c;
+  border-radius: 14px;
+  padding: 10px 13px;
+  color: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 10px 26px rgba(22, 29, 66, 0.14);
+}
+
+.ip-stage svg text {
+  font-family: var(--ob-mono);
+  font-size: 12.5px;
+  line-height: 1;
+}
+
+.ip-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--ob-mono);
+  font-size: 10.5px;
+  color: #a5b4fc;
+  border-bottom: 1px solid rgba(129, 140, 248, 0.22);
+  padding-bottom: 5px;
+}
+
+.ip-legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: var(--ob-mono);
+  font-size: 10.5px;
+}
+
+.ip-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+
+/* Frosted vellum & observatory step cards */
+.ip-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ip-step-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(99, 102, 241, 0.24);
+  border-radius: 11px;
+  padding: 9px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: 0 6px 18px rgba(22, 29, 66, 0.05);
+}
+
+.surface-observatory .ip-step-card {
+  background: rgba(22, 30, 72, 0.84);
+  border-color: rgba(129, 140, 248, 0.34);
+  color: #f6f8ff;
+  box-shadow: 0 10px 24px rgba(8, 11, 30, 0.28);
+}
+
+.ip-step-card.accent-coral {
+  border-left: 4px solid #e11d48;
+}
+
+.ip-step-card.accent-cyan {
+  border-left: 4px solid #0284c7;
+}
+
+.ip-step-card.accent-amber {
+  border-left: 4px solid #d97706;
+}
+
+.ip-step-card.accent-emerald {
+  border-left: 4px solid #0d9488;
+}
+
+.surface-observatory .ip-step-card.accent-amber {
+  border-left-color: #f6c453;
+}
+
+.surface-observatory .ip-step-card.accent-emerald {
+  border-left-color: #2dd4bf;
+}
+
+.ip-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ip-step-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+.ip-step-body {
+  font-size: 13.5px;
+  line-height: 1.36;
+  color: #3f4a6e;
+}
+
+.surface-observatory .ip-step-body {
+  color: #d1dbf5;
+}
+
+.ip-math-pill {
+  font-family: var(--ob-mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(67, 56, 202, 0.09);
+  color: #1e1b4b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.surface-observatory .ip-math-pill {
+  background: rgba(129, 140, 248, 0.18);
+  color: #eef2ff;
+}
+
+.ip-formula-banner {
+  font-family: var(--ob-mono);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: rgba(11, 16, 44, 0.9);
+  color: #f8fafc;
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.ip-trap-card {
+  background: rgba(255, 241, 242, 0.92);
+  border: 1px solid #fda4af;
+  border-left: 4px solid #e11d48;
+  border-radius: 11px;
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ip-good-card {
+  background: rgba(240, 253, 250, 0.92);
+  border: 1px solid #5eead4;
+  border-left: 4px solid #0d9488;
+  border-radius: 11px;
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ip-meter-box {
+  background-color: #141c44;
+  background-image:
+    linear-gradient(rgba(129, 140, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(129, 140, 248, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border: 1px solid #3c4d8c;
+  border-radius: 14px;
+  padding: 13px 16px;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: 0 10px 26px rgba(22, 29, 66, 0.14);
+}
+
+.ip-bar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ip-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--ob-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ip-bar-track {
+  width: 100%;
+  height: 20px;
+  background: rgba(11, 16, 44, 0.85);
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(129, 140, 248, 0.28);
+}
+
+.ip-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+}

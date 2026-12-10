@@ -1,0 +1,123 @@
+name: Deploy website
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slidevideo-website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: website-release
+    env:
+      PROTECTED_PREVIEW: ${{ secrets.SLIDEVIDEO_SITE_PREVIEW_USERNAME != '' && secrets.SLIDEVIDEO_SITE_PREVIEW_PASSWORD != '' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check the deployment branch
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "Select main for website deployment." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.22.0
+          package-manager-cache: false
+      - name: Build the static site
+        run: |
+          set -euo pipefail
+          build_args=()
+          if [[ $PROTECTED_PREVIEW != true ]]; then build_args+=(--release); fi
+          node scripts/website/build.mjs "${build_args[@]}"
+          site_version=$(node -p 'require("./dist/website/release.json").version')
+          site_tag=$(node -p 'require("./dist/website/release.json").tag')
+          test "$(npm view "@slidevideo/cli@$site_version" version)" = "$site_version"
+          printf 'RELEASE_VERSION=%s\nRELEASE_TAG=%s\n' "$site_version" "$site_tag" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-${{ github.sha }}
+          path: dist/website/
+          if-no-files-found: error
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.SLIDEVIDEO_AWS_DEPLOY_ROLE }}
+          aws-region: us-east-1
+      - name: Deploy the site and verify it over HTTPS
+        env:
+          SITE_BUCKET: ${{ vars.SLIDEVIDEO_SITE_BUCKET }}
+          DISTRIBUTION: ${{ vars.SLIDEVIDEO_CLOUDFRONT_DISTRIBUTION }}
+          PREVIEW_USERNAME: ${{ secrets.SLIDEVIDEO_SITE_PREVIEW_USERNAME }}
+          PREVIEW_PASSWORD: ${{ secrets.SLIDEVIDEO_SITE_PREVIEW_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${SITE_BUCKET:?Set SLIDEVIDEO_SITE_BUCKET}"
+          : "${DISTRIBUTION:?Set SLIDEVIDEO_CLOUDFRONT_DISTRIBUTION}"
+          curl_args=(--silent --show-error --proto '=https')
+          if [[ -n $PREVIEW_USERNAME || -n $PREVIEW_PASSWORD ]]; then
+            : "${PREVIEW_USERNAME:?Set SLIDEVIDEO_SITE_PREVIEW_USERNAME}"
+            : "${PREVIEW_PASSWORD:?Set SLIDEVIDEO_SITE_PREVIEW_PASSWORD}"
+            curl_args+=(--basic --user "$PREVIEW_USERNAME:$PREVIEW_PASSWORD")
+          fi
+          status=$(curl "${curl_args[@]}" --output /dev/null --write-out '%{http_code}' https://slidevideo.io/guide.html)
+          if [[ $status == 401 ]]; then
+            echo "The website preview requires valid preview credentials." >&2
+            exit 1
+          fi
+          if [[ $PROTECTED_PREVIEW == true ]]; then
+            anonymous_status=$(curl --silent --show-error --proto '=https' --output /dev/null --write-out '%{http_code}' https://slidevideo.io/)
+            if [[ -z $PREVIEW_USERNAME || -z $PREVIEW_PASSWORD || $status != 200 || $anonymous_status != 401 ]]; then
+              echo "Preview content requires a working website login and HTTP 401 for anonymous visitors." >&2
+              exit 1
+            fi
+          fi
+
+          site=dist/website
+          grep -Fq "data-version=\"$RELEASE_VERSION\"" "$site/guide.html"
+          grep -Fq "id=\"version-$RELEASE_VERSION\"" "$site/changelog.html"
+
+          while IFS= read -r media_path; do
+            [[ -n $media_path ]] || continue
+            s3_key=${media_path#/}
+            content_type=$(aws s3api head-object --bucket "$SITE_BUCKET" --key "$s3_key" --query ContentType --output text)
+            if [[ $s3_key == *.vtt && $content_type != text/vtt* ]]; then
+              echo "Expected text/vtt ContentType on s3://$SITE_BUCKET/$s3_key, found $content_type." >&2
+              exit 1
+            fi
+          done < <(node -e 'for (const m of require("./dist/website/release.json").media ?? []) console.log(m);')
+
+          aws s3 sync "$site/" "s3://$SITE_BUCKET/" --delete --exclude 'media/*' --cache-control 'public, max-age=0, s-maxage=86400, must-revalidate' --only-show-errors
+          aws s3 cp "$site/" "s3://$SITE_BUCKET/" --recursive --exclude '*' --include '*.md' --content-type 'text/markdown; charset=utf-8' --cache-control 'public, max-age=0, s-maxage=86400, must-revalidate' --only-show-errors
+          aws s3 cp "$site/" "s3://$SITE_BUCKET/" --recursive --exclude '*' --include '*.txt' --content-type 'text/plain; charset=utf-8' --cache-control 'public, max-age=0, s-maxage=86400, must-revalidate' --only-show-errors
+          aws s3 cp "$site/examples/slidevideo.yaml" "s3://$SITE_BUCKET/examples/slidevideo.yaml" --content-type 'application/yaml; charset=utf-8' --cache-control 'public, max-age=0, s-maxage=86400, must-revalidate' --only-show-errors
+          aws s3 cp "$site/schemas/" "s3://$SITE_BUCKET/schemas/" --recursive --exclude '*' --include '*.json' --content-type 'application/json; charset=utf-8' --cache-control 'public, max-age=0, s-maxage=86400, must-revalidate' --only-show-errors
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"
+
+          curl --fail "${curl_args[@]}" https://slidevideo.io/ -o "$RUNNER_TEMP/index.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.io/examples.html -o "$RUNNER_TEMP/examples.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.io/guide.html -o "$RUNNER_TEMP/guide.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.io/changelog.html -o "$RUNNER_TEMP/changelog.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.io/llms.txt -o "$RUNNER_TEMP/llms.txt"
+          while IFS= read -r media_path; do
+            [[ -n $media_path ]] || continue
+            curl --fail --head "${curl_args[@]}" "https://slidevideo.io$media_path" > /dev/null
+          done < <(node -e 'for (const m of require("./dist/website/release.json").media ?? []) console.log(m);')
+          install="npm install --global @slidevideo/cli@$RELEASE_TAG"
+          grep -Fq "<code>$install</code>" "$RUNNER_TEMP/index.html"
+          grep -Fq "data-version=\"$RELEASE_VERSION\"" "$RUNNER_TEMP/guide.html"
+          grep -Fq "<code>$install</code>" "$RUNNER_TEMP/guide.html"
+          grep -Fq "id=\"version-$RELEASE_VERSION\"" "$RUNNER_TEMP/changelog.html"

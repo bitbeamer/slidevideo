@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SlideVideo | Turn your content into narrated videos</title>
+  <meta name="description" content="Turn PowerPoint (.pptx), Slidev Markdown, Mermaid and Excalidraw diagrams, live Playwright web apps, or screen clips into word-synced narrated MP4s (up to 4K) and interactive web bundles. Edit a line not a timeline, agent ready, runs local only.">
+  <link rel="canonical" href="{{canonicalUrl}}/">
+  <link rel="alternate" type="text/markdown" href="/index.md">
+  <link rel="describedby" href="/llms.txt" type="text/plain">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-6.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/instrument-serif-latin-2.woff2" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SlideVideo">
+  <meta property="og:title" content="SlideVideo | Turn your content into narrated videos">
+  <meta property="og:description" content="Turn PowerPoint, Slidev, Mermaid and Excalidraw diagrams, live web apps, or screen clips into word-synced narrated videos (up to 4K) and interactive web bundles. Edit a line not a timeline, agent ready, runs local only.">
+  <meta property="og:url" content="{{canonicalUrl}}/">
+  <meta property="og:image" content="{{canonicalUrl}}/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SlideVideo">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/site.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "{{canonicalUrl}}/#website",
+        "url": "{{canonicalUrl}}/",
+        "name": "SlideVideo",
+        "description": "Local CLI that turns PowerPoint (.pptx), Slidev Markdown, Mermaid and Excalidraw diagrams, live Playwright web apps, and screen clips into word-synced narrated MP4 videos (up to 4K) and interactive web bundles locally."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "{{canonicalUrl}}/#software",
+        "name": "SlideVideo",
+        "url": "{{canonicalUrl}}/",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows, Linux, macOS",
+        "softwareVersion": "{{version}}",
+        "description": "Turn your content—PowerPoint (.pptx), Slidev Markdown, Mermaid and Excalidraw diagrams, live Playwright web apps, or screen clips—into word-synced narrated MP4 videos (up to 4K) and interactive web bundles locally. Edit a line not a timeline, agent ready, runs local only.",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR",
+          "description": "Free and open source under the Apache License 2.0 (Apache-2.0): up to 4K MP4 and interactive web exports with no watermarks, all visual effects, PowerPoint, Slidev, Marp, Reveal.js, diagrams, Playwright flows, GitHub Action, Edge TTS, and BYO ElevenLabs."
+        }
+      }
+    ]
+  }
+  </script>
+  <!-- demo:start -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "SlideVideo overview",
+    "description": "Product overview rendered locally from a Slidev deck, live Excalidraw pipeline walkthrough, YAML storyboard, word-synced visual effects, and ElevenLabs narration.",
+    "thumbnailUrl": "{{canonicalUrl}}/media/slidevideo-overview-poster.jpg",
+    "contentUrl": "{{canonicalUrl}}/media/slidevideo-overview.mp4",
+    "uploadDate": "{{buildDate}}",
+    "duration": "PT2M48S",
+    "transcript": "SlideVideo is a local command-line tool that turns your existing decks, diagrams, and live web apps into crisp narrated videos, from 1080p up to 4K. Write plain sentences in a YAML storyboard, and let SlideVideo handle narration, timing, and recording. Great knowledge often goes unrecorded because of the microphone. Specialists dislike hearing their own voice, laptop headsets pick up room noise, and live speech locks a walkthrough to one speaker forever. Live screen recordings rot the moment a UI or number changes. In SlideVideo, you edit a single line instead of a timeline, and cached speech rebuilds your fresh cut in seconds. Here is the full pipeline on a live Excalidraw canvas. Start with any content you already own: Slidev, PowerPoint, Reveal.js, or Marp decks, Excalidraw, Mermaid, and SVG diagrams, live Playwright web apps, or MP4 clips. One slidevideo YAML storyboard drives cached speech, exact word timestamps, click reveals, camera pans, and annotations—all executed locally in Chromium and FFmpeg with zero cloud uploads. Ship wherever your audience watches: MP4 videos up to 4K with synced captions, instant browser previews via slidevideo play, or zero-MP4 interactive web bundles with clickable transcripts. Every visual cue locks to exact spoken words. Reveal elements on cue, emphasize terms with word-level marker highlights, isolate panels with spotlights, and glide across targets with smooth camera zoom. Because decks and storyboards are plain text, SlideVideo is built for coding agents. Hand raw notes or diagrams to Claude Code, Codex, or Cursor, run the bundled storyboard skill, and translate slides and narration together. Choose the voice engine that fits each project. Generate neural narration free with Edge TTS and zero API keys, or bring your own ElevenLabs key with EU residency support. SlideVideo makes shipping crisp, polished video as calm and repeatable as writing. Turn your content into guides you are ready to publish, and refresh any cut in minutes whenever details change. Install the CLI globally with npm and run slidevideo setup, or ask your coding agent to follow slidevideo.io/llms.txt. SlideVideo is free and open source under Apache 2.0, with zero watermarks."
+  }
+  </script>
+  <!-- demo:end -->
+</head>
+<body>
+  {{header}}
+  <main id="main">
+    <div class="stage-dark">
+      <section class="hero wrap" aria-labelledby="intro">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="dot" aria-hidden="true"></span>
+            Local CLI for Windows, macOS, and Linux
+          </p>
+          <h1 id="intro">
+            Turn your content<br>
+            <em>into narrated videos.</em>
+          </h1>
+          <p class="hero-lead">
+            Bring <a href="#powerpoint">PowerPoint</a>, <a href="#slidev">Slidev Markdown</a>, <a href="#slidev">Mermaid &amp; Excalidraw diagrams</a>, <a href="#webapp">live web apps</a>, or screen clips—and write what to say in plain YAML (or let your coding agent write it). SlideVideo generates the voiceover, syncs highlights, clicks, and camera pans to exact spoken words, and renders up to 4K MP4 or interactive web bundles locally on your machine.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-lime" href="#live-studio">See how it works</a>
+            <a class="btn btn-ghost" href="/guide.html">Quick start guide</a>
+          </div>
+
+          <div class="hero-install">
+            <pre class="command" data-copy-label="Copy installation command"><code>{{installCommand}}</code></pre>
+            <p class="hero-facts">
+              <span>Edit a line, not a timeline</span>
+              <span>Narration synced to content</span>
+              <span>Agent ready</span>
+              <span>Runs local only</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <!-- demo:start -->
+          <div class="monitor-frame">
+            <div class="monitor-topbar">
+              <div class="monitor-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="monitor-title">slidevideo-overview.mp4 · 1920x1080 · 2:48</span>
+              <span class="monitor-status">1080p MP4</span>
+            </div>
+            <figure class="demo-player" id="demo">
+              <video controls playsinline preload="metadata" width="1920" height="1080" poster="/media/slidevideo-overview-poster.jpg" aria-label="Play the SlideVideo overview video" aria-describedby="demo-caption">
+                <source src="/media/slidevideo-overview.mp4" type="video/mp4">
+                <track kind="captions" src="/media/slidevideo-overview.vtt" srclang="en" label="English" default>
+                <a href="/media/slidevideo-overview.mp4">Download the SlideVideo overview video</a>
+              </video>
+              <p class="video-error" role="status" hidden>The video could not load. <a href="/media/slidevideo-overview.mp4">Download the MP4</a> or read the transcript.</p>
+              <figcaption class="monitor-caption">
+                <div>
+                  <strong id="demo-caption">SlideVideo overview</strong>
+                  <span>Slidev deck, live Excalidraw camera walkthrough, word-synced effects, and ElevenLabs narration rendered locally.</span>
+                </div>
+                <a class="download-pill" href="/media/slidevideo-overview.mp4" download>Download MP4</a>
+                <details class="transcript-drawer">
+                  <summary>Read spoken transcript</summary>
+                  <p>SlideVideo is a local command-line tool that turns your existing decks, diagrams, and live web apps into crisp narrated videos, from 1080p up to 4K. Write plain sentences in a YAML storyboard, and let SlideVideo handle narration, timing, and recording. Great knowledge often goes unrecorded because of the microphone. Specialists dislike hearing their own voice, laptop headsets pick up room noise, and live speech locks a walkthrough to one speaker forever. Live screen recordings rot the moment a UI or number changes. In SlideVideo, you edit a single line instead of a timeline, and cached speech rebuilds your fresh cut in seconds. Here is the full pipeline on a live Excalidraw canvas. Start with any content you already own: Slidev, PowerPoint, Reveal.js, or Marp decks, Excalidraw, Mermaid, and SVG diagrams, live Playwright web apps, or MP4 clips. One slidevideo YAML storyboard drives cached speech, exact word timestamps, click reveals, camera pans, and annotations—all executed locally in Chromium and FFmpeg with zero cloud uploads. Ship wherever your audience watches: MP4 videos up to 4K with synced captions, instant browser previews via slidevideo play, or zero-MP4 interactive web bundles with clickable transcripts. Every visual cue locks to exact spoken words. Reveal elements on cue, emphasize terms with word-level marker highlights, isolate panels with spotlights, and glide across targets with smooth camera zoom. Because decks and storyboards are plain text, SlideVideo is built for coding agents. Hand raw notes or diagrams to Claude Code, Codex, or Cursor, run the bundled storyboard skill, and translate slides and narration together. Choose the voice engine that fits each project. Generate neural narration free with Edge TTS and zero API keys, or bring your own ElevenLabs key with EU residency support. SlideVideo makes shipping crisp, polished video as calm and repeatable as writing. Turn your content into guides you are ready to publish, and refresh any cut in minutes whenever details change. Install the CLI globally with npm and run slidevideo setup, or ask your coding agent to follow slidevideo.io/llms.txt. SlideVideo is free and open source under Apache 2.0, with zero watermarks.</p>
+                </details>
+              </figcaption>
+            </figure>
+          </div>
+          <!-- demo:end -->
+
+          <div class="hero-pipeline" role="group" aria-label="How SlideVideo works">
+            <div class="hero-pipeline-inputs">
+              <div class="hero-pipeline-item">
+                <span>Your content</span>
+                <strong><code>.pptx</code> · Slidev · diagrams · web apps</strong>
+              </div>
+              <div class="hero-pipeline-item">
+                <span>SlideVideo storyboard</span>
+                <strong>Voiceover + word-locked cues</strong>
+              </div>
+            </div>
+            <div class="hero-pipeline-arrow" aria-hidden="true">↓</div>
+            <div class="hero-pipeline-item hero-pipeline-output">
+              <span>Local output</span>
+              <strong>Up to 4K video with captions · interactive web bundle</strong>
+            </div>
+          </div>
+
+          <div class="monitor-frame release-stage-card">
+            <div class="monitor-topbar">
+              <div class="monitor-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="monitor-title">slidevideo.yaml · word-synced local build</span>
+              <span class="monitor-status">Up to 4K MP4</span>
+            </div>
+            <div class="release-stage-body">
+              <div class="release-stage-step">
+                <span class="step-tag">1. Content</span>
+                <strong>Slides, diagrams, web apps, or notes</strong>
+                <p>Combine PowerPoint <code>.pptx</code>, Slidev Markdown, Mermaid &amp; Excalidraw diagrams, and live Playwright flows.</p>
+              </div>
+              <div class="release-stage-step">
+                <span class="step-tag">2. Storyboard</span>
+                <strong>YAML + <code>validate</code> + agent skill</strong>
+                <p>Write spoken lines in <code>slidevideo.yaml</code>—or let a coding agent draft and verify them with <code>slidevideo validate</code>.</p>
+              </div>
+              <div class="release-stage-step">
+                <span class="step-tag">3. Local build</span>
+                <strong>Cached speech, capture, and mix</strong>
+                <p>Run <code>slidevideo build</code> locally—unchanged narration reuses cached speech so updates rebuild in seconds.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="signal-strip wrap" aria-label="Core capabilities">
+        <div class="signal-item">
+          <strong>Edit a line, not a timeline</strong>
+          <span>Change a sentence, slide, diagram, or UI step and rebuild in seconds with cached speech—no re-recording.</span>
+        </div>
+        <div class="signal-item">
+          <strong>Narration synced to content</strong>
+          <span>Step reveals, marker highlights, spotlights, and vector-sharp camera pans lock automatically to exact spoken words.</span>
+        </div>
+        <div class="signal-item">
+          <strong>Agent ready</strong>
+          <span>Ships with <code>SKILL.md</code>, <code>llms.txt</code>, JSON Schema, and <code>slidevideo validate</code> so Claude Code, Codex, and Cursor nail narrated MP4s on the first pass.</span>
+        </div>
+        <div class="signal-item">
+          <strong>Runs local only</strong>
+          <span>Zero cloud uploads and no account wall. Internal <code>.pptx</code> decks and <code>localhost</code> or VPN apps never leave your machine.</span>
+        </div>
+      </div>
+    </div>
+
+    <section id="why-no-mic" class="section paper-section" aria-labelledby="barriers-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">Why teams write videos instead of recording them</p>
+            <h2 id="barriers-heading">Recording takes too long—and goes out of date the moment you ship.</h2>
+          </div>
+          <p class="section-intro">
+            Live screen recordings force you to find a quiet room, nail every click in one take, and start over whenever a screen or number changes. Cloud AI video tools upload internal decks into $30–$90/seat editors. Writing a plain-text storyboard in SlideVideo solves both.
+          </p>
+        </div>
+
+        <div class="contrast-ribbon" aria-label="Workflow comparison">
+          <div class="contrast-bad">
+            <span class="ribbon-label">Live take or brittle ad-hoc script</span>
+            <p>Re-record the whole walkthrough when one button moves, fight room noise and misclicks, or burn LLM tokens debugging FFmpeg filtergraphs and Playwright timing drift.</p>
+          </div>
+          <div class="contrast-good">
+            <span class="ribbon-label">Written video in SlideVideo</span>
+            <p>Keep slides, Playwright flows, and narration in Git, check everything with <code>slidevideo validate</code>, preview in your browser, and rebuild changed lines in seconds with cached speech.</p>
+          </div>
+        </div>
+
+        <div class="barriers-grid">
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </div>
+            <h3>Outdated the day a UI changes</h3>
+            <p>Screen recordings fall behind the moment a button, price, or metric shifts. In SlideVideo, edit one YAML line or re-run one Playwright flow and rebuild with cached speech instead of reshooting.</p>
+          </article>
+
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 18h18"/><path d="M6 14l3-6 4 4 5-7"/><circle cx="18" cy="5" r="2" fill="#FF5A36" stroke="none"/></svg>
+            </div>
+            <h3>Brittle agent video scripts</h3>
+            <p>Without a dedicated engine, coding agents burn tokens fighting Playwright timing jitter, FFmpeg filtergraphs, and misaligned overlays. Bundled <code>SKILL.md</code>, JSON Schema, and <code>slidevideo validate</code> deliver a frame-accurate MP4 on the first pass.</p>
+          </article>
+
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <h3>Cloud uploads &amp; seat lock-in</h3>
+            <p>Cloud tools upload unreleased UIs and internal <code>.pptx</code> decks for $30–$90/seat/mo. SlideVideo runs locally against staging or <code>localhost</code> apps behind VPNs, keeps plain files in Git, and honors <code>DO_NOT_TRACK=1</code>.</p>
+          </article>
+
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/><path d="M3 3l18 18" stroke="#FF5A36" stroke-width="2.2"/></svg>
+            </div>
+            <h3>No microphone or studio gear</h3>
+            <p>Capable engineers, trainers, and specialists skip recording due to mic nerves, regional accents, tinny headsets, and noisy offices. Write clear sentences at any desk instead of hunting for a quiet booth.</p>
+          </article>
+
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 8v8"/><path d="M20 11v2"/></svg>
+            </div>
+            <h3>Speaker lock-in</h3>
+            <p>Live speech drifts in speed and tone between days. When one rule changes six months later, nobody can splice a sentence into another person's voice—whereas a written storyboard stays editable by anyone on the team.</p>
+          </article>
+
+          <article class="barrier-card">
+            <div class="barrier-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+            </div>
+            <h3>Broken video dubbing</h3>
+            <p>Dubbing a finished MP4 leaves English labels on screen while longer German or Spanish phrases overflow the cut. Translating slides and script together keeps every cue and scene duration aligned.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="live-studio" class="section studio-section" aria-labelledby="studio-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">Interactive storyboard simulator</p>
+            <h2 id="studio-heading">Watch spoken words drive the visuals. Revise and replay.</h2>
+          </div>
+          <p class="section-intro">
+            In video editors, changing one sentence breaks every downstream timestamp. In SlideVideo, cues attach to spoken words instead of fixed frame numbers, so changing a sentence shifts every downstream highlight automatically. Try tweaking a recipe amount, updating a 3-minute PowerPoint pre-read after a board vote, or translating a guide below.
+          </p>
+        </div>
+
+        <div class="studio-shell">
+          <div class="studio-tabs" role="tablist" aria-label="Interactive scenarios">
+            <button type="button" id="studio-tab-recipe" role="tab" aria-selected="true" aria-controls="studio-panel" tabindex="0" class="studio-tab is-active" data-scenario="recipe">
+              <span class="tab-num">01</span>
+              <span>Baking recipe · sugar edit</span>
+            </button>
+            <button type="button" id="studio-tab-decision" role="tab" aria-selected="false" aria-controls="studio-panel" tabindex="-1" class="studio-tab" data-scenario="decision">
+              <span class="tab-num">02</span>
+              <span>3-min board .pptx · pre-read to decision</span>
+            </button>
+            <button type="button" id="studio-tab-translate" role="tab" aria-selected="false" aria-controls="studio-panel" tabindex="-1" class="studio-tab" data-scenario="translate">
+              <span class="tab-num">03</span>
+              <span>Software guide · full translation</span>
+            </button>
+          </div>
+
+          <div id="studio-panel" role="tabpanel" aria-labelledby="studio-tab-recipe">
+            <div class="studio-controls-bar">
+              <div class="variant-group" id="studio-variants" role="group" aria-label="Modify storyboard input">{{initialStudioVariants}}</div>
+              <button type="button" class="btn btn-lime btn-replay" id="studio-replay">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                <span>Play voice &amp; cues</span>
+              </button>
+            </div>
+
+            <div class="studio-grid">
+              <div class="studio-code-pane">
+                <div class="pane-header">
+                  <code>slidevideo.yaml · excerpt</code>
+                  <span id="studio-file-badge">ElevenLabs · Alice (British EN)</span>
+                </div>
+                <pre class="studio-yaml" id="studio-yaml-code" aria-live="polite">{{initialStudioYaml}}</pre>
+                <div class="studio-command-footer">
+                  <code>$ slidevideo build --storyboard slidevideo.yaml --run <span id="studio-run-name">runs/recipe-001</span></code>
+                </div>
+              </div>
+
+              <div class="studio-preview-pane">
+                <div class="preview-screen theme-culinary" id="studio-screen">
+                  <div class="preview-canvas" id="studio-canvas">{{initialStudioCanvas}}</div>
+                </div>
+
+                <div class="karaoke-bar">
+                  <div class="karaoke-meta">
+                    <span class="karaoke-status" id="studio-status">Ready · ElevenLabs · Alice (British EN)</span>
+                    <span class="karaoke-time" id="studio-time">0.0s / 4.6s</span>
+                  </div>
+                  <div class="progress-track" aria-hidden="true">
+                    <div class="progress-fill" id="studio-progress"></div>
+                    <div class="cue-pin" id="studio-cue-pin" style="left: 42%" title="Phrase cue fires here"></div>
+                  </div>
+                  <p class="spoken-line" id="studio-spoken-line">{{initialStudioSpoken}}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="floating-callout" aria-label="Update advantage">
+          <div class="callout-badge">When facts change</div>
+          <p>Board picked Option 2, recipe changed, or CLI flag renamed? Update the changed slide or line and build into a fresh run. Unchanged sentences automatically reuse cached speech in <code>.slidevideo/speech</code>, so you never re-record a 3-minute take.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="use-cases" class="section usecases-section" aria-labelledby="usecases-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">15 everyday workflows</p>
+            <h2 id="usecases-heading">What people publish when nobody has to speak into a headset.</h2>
+          </div>
+          <p class="section-intro">
+            Most people already hold the raw material for a helpful video: a slide deck, a silent screen capture, product safety copy, phone photos, or recipe notes. Removing live recording turns all of them into clear visual guides.
+          </p>
+        </div>
+
+        <div class="spotlight-trio" aria-label="Featured examples">
+          <article class="spotlight-card">
+            <div class="spotlight-art art-tutorial" aria-hidden="true">
+              <div class="mini-window">
+                <div class="mini-bar"><span></span><span></span><small>silent-capture.mp4</small></div>
+                <div class="mini-body">
+                  <div class="mini-code-line w70"></div>
+                  <div class="mini-code-line w50"></div>
+                  <div class="mini-highlight-box">Click "Generate token"</div>
+                </div>
+              </div>
+            </div>
+            <div class="spotlight-body">
+              <span class="domain-pill pill-work">Work &amp; software</span>
+              <h3>Silent screen clips become crisp tutorials</h3>
+              <p>Operating software while speaking live splits focus, so one misclick or stumbled phrase ruins the take. Capture the workflow in silence, then write clear steps at your own pace.</p>
+            </div>
+          </article>
+
+          <article class="spotlight-card">
+            <div class="spotlight-art art-qr" aria-hidden="true">
+              <div class="qr-card-mock">
+                <div class="qr-square">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <div class="qr-instructions">
+                  <strong>Step 2 · Wall bracket</strong>
+                  <small>Level the rail and hand-tighten both M6 bolts.</small>
+                  <div class="qr-wave">60s assembly guide · EN / DE / FR</div>
+                </div>
+              </div>
+            </div>
+            <div class="spotlight-body">
+              <span class="domain-pill pill-product">Physical products &amp; QR</span>
+              <h3>QR codes turn box inserts into 60-second guides</h3>
+              <p>Buyers skip folded paper inserts and tiny diagrams. Hardware and consumer brands turn CAD callouts, safety icons, and photos into clear spoken steps, and update specs without reshooting.</p>
+            </div>
+          </article>
+
+          <article class="spotlight-card">
+            <div class="spotlight-art art-home" aria-hidden="true">
+              <div class="recipe-mock">
+                <div class="recipe-step-tag">Step 3 · Hands-free</div>
+                <strong>Fold until glossy peaks hold</strong>
+                <p>Simmer 90 seconds. Keep heat on medium-low.</p>
+                <div class="recipe-pills"><span>Stove safe</span><span>No mic noise</span></div>
+              </div>
+            </div>
+            <div class="spotlight-body">
+              <span class="domain-pill pill-life">Home &amp; hands-free</span>
+              <h3>Hands-free help at the stove, table, or workbench</h3>
+              <p>Home cooks, board-game hosts, and vacation rental owners hand notes and phone photos to an AI assistant. Viewers follow along without scrolling past dense pages with busy hands.</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter use cases by category">
+          <button type="button" class="filter-btn is-active" aria-pressed="true" data-filter="all">All 12 use cases</button>
+          <button type="button" class="filter-btn" aria-pressed="false" data-filter="work">Work and software (6)</button>
+          <button type="button" class="filter-btn" aria-pressed="false" data-filter="product">Products and QR inserts (3)</button>
+          <button type="button" class="filter-btn" aria-pressed="false" data-filter="personal">Personal and hands-free (3)</button>
+        </div>
+
+        <div class="usecase-grid" id="usecase-grid">{{useCaseCards}}</div>
+      </div>
+    </section>
+
+    <section id="supported-slides" class="section inputs-section" aria-labelledby="inputs-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">All kinds of content</p>
+            <h2 id="inputs-heading">Bring PowerPoint, Slidev, Mermaid, Excalidraw, web apps, or rough notes.</h2>
+          </div>
+          <p class="section-intro">
+            You do not need a timeline editor before making your first video. Pick whichever starting point matches the slides, diagrams, notes, or running software on your desk.
+          </p>
+        </div>
+
+        <div class="inputs-grid">
+          <article id="powerpoint" class="input-card">
+            <div class="input-top">
+              <span class="format-badge">.pptx</span>
+              <span class="os-note">Windows desktop</span>
+            </div>
+            <h3>Existing PowerPoint decks</h3>
+            <p>Point SlideVideo at the <code>.pptx</code> presentation you already send before meetings. SlideVideo drives installed desktop PowerPoint, advances native animations, paints marker highlights, and mixes narration.</p>
+            <p class="input-foot">Requires desktop PowerPoint on Windows. <a href="/guide.html#prerequisites">See prerequisites</a>.</p>
+          </article>
+
+          <article class="input-card input-card-featured">
+            <div class="input-top">
+              <span class="format-badge">Coding agents · SKILL.md</span>
+              <span class="os-note">Claude Code, Codex &amp; Cursor</span>
+            </div>
+            <h3>The video engine for coding agents</h3>
+            <p>Hand notes, screenshots, or a local repo to your coding agent. With the bundled <a href="/guide.html#agent-skill"><code>SKILL.md</code></a>, <a href="/llms.txt"><code>llms.txt</code></a>, JSON Schema, and pre-flight <code>slidevideo validate</code>, agents produce frame-accurate MP4s (up to 4K) or interactive web bundles without wasting tokens on Playwright timing or FFmpeg glue.</p>
+            <div class="prompt-box">
+              <span class="prompt-label">Example prompt for your coding agent</span>
+              <p>"Write a widescreen Slidev <code>slides.md</code> deck from my notes and screenshots, run <code>slidevideo skill</code>, draft and <code>slidevideo validate</code> <code>slidevideo.yaml</code>, and build the MP4."</p>
+            </div>
+          </article>
+
+          <article id="slidev" class="input-card">
+            <div class="input-top">
+              <span class="format-badge">Slidev · Marp · Reveal.js · Diagrams</span>
+              <span class="os-note">Windows, macOS &amp; Linux</span>
+            </div>
+            <h3>Markdown decks &amp; vector diagrams</h3>
+            <p>Author Slidev, Marp, or Reveal.js decks and standalone Mermaid, Excalidraw, or SVG diagrams in plain text under Git. Pan and zoom vector-sharp across nodes, or run <code>slidevideo export --web</code> for a self-contained embeddable web player.</p>
+            <p class="input-foot"><a href="https://sli.dev/">Explore Slidev</a> · Themes, layouts, math, and diagrams render natively.</p>
+          </article>
+
+          <article id="webapp" class="input-card">
+            <div class="input-top">
+              <span class="format-badge">flows[] / .flow.mjs</span>
+              <span class="os-note">Windows, macOS &amp; Linux</span>
+            </div>
+            <h3>Live web app flows with Playwright</h3>
+            <p>Drive a real <code>localhost</code> or staging web app in Chromium with declarative YAML <code>flows[]</code> (or <code>.flow.mjs</code>), smooth cursor glides, click ripples, and live DOM highlights or spotlights. Run standalone or interleave directly with Slidev and PowerPoint slides.</p>
+            <p class="input-foot"><a href="/guide.html#live-web-app-flows">See live web app flows</a> · Supports <code>locale</code> and <code>storage_state</code> auth.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works" class="section workflow-section" aria-labelledby="workflow-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">Three commands on your machine</p>
+            <h2 id="workflow-heading">Generate speech, preview timing, and export up to 4K MP4 or web.</h2>
+          </div>
+          <p class="section-intro">
+            SlideVideo calculates speech durations and word alignment before recording a single frame, so slides hold until sentences finish and cues hit on time.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <section class="step-card" aria-labelledby="installation">
+            <span class="step-number">Step 1</span>
+            <h3 id="installation">Install once and check tools</h3>
+            <p>Requires Node.js 22.22.0 or later and npm. Interactive setup verifies FFmpeg, PowerPoint or Slidev support, Edge TTS (free, no API key), and optional ElevenLabs voices.</p>
+            <pre class="command" data-copy-label="Copy installation commands"><code>{{installCommand}}
+slidevideo setup</code></pre>
+            <p>Or ask your coding agent to walk you through setup step by step with approval before each action:</p>
+            <pre class="command" data-copy-label="Copy agent install prompt"><code>Install and verify SlideVideo by following {{canonicalUrl}}/llms.txt</code></pre>
+            <a class="text-link" href="/guide.html#prerequisites">Read host prerequisites</a>
+          </section>
+
+          <section class="step-card" aria-labelledby="prepare-storyboard">
+            <span class="step-number">Step 2</span>
+            <h3 id="prepare-storyboard">Validate and preview the storyboard</h3>
+            <p>Let your coding agent draft <code>slidevideo.yaml</code> with <code>slidevideo skill</code>, or write it directly. Catch schema, target, or cue errors upfront with <code>slidevideo validate</code>, then preview pacing, live web-app keyframes, and effects in the browser before rendering.</p>
+            <pre class="command" data-copy-label="Copy preview command"><code>slidevideo validate --storyboard slidevideo.yaml
+slidevideo play --storyboard slidevideo.yaml</code></pre>
+            <a class="text-link" href="/guide.html#storyboard">Inspect the full starter storyboard</a>
+          </section>
+
+          <section class="step-card" aria-labelledby="record-presentation">
+            <span class="step-number">Step 3</span>
+            <h3 id="record-presentation">Build and revise in fresh runs</h3>
+            <p>One command generates narration, resolves the schedule, captures the slides, and writes <code>final.mp4</code> into a fresh run directory (<code>runs/&lt;timestamp&gt;</code> by default, or pass <code>--run</code>). Unchanged sentences are cached in <code>.slidevideo/speech</code> and reused automatically across runs.</p>
+            <pre class="command" data-copy-label="Copy recording command"><code>{{recordCommand}}</code></pre>
+            <a class="text-link" href="/guide.html">Open the full user manual</a>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="open-source" class="section pricing-section" aria-labelledby="opensource-heading">
+      <div class="wrap">
+        <div class="section-header split-header">
+          <div>
+            <p class="section-kicker">Open source</p>
+            <h2 id="opensource-heading">Free, open source, and watermark-free.</h2>
+          </div>
+          <p class="section-intro">
+            Licensed under the Apache License 2.0 (<code>Apache-2.0</code>)—no seat fees, no upload quotas, no watermarks, and no account wall. Every feature is included for personal, commercial, and CI/CD use.
+          </p>
+        </div>
+
+        <div class="floating-callout" aria-label="Included features">
+          <div class="callout-badge">All features included</div>
+          <p>Up to 4K MP4 and interactive web exports, PowerPoint, Slidev, Marp, Reveal.js, diagrams, Playwright flows, GitHub Action, built-in Edge TTS, and bring-your-own ElevenLabs voices. <a class="text-link" href="/guide.html#install">Install SlideVideo</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  {{footer}}
+</body>
+</html>

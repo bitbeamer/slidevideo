@@ -1,0 +1,512 @@
+/* Artwork frames */
+.uno-art-frame {
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 18px 40px rgba(6, 14, 10, 0.42);
+  background: #0d1f18;
+}
+
+.ut-page:not(.is-felt) .uno-art-frame {
+  border-color: var(--ut-border);
+  box-shadow: 0 14px 32px rgba(24, 32, 28, 0.16);
+}
+
+.uno-art-frame img {
+  display: block;
+  width: 100%;
+  height: 330px;
+  object-fit: cover;
+}
+
+.challenge-frame img {
+  height: 295px;
+}
+
+.uno-art-frame figcaption {
+  padding: 10px 14px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  background: #132a21;
+  color: #d8e5dd;
+}
+
+/* Slide 2: Components breakdown */
+.deck-breakdown {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 0.85fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.deck-group {
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: var(--ut-linen-alt);
+  border: 1px solid var(--ut-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.deck-cards-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.deck-group h2 {
+  font-size: 21px;
+}
+
+.deck-group p {
+  margin-top: 6px;
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+
+/* Slide 3: Setup */
+.ut-split-copy ol {
+  list-style-type: decimal;
+  margin: 18px 0 0;
+  padding-left: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 18px;
+  line-height: 1.38;
+}
+
+.ut-split-copy ol li::marker,
+.ut-split-copy ul li::marker {
+  font-weight: 700;
+}
+
+.setup-note {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--ut-linen-alt);
+  border: 1px solid var(--ut-border);
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+
+.felt-stage {
+  padding: 26px 24px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 35%, #1d4033 0%, #132a21 75%);
+  color: var(--ut-cream);
+  min-height: 310px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 14px 32px rgba(18, 32, 24, 0.18);
+}
+
+.setup-piles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.pile-arrow {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #facc15;
+}
+
+.stage-caption {
+  margin: 20px auto 0 !important;
+  text-align: center;
+  font-size: 15.5px !important;
+  max-width: 36ch;
+  color: #cfe0d6 !important;
+}
+
+.opening-flips h3 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.flip-rules-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 15.5px;
+  line-height: 1.38;
+  color: #e4efe8;
+}
+
+.pill-suit {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-right: 6px;
+  border-radius: 6px;
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.pill-suit.red { background: var(--ut-red); color: #fff; }
+.pill-suit.wild { background: #0c1014; color: #facc15; border: 1px solid rgba(255, 255, 255, 0.25); }
+
+/* Slide 4: Turn overview */
+.ut-split-copy ul {
+  list-style-type: disc;
+  margin: 14px 0 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17.5px;
+  line-height: 1.36;
+}
+
+.turn-draw-box {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.turn-draw-box h2 {
+  font-size: 18px;
+  color: #fde047;
+}
+
+.turn-draw-box p {
+  margin-top: 5px;
+  font-size: 15.5px;
+}
+
+.turn-forbid {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(217, 45, 32, 0.24);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #fecaca;
+}
+
+.turn-board {
+  padding: 20px;
+  border-radius: 16px;
+  background: rgba(9, 21, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.discard-banner,
+.hand-tray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-label {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a9c1b4;
+}
+
+.hand-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+/* Slide 5: Action cards */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.action-tile {
+  padding: 16px 14px;
+  border-radius: 14px;
+  background: var(--ut-linen-alt);
+  border: 1px solid var(--ut-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.action-tile h2 {
+  margin-top: 12px;
+  font-size: 20px;
+}
+
+.action-tile p {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+/* Slide 6: Draw stacking versus */
+.versus-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.panel-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.status-chip {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+
+.chip-myth { background: rgba(217, 45, 32, 0.28); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
+.chip-official { background: rgba(21, 128, 61, 0.35); color: #bbf7d0; border: 1px solid rgba(74, 222, 128, 0.45); }
+
+.card-chain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.chain-op {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 15px;
+  font-weight: 700;
+  color: #a9bfb2;
+}
+
+.chain-result.bad {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(217, 45, 32, 0.25);
+  color: #fecaca;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.draw-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.draw-outcome strong {
+  font-size: 17px;
+  color: #fde047;
+}
+
+.draw-outcome span {
+  font-size: 13.5px;
+  color: #cbd5e1;
+}
+
+.versus-panel p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.38;
+}
+
+/* Slide 7: Wild Draw Four challenges */
+.challenge-grid {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.challenge-card {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--ut-linen-alt);
+  border: 1px solid var(--ut-border);
+  border-left: 5px solid var(--ut-green);
+}
+
+.challenge-card.innocent {
+  border-left-color: var(--ut-red);
+}
+
+.c-tag {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ut-ink);
+}
+
+.challenge-card p {
+  margin-top: 4px;
+  font-size: 15.5px;
+  line-height: 1.32;
+  color: var(--ut-ink);
+}
+
+/* Slide 8: Calling UNO */
+.going-out-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.going-out-box h2 {
+  font-size: 19px;
+  color: #fde047;
+}
+
+.going-out-box p {
+  margin-top: 6px;
+  font-size: 16px;
+}
+
+.last-draw-note {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 15px !important;
+}
+
+/* Slide 9: Scoring */
+.scoring-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: 22px;
+  align-items: stretch;
+}
+
+.score-tiers {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.score-tier {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ut-linen-alt);
+  border: 1px solid var(--ut-border);
+}
+
+.score-tier h3 {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 700;
+}
+
+.score-tier p {
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.score-example {
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: #132a21;
+  color: var(--ut-cream);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.example-kicker {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a9c1b4;
+}
+
+.example-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.score-example .ut-card-tag {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ut-cream);
+}
+
+.plus-sign {
+  font-family: "JetBrains Mono", "Liberation Mono", monospace;
+  font-size: 20px;
+  font-weight: 700;
+  color: #9bb5a6;
+}
+
+.total-pill {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #e5a000;
+  color: #18201c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.total-pill strong {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.total-pill span {
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.score-example p {
+  margin: 0;
+  font-size: 16px;
+  color: #d6e3db;
+}

@@ -1,0 +1,591 @@
+version: 1
+branding:
+  logo: ./slidevideo-logo.svg
+  title: SlideVideo
+  subtitle: Architecture
+  mode: frame
+  accent: "#D8FF69"
+  background: "#121C26"
+  text: "#F8FAFC"
+  font: sans
+voice:
+  provider: elevenlabs
+  # Alice — British, middle-aged female educator/presenter voice
+  voice: Xb7hH8MSUJpSbSDYk0k2
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.6
+    similarity_boost: 0.8
+    speed: 0.96
+narration:
+  - id: n-intro
+    text: "Welcome to a guided tour of SlideVideo's content options and architecture, captured across a single large vector whiteboard."
+
+  - id: n-overview
+    text: "Here is the complete system laid out on a canvas three times wider than a standard slide. Because SlideVideo drives camera pan and zoom live inside Chromium, we can dive deeply into every zone while keeping every line and label vector-sharp."
+
+  - id: n-sources
+    text: "Let us start on the top left with content options. A single storyboard can freely mix Slidev Markdown decks, native PowerPoint files, live Playwright web app flows, standalone MP4 clips, and deck-free title cards rendered straight to canvas."
+
+  - id: n-storyboard
+    text: "Moving across to the centre, everything is governed by one versioned storyboard YAML contract. It declares scenes, phrase or video-anchored cues, stateful camera moves, visual annotations, and frame-fixed branding, all validated against bundled fonts and SHA-256 input fingerprints before recording starts."
+
+  - id: n-timing
+    text: "Next, on the top right, speech synthesis and timing resolution happen entirely before capture. Edge TTS or ElevenLabs produces audio paired with exact alignment, and our pure TypeScript resolver compiles a single deterministic schedule with zero browser or provider leakage."
+
+  - id: n-adapters
+    text: "That resolved schedule flows down to the presentation adapters on the bottom left. Slidev and Playwright share one browser stage runtime that runs live vector camera transforms in Chromium and records exact DOM, SVG, and Shadow DOM geometry, while PowerPoint drives native Windows COM."
+
+  - id: n-compositor
+    text: "In the bottom centre, shared canvas painters render annotations and branding identically across Skia and the browser. Our sparse compositor streams only active dirty rectangles into FFmpeg, splices every scene type, mixes narration and clip audio, and optionally verifies encoded timing within one hundred milliseconds."
+
+  - id: n-outputs
+    text: "Finally, on the bottom right, that same storyboard ships to every delivery format: narrated MP4 videos with captions, instant local browser previews, static Slidev addon bundles, and self-contained interactive web embeds with zero video hosting cost."
+
+  - id: n-closing
+    text: "Pulling back to the full whiteboard, one declarative storyboard connects every content source to every output with deterministic timing and crisp vector framing."
+
+  - id: n-outro
+    text: "Thanks for watching. Explore the full reference at slidevideo.io."
+
+scenes:
+  - id: intro
+    title: Introduction
+    card:
+      layout: title
+      title: SlideVideo Architecture
+      subtitle: Content options, deterministic timing and vector rendering
+      badge: Whiteboard Walkthrough
+    actions:
+      - id: speak-intro
+        type: speak
+        segment: n-intro
+      - id: hold-intro
+        type: hold
+        duration_ms: 400
+
+  - id: whiteboard-tour
+    title: Architecture Whiteboard
+    diagram: ./architecture.excalidraw
+    theme: light
+    actions:
+      - id: speak-overview
+        type: speak
+        segment: n-overview
+      - id: cam-sources
+        type: camera
+        target: { type: element, selector: "#zone-content-sources" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 900
+        easing: ease-in-out
+      - id: speak-sources
+        type: speak
+        segment: n-sources
+      - id: cam-storyboard
+        type: camera
+        target: { type: element, selector: "#zone-storyboard" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 900
+        easing: ease-in-out
+      - id: speak-storyboard
+        type: speak
+        segment: n-storyboard
+      - id: cam-timing
+        type: camera
+        target: { type: element, selector: "#zone-speech-timing" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 900
+        easing: ease-in-out
+      - id: speak-timing
+        type: speak
+        segment: n-timing
+      - id: cam-adapters
+        type: camera
+        target: { type: element, selector: "#zone-adapters" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 1100
+        easing: ease-in-out
+      - id: speak-adapters
+        type: speak
+        segment: n-adapters
+      - id: cam-compositor
+        type: camera
+        target: { type: element, selector: "#zone-compositor" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 900
+        easing: ease-in-out
+      - id: speak-compositor
+        type: speak
+        segment: n-compositor
+      - id: cam-outputs
+        type: camera
+        target: { type: element, selector: "#zone-outputs" }
+        padding: { x: 0.03, y: 0.03 }
+        transition_ms: 900
+        easing: ease-in-out
+      - id: speak-outputs
+        type: speak
+        segment: n-outputs
+      - id: cam-reset
+        type: camera
+        target: { type: slide }
+        transition_ms: 1100
+        easing: ease-in-out
+      - id: speak-closing
+        type: speak
+        segment: n-closing
+      - id: hold-closing
+        type: hold
+        duration_ms: 500
+
+  - id: outro
+    title: Closing
+    card:
+      layout: outro
+      title: One Storyboard. Every Output.
+      subtitle: slidevideo.io
+      badge: Ready to Build
+    actions:
+      - id: speak-outro
+        type: speak
+        segment: n-outro
+      - id: hold-outro
+        type: hold
+        duration_ms: 600
+
+annotations:
+  - id: spot-sources
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-content-sources" }
+    follow:
+      segment: n-sources
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: laser-sources
+    scene: whiteboard-tour
+    effect: laser
+    target:
+      type: path
+      points:
+        - target: { type: element, selector: "#card-slidev" }
+          anchor: center
+          dwell_ms: 400
+        - target: { type: element, selector: "#card-pptx" }
+          anchor: center
+          dwell_ms: 400
+        - target: { type: element, selector: "#card-webapp" }
+          anchor: center
+          dwell_ms: 450
+        - target: { type: element, selector: "#card-media" }
+          anchor: center
+          dwell_ms: 400
+        - target: { type: element, selector: "#card-titlecards" }
+          anchor: center
+          dwell_ms: 500
+    follow:
+      segment: n-sources
+      phrase: "Slidev Markdown decks, native PowerPoint files, live Playwright web app flows, standalone MP4 clips, and deck-free title cards"
+      mode: phrase
+      linger_ms: 200
+    appearance:
+      color: "#ff2d2d"
+      opacity: 0.95
+      radius: 0.006
+      glow: 0.02
+      trail_ms: 280
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 180
+      out_ms: 220
+
+  - id: words-slidev
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "Slidev"
+      occurrence: 1
+    follow:
+      segment: n-sources
+      phrase: "Slidev"
+      mode: words
+      linger_ms: 260
+    appearance:
+      color: "#fde047"
+      opacity: 0.55
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: words-pptx
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "PowerPoint"
+      occurrence: 1
+    follow:
+      segment: n-sources
+      phrase: "PowerPoint"
+      mode: words
+      linger_ms: 260
+    appearance:
+      color: "#fde047"
+      opacity: 0.55
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: words-webapp
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "Playwright Web Flows"
+    follow:
+      segment: n-sources
+      phrase: "Playwright web app flows"
+      mode: words
+      tokens:
+        - { text: "Playwright", phrase: "Playwright" }
+        - { text: "Web", phrase: "web" }
+        - { text: "Flows", phrase: "flows" }
+      linger_ms: 240
+    appearance:
+      color: "#fde047"
+      opacity: 0.55
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: words-media
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "Standalone MP4 Clips"
+    follow:
+      segment: n-sources
+      phrase: "standalone MP4 clips"
+      mode: words
+      linger_ms: 240
+    appearance:
+      color: "#fde047"
+      opacity: 0.55
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: spot-titlecards
+    scene: whiteboard-tour
+    effect: highlight
+    target: { type: element, selector: "#card-titlecards" }
+    follow:
+      segment: n-sources
+      phrase: "deck-free title cards"
+      mode: phrase
+      linger_ms: 250
+    appearance:
+      color: "#f59e0b"
+      opacity: 0.22
+      blend: darken
+      padding: { x: 0.003, y: 0.004 }
+      bottom_border:
+        color: "#d97706"
+        opacity: 0.9
+        height: 0.004
+
+  - id: spot-storyboard
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-storyboard" }
+    follow:
+      segment: n-storyboard
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: words-camera
+    scene: whiteboard-tour
+    effect: underline
+    target:
+      type: text
+      text: "Stateful Camera"
+    follow:
+      segment: n-storyboard
+      phrase: "stateful camera"
+      mode: words
+      linger_ms: 260
+    appearance:
+      color: "#e67700"
+      opacity: 0.95
+      width: 0.004
+      offset: 0.002
+    motion:
+      type: wipe
+      in_ms: 140
+      out_ms: 140
+
+  - id: words-edge-tts
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "Edge TTS"
+    follow:
+      segment: n-timing
+      phrase: "Edge TTS"
+      mode: words
+      linger_ms: 240
+    appearance:
+      color: "#d8b4fe"
+      opacity: 0.6
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: words-elevenlabs
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "ElevenLabs"
+    follow:
+      segment: n-timing
+      phrase: "ElevenLabs"
+      mode: words
+      linger_ms: 260
+    appearance:
+      color: "#d8b4fe"
+      opacity: 0.6
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: spot-timing
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-speech-timing" }
+    follow:
+      segment: n-timing
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: spot-adapters
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-adapters" }
+    follow:
+      segment: n-adapters
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: words-browser-stage
+    scene: whiteboard-tour
+    effect: underline
+    target:
+      type: text
+      text: "Browser Stage Runtime"
+    follow:
+      segment: n-adapters
+      phrase: "browser stage runtime"
+      mode: words
+      linger_ms: 240
+    appearance:
+      color: "#2f9e44"
+      opacity: 0.95
+      width: 0.004
+      offset: 0.002
+    motion:
+      type: wipe
+      in_ms: 140
+      out_ms: 140
+
+  - id: stamp-vector
+    scene: whiteboard-tour
+    effect: stamp
+    target: { type: element, selector: "#zone-adapters" }
+    follow:
+      segment: n-adapters
+      phrase: "live vector camera transforms"
+      mode: phrase
+      linger_ms: 450
+    appearance:
+      text: "VECTOR ZOOM"
+      symbol: star
+      font: mono
+      size: 0.018
+      color: "#121C26"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.008
+      padding: { x: 0.008, y: 0.005 }
+      anchor: top-right
+      offset: { x: -0.02, y: 0.02 }
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 180
+
+  - id: spot-compositor
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-compositor" }
+    follow:
+      segment: n-compositor
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: words-sparse-comp
+    scene: whiteboard-tour
+    effect: highlight
+    target:
+      type: text
+      text: "Sparse Compositor"
+    follow:
+      segment: n-compositor
+      phrase: "sparse compositor"
+      mode: words
+      linger_ms: 260
+    appearance:
+      color: "#fca5a5"
+      opacity: 0.55
+      blend: darken
+      padding: { x: 0.002, y: 0.003 }
+
+  - id: spot-outputs
+    scene: whiteboard-tour
+    effect: spotlight
+    target: { type: element, selector: "#zone-outputs" }
+    follow:
+      segment: n-outputs
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 280
+      out_ms: 280
+
+  - id: stamp-zero-hosting
+    scene: whiteboard-tour
+    effect: stamp
+    target: { type: element, selector: "#zone-outputs" }
+    follow:
+      segment: n-outputs
+      phrase: "zero video hosting cost"
+      mode: phrase
+      linger_ms: 450
+    appearance:
+      text: "ZERO HOSTING"
+      symbol: check
+      font: mono
+      size: 0.018
+      color: "#121C26"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.008
+      padding: { x: 0.008, y: 0.005 }
+      anchor: top-right
+      offset: { x: -0.02, y: 0.02 }
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 180
+
+  - id: laser-pipeline
+    scene: whiteboard-tour
+    effect: laser
+    target:
+      type: path
+      points:
+        - target: { type: element, selector: "#zone-content-sources" }
+          anchor: center
+          dwell_ms: 250
+        - target: { type: element, selector: "#zone-storyboard" }
+          anchor: center
+          dwell_ms: 250
+        - target: { type: element, selector: "#zone-speech-timing" }
+          anchor: center
+          dwell_ms: 250
+        - target: { type: element, selector: "#zone-adapters" }
+          anchor: center
+          dwell_ms: 250
+        - target: { type: element, selector: "#zone-compositor" }
+          anchor: center
+          dwell_ms: 250
+        - target: { type: element, selector: "#zone-outputs" }
+          anchor: center
+          dwell_ms: 350
+    follow:
+      segment: n-closing
+      mode: phrase
+      linger_ms: 200
+    appearance:
+      color: "#38bdf8"
+      opacity: 0.95
+      radius: 0.007
+      glow: 0.022
+      trail_ms: 320
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 300

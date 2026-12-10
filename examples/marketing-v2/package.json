@@ -1,0 +1,7 @@
+{
+  "name": "slidevideo-marketing-v2-example",
+  "private": true,
+  "dependencies": {
+    "@excalidraw/utils": "^0.1.9"
+  }
+}

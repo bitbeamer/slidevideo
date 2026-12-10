@@ -1,0 +1,19 @@
+{
+  "name": "slidev-theme-uno-tabletop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": ["slidev-theme"],
+  "slidev": {
+    "defaults": {
+      "aspectRatio": "16/9",
+      "canvasWidth": 1080,
+      "colorSchema": "light",
+      "fonts": {
+        "provider": "none",
+        "sans": "Liberation Sans, Noto Sans, Arial, sans-serif",
+        "mono": "JetBrains Mono, Liberation Mono, monospace"
+      }
+    }
+  }
+}

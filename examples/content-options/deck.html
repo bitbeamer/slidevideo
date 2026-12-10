@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SlideVideo — Content Options</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #d8ff69;
+    --cyan: #38bdf8;
+    --violet: #c084fc;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .reveal, .reveal .slides {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .reveal .slides > section {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 72px 96px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.14), transparent 45%),
+                radial-gradient(circle at 15% 85%, rgba(216, 255, 105, 0.10), transparent 45%),
+                var(--bg);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 18px;
+  }
+  h1 {
+    margin: 0 0 18px;
+    font-size: 62px;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+  .lead {
+    margin: 0 0 42px;
+    font-size: 26px;
+    color: var(--muted);
+    max-width: 1180px;
+    line-height: 1.45;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 26px;
+  }
+  .card {
+    background: rgba(30, 41, 59, 0.82);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 30px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  }
+  .card .tag {
+    display: inline-block;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(216, 255, 105, 0.14);
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .card.cyan .tag { background: rgba(56, 189, 248, 0.16); color: var(--cyan); }
+  .card.violet .tag { background: rgba(192, 132, 252, 0.16); color: var(--violet); }
+  .card.amber .tag { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 28px;
+    line-height: 1.2;
+  }
+  .card p {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.5;
+    color: #cbd5e1;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 0.95fr 1.25fr;
+    gap: 48px;
+    align-items: center;
+    height: 100%;
+  }
+  .code-pill {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 20px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--cyan);
+    margin-top: 22px;
+  }
+  .diagram-frame {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 28px;
+    height: 680px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+  .diagram-frame slidevideo-diagram {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<div class="reveal">
+  <div class="slides">
+    <section id="overview">
+      <div class="eyebrow">Reveal.js HTML Deck · Fragment Reveals</div>
+      <h1>Every Content Source. One Storyboard.</h1>
+      <p class="lead">Mix native slide decks, vector diagrams, live web apps, video clips, and branded cards in a single timeline.</p>
+      <div class="grid">
+        <div id="opt-decks" class="card">
+          <span class="tag">Presentation Decks</span>
+          <h2>Slidev · Reveal · Marp · PPTX</h2>
+          <p>Use your existing deck format with native click reveals, fragments, and live DOM targeting.</p>
+        </div>
+        <div id="opt-diagrams" class="card cyan fragment">
+          <span class="tag">Vector Diagrams</span>
+          <h2>Excalidraw · Mermaid · SVG</h2>
+          <p>Render standalone diagram scenes or embed &lt;slidevideo-diagram&gt; directly inside slides.</p>
+        </div>
+        <div id="opt-live" class="card violet fragment">
+          <span class="tag">Live &amp; Pre-rendered</span>
+          <h2>Playwright Flows · MP4 · Cards</h2>
+          <p>Splice real browser demos, motion bumpers, and deck-free branded title or section cards.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="embedded">
+      <div class="split">
+        <div>
+          <div class="eyebrow">Embedded Web Component</div>
+          <h1>Live Diagrams Inside Any Slide</h1>
+          <p class="lead">Drop a single tag into Slidev, Reveal.js, or Marp to render Mermaid, Excalidraw, or SVG at native vector sharpness.</p>
+          <div id="embed-tag" class="code-pill">&lt;slidevideo-diagram src="./pipeline.mmd"&gt;</div>
+        </div>
+        <div id="embedded-mermaid-box" class="diagram-frame">
+          <slidevideo-diagram src="./pipeline.mmd" theme="dark"></slidevideo-diagram>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

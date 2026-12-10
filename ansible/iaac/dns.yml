@@ -1,0 +1,59 @@
+---
+- name: Configure SlideVideo public DNS
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Read the selected AWS account
+      amazon.aws.aws_caller_info:
+        region: us-east-1
+      register: dns_caller
+
+    - name: Check that the selected account is the SlideVideo member account
+      ansible.builtin.assert:
+        that: dns_caller.account == (slidevideo_aws_account_id | default('') | string)
+        fail_msg: Select the SlideVideo member account profile and set slidevideo_aws_account_id to its account ID.
+
+    - name: Check imported records use simple routing
+      ansible.builtin.assert:
+        that:
+          - item.keys() | difference(['Name', 'Type', 'TTL', 'ResourceRecords', 'AliasTarget']) | length == 0
+          - item.Type in ['A', 'AAAA', 'CAA', 'CNAME', 'MX', 'NS', 'PTR', 'SPF', 'SSHFP', 'SRV', 'TXT']
+          - item.AliasTarget is not defined or item.AliasTarget.DNSName is not search('(^|[.])slidevideo[.]io[.]?$')
+        fail_msg: This record needs separate migration. The playbook copies simple records and aliases to AWS services.
+      loop: "{{ ResourceRecordSets | default([]) }}"
+      loop_control:
+        label: "{{ item.Name }} {{ item.Type }}"
+      when: item.Name != 'slidevideo.io.' or item.Type not in ['NS', 'SOA', 'A', 'AAAA']
+
+    - name: Apply the SlideVideo DNS stack
+      amazon.aws.cloudformation:
+        stack_name: slidevideo-dns
+        region: us-east-1
+        state: present
+        template_body: "{{ lookup('ansible.builtin.file', 'dns-stack.yml') }}"
+      register: dns_stack
+
+    - name: Apply existing DNS records to the new zone
+      amazon.aws.route53:
+        state: present
+        hosted_zone_id: "{{ dns_stack.stack_outputs.HostedZoneId }}"
+        record: "{{ item.Name }}"
+        type: "{{ item.Type }}"
+        ttl: "{{ item.TTL | default(omit) }}"
+        value: "{{ [item.AliasTarget.DNSName] if item.AliasTarget is defined else item.ResourceRecords | map(attribute='Value') | list }}"
+        alias: "{{ true if item.AliasTarget is defined else omit }}"
+        alias_hosted_zone_id: "{{ item.AliasTarget.HostedZoneId if item.AliasTarget is defined else omit }}"
+        alias_evaluate_target_health: "{{ item.AliasTarget.EvaluateTargetHealth if item.AliasTarget is defined else omit }}"
+        overwrite: true
+        wait: true
+      loop: "{{ ResourceRecordSets | default([]) }}"
+      loop_control:
+        label: "{{ item.Name }} {{ item.Type }}"
+      when: item.Name != 'slidevideo.io.' or item.Type not in ['NS', 'SOA', 'A', 'AAAA']
+
+    - name: Show the hosted zone ID and registrar nameservers
+      ansible.builtin.debug:
+        var: dns_stack.stack_outputs

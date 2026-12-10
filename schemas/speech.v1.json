@@ -1,0 +1,176 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://slidevideo.io/schemas/speech.v1.json",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "audio": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "duration_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "transcript": {
+            "type": "object",
+            "properties": {
+              "original": {
+                "type": "string"
+              },
+              "normalized": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "original",
+              "normalized"
+            ],
+            "additionalProperties": false
+          },
+          "alignment": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "form": {
+                    "enum": [
+                      "original",
+                      "normalized"
+                    ]
+                  },
+                  "granularity": {
+                    "enum": [
+                      "character",
+                      "word",
+                      "phrase"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "units": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "end": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "start_ms": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "end_ms": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "start",
+                        "end",
+                        "start_ms",
+                        "end_ms"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "form",
+                  "granularity",
+                  "text",
+                  "units"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "provenance": {
+            "type": "object",
+            "properties": {
+              "adapter": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "voice": {
+                "type": "string"
+              },
+              "options": {
+                "type": "object"
+              },
+              "endpoint": {
+                "type": "string"
+              },
+              "generated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "adapter",
+              "version",
+              "provider",
+              "voice",
+              "options",
+              "generated_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "audio",
+          "sha256",
+          "format",
+          "duration_ms",
+          "transcript",
+          "alignment",
+          "provenance"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "assets"
+  ],
+  "additionalProperties": false
+}

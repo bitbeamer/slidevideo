@@ -1,0 +1,725 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: elevenlabs
+  voice: JBFqnCBsd6RMkjVDRZzb
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.68
+    similarity_boost: 0.8
+    speed: 0.88
+narration:
+  - id: voice-overview
+    text: "SlideVideo is a local command-line tool that turns PowerPoint or Slidev presentations into crisp 1080p narrated videos. Write plain sentences in a YAML storyboard, and let SlideVideo handle the narration, timing, and recording."
+  - id: voice-why-no-mic
+    text: "Great knowledge often goes unrecorded because of the microphone. Specialists dislike recording their own voice, laptop headsets pick up room noise, and spoken narration locks a deck to one speaker forever."
+  - id: voice-rerendering
+    text: "Live recordings rot the moment a product screen or number changes. In SlideVideo, you edit the single changed sentence and run a fresh build, reusing cached speech for every untouched slide."
+  - id: voice-effects
+    text: "Every visual cue locks to exact spoken words. Reveal elements and drive visual effects on cue, like word-level marker highlights, animated underlines, focused spotlights, and smooth zoom and pan right from your YAML storyboard."
+  - id: voice-ai-ready
+    text: "Because decks and storyboards are plain text, SlideVideo is ready for coding agents. Hand raw notes to your agent, run the bundled storyboard skill, and translate slides and narration together."
+  - id: voice-tts
+    text: "Choose the voice engine that fits each project. Generate neural narration free with Edge TTS and zero API keys, or bring your own ElevenLabs key for studio voices."
+  - id: voice-conclusion
+    text: "SlideVideo makes shipping crisp, polished video as calm and repeatable as writing. Turn your slides or notes into 1080p guides you are ready to publish, and refresh any cut in minutes whenever details change."
+  - id: voice-next-steps
+    text: "Install the CLI globally with npm and run slidevideo setup, or ask your coding agent to walk you through installation from slidevideo dot I O. SlideVideo is free and open source under Apache 2.0, with zero watermarks."
+scenes:
+  - id: scene-overview
+    slide: what-is-slidevideo
+    actions:
+      - id: opening-pause
+        type: hold
+        duration_ms: 500
+      - id: speak-overview
+        type: speak
+        segment: voice-overview
+      - id: pause-overview
+        type: hold
+        duration_ms: 2500
+  - id: scene-why-no-mic
+    slide: why-no-mic
+    actions:
+      - id: speak-why-no-mic
+        type: speak
+        segment: voice-why-no-mic
+      - id: pause-why-no-mic
+        type: hold
+        duration_ms: 2500
+  - id: scene-rerendering
+    slide: easy-rerendering
+    actions:
+      - id: speak-rerendering
+        type: speak
+        segment: voice-rerendering
+      - id: pause-rerendering
+        type: hold
+        duration_ms: 2500
+  - id: scene-effects
+    slide: word-sync-and-effects
+    actions:
+      - id: speak-effects
+        type: speak
+        segment: voice-effects
+      - id: pause-effects
+        type: hold
+        duration_ms: 2500
+  - id: scene-ai-ready
+    slide: ai-ready-workflow
+    actions:
+      - id: speak-ai-ready
+        type: speak
+        segment: voice-ai-ready
+      - id: pause-ai-ready
+        type: hold
+        duration_ms: 2500
+  - id: scene-tts
+    slide: tts-providers
+    actions:
+      - id: speak-tts
+        type: speak
+        segment: voice-tts
+      - id: pause-tts
+        type: hold
+        duration_ms: 2500
+  - id: scene-conclusion
+    slide: conclusion
+    actions:
+      - id: speak-conclusion
+        type: speak
+        segment: voice-conclusion
+      - id: pause-conclusion
+        type: hold
+        duration_ms: 2500
+  - id: scene-next-steps
+    slide: next-steps
+    actions:
+      - id: speak-next-steps
+        type: speak
+        segment: voice-next-steps
+      - id: pause-next-steps
+        type: hold
+        duration_ms: 3000
+cues:
+  - id: show-playground
+    at:
+      segment: voice-effects
+      phrase: "Reveal elements"
+      boundary: start
+      offset_ms: -100
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: cam-cover-yaml
+    at:
+      segment: voice-overview
+      phrase: "YAML storyboard"
+      boundary: start
+      offset_ms: -200
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#cover-monitor"
+      fit: contain
+      max_scale: 1.55
+      padding:
+        x: 0.04
+        y: 0.04
+      transition_ms: 420
+  - id: cam-cover-yaml-reset
+    at:
+      segment: voice-overview
+      phrase: "YAML storyboard"
+      boundary: end
+      offset_ms: 1400
+    action:
+      type: camera
+      target:
+        type: slide
+      transition_ms: 420
+  - id: cam-rebuild
+    at:
+      segment: voice-rerendering
+      phrase: "In SlideVideo"
+      boundary: start
+      offset_ms: -100
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#card-rebuild"
+      fit: contain
+      max_scale: 1.5
+      padding:
+        x: 0.05
+        y: 0.05
+      transition_ms: 450
+  - id: cam-rebuild-reset
+    at:
+      segment: voice-rerendering
+      phrase: "In SlideVideo"
+      boundary: end
+      offset_ms: 3200
+    action:
+      type: camera
+      target:
+        type: slide
+      transition_ms: 450
+  - id: pg-demo-camera
+    at:
+      segment: voice-effects
+      phrase: "smooth zoom and pan"
+      boundary: start
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#pg-zoom"
+      scale: 1.85
+      padding:
+        x: 0.04
+        y: 0.04
+      transition_ms: 260
+  - id: pg-demo-camera-reset
+    at:
+      segment: voice-effects
+      phrase: "smooth zoom and pan"
+      boundary: end
+      offset_ms: 350
+    action:
+      type: camera
+      target:
+        type: slide
+      transition_ms: 280
+annotations:
+  - id: spotlight-cover-yaml
+    scene: scene-overview
+    target:
+      type: element
+      selector: "#cover-monitor"
+    effect: spotlight
+    appearance:
+      color: "#090D16"
+      opacity: 0.56
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.018
+      padding:
+        x: 0.01
+        y: 0.01
+    motion:
+      type: fade
+      in_ms: 240
+      out_ms: 280
+    at:
+      segment: voice-overview
+      phrase: "YAML storyboard"
+      boundary: start
+      offset_ms: -200
+    duration_ms: 2800
+  - id: highlight-nerves
+    scene: scene-why-no-mic
+    target:
+      type: element
+      selector: "#card-nerves"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-why-no-mic
+      phrase: "own voice"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 1700
+  - id: highlight-noise
+    scene: scene-why-no-mic
+    target:
+      type: element
+      selector: "#card-noise"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-why-no-mic
+      phrase: "room noise"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 1700
+  - id: highlight-lockin
+    scene: scene-why-no-mic
+    target:
+      type: element
+      selector: "#card-lockin"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-why-no-mic
+      phrase: "one speaker"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 1900
+  - id: stamp-retake-outdated
+    scene: scene-rerendering
+    target:
+      type: element
+      selector: "#card-retake"
+    effect: stamp
+    appearance:
+      text: "OUTDATED"
+      symbol: cross
+      font: sans
+      size: 0.044
+      color: "#DC2626"
+      opacity: 0.94
+      background: "#FEF2F2"
+      background_opacity: 0.92
+      border:
+        color: "#DC2626"
+        opacity: 0.95
+        width: 0.005
+      radius: 0.012
+      padding:
+        x: 0.022
+        y: 0.014
+      anchor: center
+      rotation_deg: -11
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 200
+      start_scale: 1.35
+    follow:
+      segment: voice-rerendering
+      phrase: "rot the moment a product screen or number changes"
+      mode: phrase
+      linger_ms: 150
+  - id: spotlight-rebuild
+    scene: scene-rerendering
+    target:
+      type: element
+      selector: "#card-rebuild"
+    effect: spotlight
+    appearance:
+      color: "#090D16"
+      opacity: 0.54
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.018
+      padding:
+        x: 0.01
+        y: 0.008
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 260
+    at:
+      segment: voice-rerendering
+      phrase: "In SlideVideo"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 5000
+  - id: highlight-rebuild-sentence
+    scene: scene-rerendering
+    target:
+      type: text
+      container:
+        type: element
+        selector: "#card-rebuild"
+      text: "Edit the changed slide or sentence"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.65
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.003
+      padding:
+        x: 0.004
+        y: 0.002
+    at:
+      segment: voice-rerendering
+      phrase: "single changed sentence"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 1900
+  - id: follow-lock
+    scene: scene-effects
+    target:
+      type: text
+      container:
+        type: element
+        selector: "h1"
+      text: "Lock"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.65
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.004
+        y: 0.002
+    follow:
+      segment: voice-effects
+      phrase: "locks"
+      mode: phrase
+  - id: follow-spoken-words
+    scene: scene-effects
+    target:
+      type: text
+      container:
+        type: element
+        selector: "h1"
+      text: "spoken words"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.65
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.004
+        y: 0.002
+    follow:
+      segment: voice-effects
+      phrase: "spoken words"
+  - id: pg-demo-highlight
+    scene: scene-effects
+    target:
+      type: text
+      container:
+        type: element
+        selector: "#pg-highlight"
+      text: "Word-level marker"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.7
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.003
+      padding:
+        x: 0.004
+        y: 0.002
+    follow:
+      segment: voice-effects
+      phrase: "word-level marker"
+  - id: pg-demo-underline
+    scene: scene-effects
+    target:
+      type: text
+      container:
+        type: element
+        selector: "#pg-underline"
+      text: "Animated wipe stroke"
+    effect: underline
+    appearance:
+      color: "#2563EB"
+      opacity: 0.95
+      style: solid
+      width: 0.005
+      offset: 0.004
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 220
+      out_ms: 200
+    follow:
+      segment: voice-effects
+      phrase: "animated underlines"
+      mode: phrase
+      linger_ms: 220
+  - id: pg-demo-spotlight
+    scene: scene-effects
+    target:
+      type: element
+      selector: "#pg-spotlight"
+    effect: spotlight
+    appearance:
+      color: "#090D16"
+      opacity: 0.58
+      shape: rounded-rect
+      radius: 0.012
+      softness: 0.016
+      padding:
+        x: 0.008
+        y: 0.006
+    motion:
+      type: fade
+      in_ms: 160
+      out_ms: 180
+    follow:
+      segment: voice-effects
+      phrase: "focused spotlights"
+      mode: phrase
+      linger_ms: 220
+  - id: pg-demo-laser
+    scene: scene-effects
+    target:
+      type: path
+      points:
+        - { x: 0.730, y: 0.290 }
+        - { x: 0.811, y: 0.349 }
+        - { x: 0.845, y: 0.490 }
+        - { x: 0.811, y: 0.631 }
+        - { x: 0.730, y: 0.690 }
+        - { x: 0.649, y: 0.631 }
+        - { x: 0.615, y: 0.490 }
+        - { x: 0.649, y: 0.349 }
+        - { x: 0.730, y: 0.290 }
+    effect: laser
+    appearance:
+      color: "#FF2D2D"
+      opacity: 0.95
+      radius: 0.008
+      glow: 0.024
+      trail_ms: 220
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 80
+      out_ms: 140
+    follow:
+      segment: voice-effects
+      phrase: "YAML storyboard"
+      mode: phrase
+      linger_ms: 180
+  - id: highlight-notes
+    scene: scene-ai-ready
+    target:
+      type: element
+      selector: "#card-notes"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-ai-ready
+      phrase: "raw notes"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 1750
+  - id: highlight-skill
+    scene: scene-ai-ready
+    target:
+      type: element
+      selector: "#card-skill"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-ai-ready
+      phrase: "bundled storyboard skill"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 1750
+  - id: highlight-translate
+    scene: scene-ai-ready
+    target:
+      type: element
+      selector: "#card-translate"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-ai-ready
+      phrase: "translate slides"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2900
+  - id: laser-tts-compare
+    scene: scene-tts
+    target:
+      type: path
+      points:
+        - target:
+            type: element
+            selector: "#card-edge"
+          anchor: top
+          dwell_ms: 200
+        - target:
+            type: element
+            selector: "#card-elevenlabs"
+          anchor: top
+          dwell_ms: 250
+    effect: laser
+    appearance:
+      color: "#FF2D2D"
+      opacity: 0.95
+      radius: 0.008
+      glow: 0.024
+      trail_ms: 260
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 160
+      out_ms: 180
+    follow:
+      segment: voice-tts
+      phrase: "Choose the voice engine that fits each project"
+      mode: phrase
+      linger_ms: 200
+  - id: highlight-edge
+    scene: scene-tts
+    target:
+      type: element
+      selector: "#card-edge"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-tts
+      phrase: "Edge TTS"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 1900
+  - id: highlight-elevenlabs
+    scene: scene-tts
+    target:
+      type: element
+      selector: "#card-elevenlabs"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-tts
+      phrase: "ElevenLabs key"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 2100
+  - id: spotlight-install-cli
+    scene: scene-next-steps
+    target:
+      type: element
+      selector: "#install-terminal"
+    effect: spotlight
+    appearance:
+      color: "#05070C"
+      opacity: 0.62
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.018
+      padding:
+        x: 0.01
+        y: 0.01
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 240
+    at:
+      segment: voice-next-steps
+      phrase: "Install the CLI"
+      boundary: start
+      offset_ms: 100
+    duration_ms: 4650
+  - id: spotlight-install-agent
+    scene: scene-next-steps
+    target:
+      type: element
+      selector: "#install-agent"
+    effect: spotlight
+    appearance:
+      color: "#05070C"
+      opacity: 0.62
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.018
+      padding:
+        x: 0.01
+        y: 0.01
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 240
+    at:
+      segment: voice-next-steps
+      phrase: "ask your coding agent"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 5450
+overlays: []

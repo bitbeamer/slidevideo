@@ -1,0 +1,447 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SlideVideo static website on S3 and CloudFront
+Parameters:
+  HostedZoneId:
+    Type: String
+    AllowedPattern: 'Z[A-Z0-9]+'
+  ActivateDns:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['false', 'true']
+  ExistingGithubOidcProviderArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '|arn:aws:iam::[0-9]{12}:oidc-provider/token.actions.githubusercontent.com'
+  WebsiteBasicAuthDigest:
+    Type: String
+    Default: ''
+    AllowedPattern: '([0-9a-f]{64})?'
+  SubscriptionApiHost:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com)?'
+Conditions:
+  ActivateWebsiteDns: !Equals [!Ref ActivateDns, 'true']
+  CreateGithubOidcProvider: !Equals [!Ref ExistingGithubOidcProviderArn, '']
+  RouteSubscriptionRequests: !Not [!Equals [!Ref SubscriptionApiHost, '']]
+Resources:
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+  SiteLogsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerPreferred
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireAccessLogsAfter14Days
+            Status: Enabled
+            ExpirationInDays: 14
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
+  SiteCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: slidevideo.io
+      SubjectAlternativeNames:
+        - www.slidevideo.io
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: slidevideo.io
+          HostedZoneId: !Ref HostedZoneId
+        - DomainName: www.slidevideo.io
+          HostedZoneId: !Ref HostedZoneId
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Ref AWS::StackName
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  SiteViewerRequest:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-viewer-request'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Enforce optional Basic Auth, canonical host, redirects, and Markdown negotiation
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        const crypto = require('crypto');
+        const expectedDigest = '${WebsiteBasicAuthDigest}';
+        const markdownRoutes = {
+          '/': '/index.md',
+          '/index.html': '/index.md',
+          '/examples.html': '/examples.md',
+          '/guide.html': '/guide.md',
+          '/changelog.html': '/changelog.md',
+          '/license.html': '/license.md',
+          '/privacy.html': '/privacy.md',
+          '/impressum.html': '/impressum.md'
+        };
+
+        function prefersMarkdown(acceptHeader) {
+          if (!acceptHeader) return false;
+          const ranges = acceptHeader.split(',');
+          let mdQ = -1;
+          let mdIdx = -1;
+          let htmlQ = 0;
+          let htmlSpec = 0;
+          let htmlIdx = -1;
+          for (let i = 0; i < ranges.length; i++) {
+            const parts = ranges[i].trim().split(';');
+            const mime = parts[0].trim().toLowerCase();
+            if (!mime) continue;
+            let q = 1;
+            let validQ = true;
+            for (let j = 1; j < parts.length; j++) {
+              const param = parts[j].trim();
+              if (/^q\s*=/i.test(param)) {
+                const m = /^q\s*=\s*(0(?:\.\d{1,3})?|1(?:\.0{1,3})?)$/i.exec(param);
+                if (!m) {
+                  validQ = false;
+                } else {
+                  q = parseFloat(m[1]);
+                }
+                break;
+              }
+            }
+            if (!validQ) continue;
+            if (mime === 'text/markdown') {
+              if (q > mdQ) {
+                mdQ = q;
+                mdIdx = i;
+              }
+            } else if (mime === 'text/html' || mime === 'application/xhtml+xml') {
+              if (3 > htmlSpec || (3 === htmlSpec && q > htmlQ)) {
+                htmlSpec = 3;
+                htmlQ = q;
+                htmlIdx = i;
+              }
+            } else if (mime === 'text/*' && htmlSpec <= 2) {
+              if (2 > htmlSpec || q > htmlQ) {
+                htmlSpec = 2;
+                htmlQ = q;
+                htmlIdx = i;
+              }
+            } else if (mime === '*/*' && htmlSpec <= 1) {
+              if (1 > htmlSpec || q > htmlQ) {
+                htmlSpec = 1;
+                htmlQ = q;
+                htmlIdx = i;
+              }
+            }
+          }
+          if (mdQ <= 0) return false;
+          if (htmlSpec === 0) return true;
+          if (mdQ > htmlQ) return true;
+          if (mdQ < htmlQ) return false;
+          return htmlSpec < 3 || mdIdx < htmlIdx;
+        }
+
+        function handler(event) {
+          const request = event.request;
+          if (expectedDigest !== '') {
+            const authorization = request.headers.authorization;
+            const credentials = authorization && /^Basic +(\S+)$/i.exec(authorization.value);
+            if (!credentials || crypto.createHash('sha256').update(credentials[1]).digest('hex') !== expectedDigest) {
+              return {
+                statusCode: 401,
+                statusDescription: 'Unauthorized',
+                headers: {
+                  'www-authenticate': { value: 'Basic realm="SlideVideo website"' },
+                  'cache-control': { value: 'no-store' },
+                  'x-robots-tag': { value: 'noindex, nofollow' }
+                }
+              };
+            }
+            delete request.headers.authorization;
+          }
+
+          const host = request.headers.host && request.headers.host.value.toLowerCase();
+          if (host === 'www.slidevideo.io') {
+            let qs = '';
+            const q = request.querystring;
+            if (q) {
+              const parts = [];
+              for (const k in q) {
+                const entry = q[k];
+                if (entry.multiValue) {
+                  for (let i = 0; i < entry.multiValue.length; i++) {
+                    const v = entry.multiValue[i].value;
+                    parts.push(v === '' ? k : k + '=' + v);
+                  }
+                } else {
+                  parts.push(entry.value === '' ? k : k + '=' + entry.value);
+                }
+              }
+              if (parts.length > 0) qs = '?' + parts.join('&');
+            }
+            return {
+              statusCode: 301,
+              statusDescription: 'Moved Permanently',
+              headers: {
+                location: { value: 'https://slidevideo.io' + request.uri + qs }
+              }
+            };
+          }
+
+          if (request.uri === '/pricing.html') {
+            return {
+              statusCode: 301,
+              statusDescription: 'Moved Permanently',
+              headers: {
+                location: { value: 'https://slidevideo.io/#pricing' }
+              }
+            };
+          }
+
+          const accept = request.headers.accept && request.headers.accept.value;
+          const mdTarget = markdownRoutes[request.uri];
+          if (mdTarget && prefersMarkdown(accept)) {
+            request.uri = mdTarget;
+          }
+
+          return request;
+        }
+  SiteSecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${AWS::StackName}-security-headers'
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 63072000
+            IncludeSubdomains: true
+            Preload: true
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - Header: Link
+              Value: '</llms.txt>; rel="describedby"; type="text/plain"'
+              Override: false
+            - Header: Vary
+              Value: Accept
+              Override: false
+  SubscriptionRequestHeaders:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Condition: RouteSubscriptionRequests
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: !Sub '${AWS::StackName}-subscription-requests'
+        CookiesConfig: { CookieBehavior: none }
+        QueryStringsConfig: { QueryStringBehavior: none }
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers: [Origin, Content-Type]
+  SiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        IPV6Enabled: true
+        HttpVersion: http2and3
+        DefaultRootObject: index.html
+        Logging:
+          Bucket: !GetAtt SiteLogsBucket.DomainName
+          IncludeCookies: false
+          Prefix: cloudfront/
+        Aliases: [slidevideo.io, www.slidevideo.io]
+        ViewerCertificate:
+          AcmCertificateArn: !Ref SiteCertificate
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+        CustomErrorResponses:
+          - ErrorCode: 404
+            ResponseCode: 404
+            ResponsePagePath: /404.html
+            ErrorCachingMinTTL: 60
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !Ref OriginAccess
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+          - !If
+            - RouteSubscriptionRequests
+            - Id: subscription-api
+              DomainName: !Ref SubscriptionApiHost
+              CustomOriginConfig:
+                OriginProtocolPolicy: https-only
+                OriginSSLProtocols: [TLSv1.2]
+            - !Ref AWS::NoValue
+        CacheBehaviors: !If
+          - RouteSubscriptionRequests
+          - - PathPattern: /subscription/*
+              TargetOriginId: subscription-api
+              ViewerProtocolPolicy: redirect-to-https
+              AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+              CachedMethods: [GET, HEAD]
+              CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+              OriginRequestPolicyId: !Ref SubscriptionRequestHeaders
+              FunctionAssociations:
+                - EventType: viewer-request
+                  FunctionARN: !GetAtt SiteViewerRequest.FunctionMetadata.FunctionARN
+            - PathPattern: /contact
+              TargetOriginId: subscription-api
+              ViewerProtocolPolicy: redirect-to-https
+              AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+              CachedMethods: [GET, HEAD]
+              CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+              OriginRequestPolicyId: !Ref SubscriptionRequestHeaders
+              FunctionAssociations:
+                - EventType: viewer-request
+                  FunctionARN: !GetAtt SiteViewerRequest.FunctionMetadata.FunctionARN
+          - !Ref AWS::NoValue
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref SiteSecurityHeaders
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SiteViewerRequest.FunctionMetadata.FunctionARN
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${SiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:ListBucket
+            Resource: !GetAtt SiteBucket.Arn
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+  SiteDns:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: ActivateWebsiteDns
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - Name: slidevideo.io.
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: slidevideo.io.
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: www.slidevideo.io.
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: www.slidevideo.io.
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+  GithubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateGithubOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If [CreateGithubOidcProvider, !Ref GithubOidcProvider, !Ref ExistingGithubOidcProviderArn]
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:bitbeamer@35589021/slidevideo@1458684824:environment:website-release
+      Policies:
+        - PolicyName: PublishStaticWebsite
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt SiteBucket.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload]
+                Resource: !Sub '${SiteBucket.Arn}/*'
+              - Effect: Allow
+                Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
+                Resource: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+Outputs:
+  SiteBucketName:
+    Value: !Ref SiteBucket
+  SiteLogsBucketName:
+    Value: !Ref SiteLogsBucket
+  SiteDistributionId:
+    Value: !Ref SiteDistribution
+  SiteDistributionDomain:
+    Value: !GetAtt SiteDistribution.DomainName
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn

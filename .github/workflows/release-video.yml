@@ -1,0 +1,151 @@
+name: Publish release video
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version in CHANGELOG.md (e.g. 0.12.4 or 0.13.0)
+        required: true
+        type: string
+      deploy_website:
+        description: Also deploy website after publishing the release video
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      version:
+        description: Release version in CHANGELOG.md
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slidevideo-release-video
+  cancel-in-progress: false
+
+jobs:
+  release-video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: website-release
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Require main
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "Run this workflow from main." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.22.0
+          package-manager-cache: false
+      - name: Build SlideVideo CLI
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run build
+      - name: Generate 1-minute release storyboard from CHANGELOG.md
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          OPENAI_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          OPENAI_MODEL: ${{ vars.SLIDEVIDEO_RELEASE_VIDEO_MODEL || 'gemini-3.5-flash-lite' }}
+        run: |
+          set -euo pipefail
+          node scripts/release/release-video.mjs \
+            --version "$RELEASE_VERSION" \
+            --out-dir "runs/release-video-src" \
+            --voice TkBXFhNSp04NiWhhR7jP
+      - name: Render release video with SlideVideo Action
+        id: render
+        uses: ./action
+        with:
+          mode: build
+          storyboard: runs/release-video-src/slidevideo.yaml
+          cli-version: local
+          captions: vtt
+          provider: elevenlabs
+          elevenlabs-api-key: ${{ secrets.ELEVENLABS_API_KEY }}
+          elevenlabs-base-url: ${{ vars.ELEVENLABS_BASE_URL }}
+          run-dir: runs/release-video
+          upload-artifact: 'true'
+          artifact-name: release-video-v${{ inputs.version }}
+          comment-on-pr: 'false'
+      - name: Extract poster image
+        env:
+          MP4_PATH: ${{ steps.render.outputs.mp4_path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-video"
+          ffmpeg -y -ss 1 -i "$MP4_PATH" -frames:v 1 -q:v 2 "$RUNNER_TEMP/release-video/poster.jpg"
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.SLIDEVIDEO_AWS_DEPLOY_ROLE }}
+          aws-region: us-east-1
+      - name: Upload release video media to S3
+        env:
+          SITE_BUCKET: ${{ vars.SLIDEVIDEO_SITE_BUCKET }}
+          MP4_PATH: ${{ steps.render.outputs.mp4_path }}
+          VTT_PATH: ${{ steps.render.outputs.vtt_path }}
+        run: |
+          set -euo pipefail
+          : "${SITE_BUCKET:?Set SLIDEVIDEO_SITE_BUCKET}"
+          base="media/releases/slidevideo-$RELEASE_VERSION"
+          aws s3 cp "$MP4_PATH" "s3://$SITE_BUCKET/$base.mp4" \
+            --content-type 'video/mp4' \
+            --cache-control 'public, max-age=31536000, immutable' \
+            --only-show-errors
+          aws s3 cp "$VTT_PATH" "s3://$SITE_BUCKET/$base.vtt" \
+            --content-type 'text/vtt; charset=utf-8' \
+            --cache-control 'public, max-age=31536000, immutable' \
+            --only-show-errors
+          aws s3 cp "$RUNNER_TEMP/release-video/poster.jpg" "s3://$SITE_BUCKET/$base-poster.jpg" \
+            --content-type 'image/jpeg' \
+            --cache-control 'public, max-age=31536000, immutable' \
+            --only-show-errors
+      - name: Attach video to GitHub Release if present
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MP4_PATH: ${{ steps.render.outputs.mp4_path }}
+          VTT_PATH: ${{ steps.render.outputs.vtt_path }}
+        run: |
+          set -euo pipefail
+          if gh release view "v$RELEASE_VERSION" >/dev/null 2>&1; then
+            cp "$MP4_PATH" "$RUNNER_TEMP/release-video/slidevideo-$RELEASE_VERSION.mp4"
+            cp "$VTT_PATH" "$RUNNER_TEMP/release-video/slidevideo-$RELEASE_VERSION.vtt"
+            gh release upload "v$RELEASE_VERSION" \
+              "$RUNNER_TEMP/release-video/slidevideo-$RELEASE_VERSION.mp4" \
+              "$RUNNER_TEMP/release-video/slidevideo-$RELEASE_VERSION.vtt" \
+              --clobber
+          fi
+      - name: Register release video in website manifest
+        run: |
+          set -euo pipefail
+          node scripts/release/release-video.mjs --register --version "$RELEASE_VERSION"
+          if ! git diff --quiet website/release-videos.json; then
+            git add website/release-videos.json
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Add release video manifest entry for $RELEASE_VERSION"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+
+  deploy-website:
+    needs: [release-video]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_website }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-website.yml
+    secrets: inherit

@@ -1,0 +1,8 @@
+{
+  "name": "slidevideo-content-options-example",
+  "private": true,
+  "dependencies": {
+    "@excalidraw/utils": "^0.1.9",
+    "mermaid": "^11.0.0"
+  }
+}

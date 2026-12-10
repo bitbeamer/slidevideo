@@ -1,0 +1,516 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: elevenlabs
+  voice: JBFqnCBsd6RMkjVDRZzb
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.68
+    similarity_boost: 0.8
+    speed: 0.88
+media:
+  - id: maumau-de-video
+    src: ./public/maumau-de-clip.mp4
+  - id: maumau-en-video
+    src: ./public/maumau-en-clip.mp4
+narration:
+  - id: voice-cover
+    text: "In this hands-on walkthrough, we follow a real coding-agent session from a clean machine to two localized 1080p videos in just a few simple prompts."
+  - id: voice-install
+    text: "Step one is installation. Simply paste one prompt pointing your coding agent to slidevideo dot I O slash llms dot txt. The agent inspects your machine and asks which speech provider you want. After you approve the global CLI install, it links the bundled storyboard skill and verifies that FFmpeg, Chromium, and your voice provider are ready."
+  - id: voice-first-cut
+    text: "Step two is your first video. Describe the topic, audience, visual style, and voice in plain language. Here, one prompt asks for a German Mau-Mau card game guide for kids. The agent writes the Slidev deck, generates custom illustrations, authors twenty timed narration segments, and builds a complete 1080p MP4."
+  - id: voice-iterate
+    text: "Step three is where teams save hours. Instead of re-recording after review feedback, you give plain-language notes. Fix a card alignment bug, adjust the title slide, swap terminology, or add a missing rule. Layout fixes reuse cached speech automatically, and every change stays in Git like source code."
+  - id: voice-result-de
+    text: "Here is the opening of the finished German video, straight from that session."
+  - id: voice-localize
+    text: "Step four is localization. When you need to reach multiple audiences, one single prompt translates every slide, reuses all six illustrations, switches to a British English narrator, and re-aligns every visual cue in about five minutes."
+  - id: voice-result-en
+    text: "And here is the localized English cut from that same deck."
+  - id: voice-git
+    text: "Step five is version control. Because slides, storyboards, and styles are plain text, you commit them straight to Git while keeping build outputs and speech caches ignored. Review script edits in pull requests and reproduce the exact 1080p video from any commit."
+  - id: voice-takeaways
+    text: "SlideVideo turns notes and decks into crisp narrated walkthroughs, lets you update and localize them in minutes, and keeps everything under version control. Paste the install prompt from slidevideo dot I O into your coding agent and try your first deck today."
+scenes:
+  - id: scene-cover
+    slide: hands-on-cover
+    actions:
+      - id: opening-hold
+        type: hold
+        duration_ms: 500
+      - id: speak-cover
+        type: speak
+        segment: voice-cover
+      - id: pause-cover
+        type: hold
+        duration_ms: 2000
+  - id: scene-install
+    slide: install-and-verify
+    actions:
+      - id: speak-install
+        type: speak
+        segment: voice-install
+      - id: pause-install
+        type: hold
+        duration_ms: 2200
+  - id: scene-first-cut
+    slide: first-video-prompt
+    actions:
+      - id: speak-first-cut
+        type: speak
+        segment: voice-first-cut
+      - id: pause-first-cut
+        type: hold
+        duration_ms: 2200
+  - id: scene-iterate
+    slide: iterate-like-code
+    actions:
+      - id: speak-iterate
+        type: speak
+        segment: voice-iterate
+      - id: pause-iterate
+        type: hold
+        duration_ms: 2200
+  - id: scene-result-de
+    slide: result-german
+    actions:
+      - id: speak-result-de
+        type: speak
+        segment: voice-result-de
+      - id: play-result-de
+        type: play
+        media: maumau-de-video
+        audio: source
+        volume: 1
+      - id: pause-result-de
+        type: hold
+        duration_ms: 1500
+  - id: scene-localize
+    slide: localize-one-prompt
+    actions:
+      - id: speak-localize
+        type: speak
+        segment: voice-localize
+      - id: pause-localize
+        type: hold
+        duration_ms: 2200
+  - id: scene-result-en
+    slide: result-english
+    actions:
+      - id: speak-result-en
+        type: speak
+        segment: voice-result-en
+      - id: play-result-en
+        type: play
+        media: maumau-en-video
+        audio: source
+        volume: 1
+      - id: pause-result-en
+        type: hold
+        duration_ms: 1500
+  - id: scene-git
+    slide: commit-to-git
+    actions:
+      - id: speak-git
+        type: speak
+        segment: voice-git
+      - id: pause-git
+        type: hold
+        duration_ms: 2200
+  - id: scene-takeaways
+    slide: takeaways-for-teams
+    actions:
+      - id: speak-takeaways
+        type: speak
+        segment: voice-takeaways
+      - id: pause-takeaways
+        type: hold
+        duration_ms: 2500
+cues:
+  - id: reveal-install-probe
+    at:
+      segment: voice-install
+      phrase: "inspects your machine"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: reveal-install-approve
+    at:
+      segment: voice-install
+      phrase: "approve the global CLI install"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 300
+  - id: reveal-install-ready
+    at:
+      segment: voice-install
+      phrase: "verifies that FFmpeg"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 3
+      duration_ms: 300
+  - id: reveal-create-files
+    at:
+      segment: voice-first-cut
+      phrase: "writes the Slidev deck"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: reveal-create-build
+    at:
+      segment: voice-first-cut
+      phrase: "builds a complete 1080p MP4"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 300
+  - id: reveal-review-2
+    at:
+      segment: voice-iterate
+      phrase: "adjust the title slide"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: reveal-review-3
+    at:
+      segment: voice-iterate
+      phrase: "swap terminology"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 300
+  - id: reveal-review-4
+    at:
+      segment: voice-iterate
+      phrase: "add a missing rule"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 3
+      duration_ms: 300
+  - id: reveal-en-files
+    at:
+      segment: voice-localize
+      phrase: "translates every slide"
+      boundary: start
+      offset_ms: 100
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: reveal-en-build
+    at:
+      segment: voice-localize
+      phrase: "re-aligns every visual cue"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 300
+  - id: reveal-git-commit
+    at:
+      segment: voice-git
+      phrase: "commit them straight to Git"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 300
+  - id: reveal-git-push
+    at:
+      segment: voice-git
+      phrase: "Review script edits in pull requests"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 300
+annotations:
+  - id: spotlight-session-overview
+    scene: scene-cover
+    target:
+      type: element
+      selector: "#session-overview"
+    effect: spotlight
+    appearance:
+      color: "#090D16"
+      opacity: 0.54
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.018
+      padding:
+        x: 0.01
+        y: 0.01
+    motion:
+      type: fade
+      in_ms: 240
+      out_ms: 260
+    at:
+      segment: voice-cover
+      phrase: "real coding-agent session"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 4200
+  - id: highlight-install-prompt
+    scene: scene-install
+    target:
+      type: element
+      selector: "#term-install-prompt"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.22
+      bottom_border:
+        color: "#D8FF69"
+        opacity: 0.85
+        height: 0.003
+      padding:
+        x: 0.004
+        y: 0.004
+    at:
+      segment: voice-install
+      phrase: "one prompt"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2600
+  - id: stamp-install-ready
+    scene: scene-install
+    target:
+      type: element
+      selector: "#term-install-ready"
+    effect: stamp
+    appearance:
+      text: "READY"
+      symbol: check
+      font: sans
+      size: 0.026
+      color: "#166534"
+      opacity: 0.96
+      background: "#DCFCE7"
+      background_opacity: 0.94
+      border:
+        color: "#16A34A"
+        opacity: 0.95
+        width: 0.003
+      radius: 0.01
+      padding:
+        x: 0.012
+        y: 0.008
+      anchor: top-right
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 200
+      start_scale: 1.25
+    at:
+      segment: voice-install
+      phrase: "are ready"
+      boundary: start
+    duration_ms: 2000
+  - id: highlight-create-prompt
+    scene: scene-first-cut
+    target:
+      type: element
+      selector: "#term-create-prompt"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.22
+      bottom_border:
+        color: "#D8FF69"
+        opacity: 0.85
+        height: 0.003
+      padding:
+        x: 0.004
+        y: 0.004
+    follow:
+      segment: voice-first-cut
+      phrase: "German Mau-Mau card game guide for kids"
+      mode: phrase
+      linger_ms: 0
+  - id: highlight-card-cache
+    scene: scene-iterate
+    target:
+      type: element
+      selector: "#card-cache"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-iterate
+      phrase: "cached speech"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 2200
+  - id: highlight-card-git
+    scene: scene-iterate
+    target:
+      type: element
+      selector: "#card-git"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-iterate
+      phrase: "stays in Git"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 2400
+  - id: underline-single-prompt
+    scene: scene-localize
+    target:
+      type: text
+      container:
+        type: element
+        selector: "h1"
+      text: "single prompt"
+    effect: underline
+    appearance:
+      color: "#6B8B12"
+      opacity: 0.95
+      style: solid
+      width: 0.005
+      offset: 0.004
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 220
+      out_ms: 200
+    follow:
+      segment: voice-localize
+      phrase: "single prompt"
+      mode: phrase
+      linger_ms: 0
+  - id: highlight-git-push
+    scene: scene-git
+    target:
+      type: element
+      selector: "#term-git-push"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.22
+      bottom_border:
+        color: "#D8FF69"
+        opacity: 0.85
+        height: 0.003
+      padding:
+        x: 0.004
+        y: 0.004
+    at:
+      segment: voice-git
+      phrase: "reproduce the exact 1080p video"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2400
+  - id: highlight-card-guides
+    scene: scene-takeaways
+    target:
+      type: element
+      selector: "#card-guides"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-takeaways
+      phrase: "crisp narrated walkthroughs"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2600
+  - id: highlight-card-localize
+    scene: scene-takeaways
+    target:
+      type: element
+      selector: "#card-localize"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-takeaways
+      phrase: "update and localize them"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2600
+  - id: highlight-card-start
+    scene: scene-takeaways
+    target:
+      type: element
+      selector: "#card-start"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: voice-takeaways
+      phrase: "install prompt"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 2800

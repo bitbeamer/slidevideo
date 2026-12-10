@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SlideVideo User Manual | Setup, Storyboards &amp; CLI Guide</title>
+  <meta name="description" content="Install SlideVideo, verify FFmpeg, PowerPoint, Slidev, Edge TTS, and ElevenLabs prerequisites, and build a narrated 1080p MP4 from a YAML storyboard.">
+  <link rel="alternate" type="text/markdown" href="/guide.md">
+  <link rel="describedby" type="text/plain" href="/llms.txt">
+  <link rel="canonical" href="{{canonicalUrl}}/guide.html">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-6.woff2" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SlideVideo">
+  <meta property="og:title" content="SlideVideo User Manual | Setup, Storyboards &amp; CLI Guide">
+  <meta property="og:description" content="Install SlideVideo, configure Edge TTS or ElevenLabs, and render narrated videos from PowerPoint or Slidev decks.">
+  <meta property="og:url" content="{{canonicalUrl}}/guide.html">
+  <meta property="og:image" content="{{canonicalUrl}}/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="SlideVideo">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/site.js"></script>
+</head>
+<body>
+  {{header}}
+  <main id="main" class="guide wrap" data-version="{{version}}">
+    {{guideContent}}
+    <!-- demo:start -->
+    <section id="hands-on" aria-labelledby="hands-on-heading" style="margin: 2.5rem 0 2rem;">
+      <h2 id="hands-on-heading">Hands-on walkthrough</h2>
+      <p>Watch a real coding-agent session install SlideVideo via <code>llms.txt</code>, produce an illustrated 1080p video, iterate on review notes with cached speech, and localize to British English in a single prompt.</p>
+      <div class="monitor-frame" style="margin-top: 1rem;">
+        <div class="monitor-topbar">
+          <div class="monitor-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="monitor-title">slidevideo-hands-on.mp4 · 1920x1080 · 3:19</span>
+          <span class="monitor-status">1080p MP4</span>
+        </div>
+        <figure class="demo-player">
+          <video controls playsinline preload="metadata" width="1920" height="1080" poster="/media/slidevideo-hands-on-poster.jpg" aria-label="Play the SlideVideo hands-on walkthrough video" aria-describedby="hands-on-caption">
+            <source src="/media/slidevideo-hands-on.mp4" type="video/mp4">
+            <track kind="captions" src="/media/slidevideo-hands-on.vtt" srclang="en" label="English" default>
+            <a href="/media/slidevideo-hands-on.mp4">Download the SlideVideo hands-on walkthrough video</a>
+          </video>
+          <p class="video-error" role="status" hidden>The video could not load. <a href="/media/slidevideo-hands-on.mp4">Download the MP4</a>.</p>
+          <figcaption class="monitor-caption">
+            <div>
+              <strong id="hands-on-caption">From zero to localized 1080p videos in four prompts</strong>
+              <span>Real coding-agent session from installation to localization, including live excerpts of the German and UK English outputs.</span>
+            </div>
+            <a class="download-pill" href="/media/slidevideo-hands-on.mp4" download>Download MP4</a>
+          </figcaption>
+        </figure>
+      </div>
+      <p style="margin-top: 1rem;"><a href="/#demo">Watch the SlideVideo product overview</a> · <a href="/examples.html">Browse all rendered examples</a>.</p>
+    </section>
+    <!-- demo:end -->
+    <p><a href="/guide.md">Markdown manual</a> · <a href="/references/storyboard.md">Storyboard reference</a><!-- decks:start --> · <a href="/references/decks.md">Deck reference</a><!-- decks:end --> · <a href="/references/production.md">Production reference</a> · <a href="/llms.txt">LLM index</a></p>
+  </main>
+  {{footer}}
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "slidev-addon-slidevideo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Narrated interactive playback, captions, transcript, and Canvas 2D annotations for Slidev decks exported with SlideVideo.",
+  "keywords": [
+    "slidev",
+    "slidev-addon",
+    "slidevideo",
+    "narration",
+    "presentation"
+  ],
+  "peerDependencies": {
+    "@slidev/cli": ">=53.0.0",
+    "vue": ">=3.4.0"
+  }
+}

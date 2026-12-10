@@ -1,0 +1,725 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: elevenlabs
+  voice: onwK4e9ZLuTAKqWW03F9
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.62
+    similarity_boost: 0.8
+    speed: 0.92
+narration:
+  - id: n-question
+    text: "Picture a fifty-kilogram cargo crate resting midway up a thirty-degree steel loading ramp. Static friction has a coefficient of zero point four zero, dropping to zero point three zero once sliding begins. Does friction hold the crate in place, or does it break loose? And if it slips, how fast is it travelling two seconds later?"
+
+  - id: n-axes-intro
+    text: "Most people get stuck on inclined planes before writing a single equation, because they keep standard horizontal and vertical axes. On a slope, any motion changes both coordinates at once."
+  - id: n-axes-tilt
+    text: "Instead, rotate your coordinate frame by thirty degrees so x runs down the slope and y points perpendicular to the surface. Because the crate neither sinks into steel nor lifts into the air, there is zero acceleration perpendicular to the ramp."
+  - id: n-axes-split
+    text: "Now normal force and friction sit cleanly on the axes. Only straight-down gravity has to be split into a perpendicular clamping leg and a parallel downhill leg."
+
+  - id: n-angles-1
+    text: "Here is the geometry question everyone asks in school: why does the thirty-degree ramp angle at the bottom reappear tucked inside the force triangle at the top? Follow straight-down gravity to the horizontal floor. They meet at ninety degrees, so the third corner of that bottom triangle must be ninety degrees minus theta."
+  - id: n-angles-2
+    text: "Next, draw the perpendicular component. By definition, it meets the ramp surface at a full ninety-degree right angle."
+  - id: n-angles-3
+    text: "Since the first slice of that right angle is already ninety degrees minus theta, the remaining angle between the perpendicular leg and gravity has no choice: it must equal theta."
+
+  - id: n-trig-sin
+    text: "With theta locked in at the top of the force triangle, trigonometry becomes visual. The downhill pull sits directly opposite theta, so it takes sine: m g sine theta."
+  - id: n-trig-cos
+    text: "The surface-pressing leg runs adjacent to theta, so it takes cosine: m g cosine theta, balanced equally by the ramp's upward normal force."
+  - id: n-trig-sanity
+    text: "Never trust memory alone in an exam. If you accidentally swapped sine and cosine, setting theta to zero on a flat floor would predict a sideways force of m g, claiming boxes shoot across level ground on their own! Always run the two-second flat-floor test: at zero degrees, sine vanishes and cosine gives full weight."
+
+  - id: n-friction-rule
+    text: "What holds the crate back? Under microscope view, normal force presses tiny surface ridges together. Static friction adapts to match downhill pull newton for newton, right up to a ceiling of mu s times the normal force."
+  - id: n-friction-cancel
+    text: "Set downhill pull equal to that ceiling to find the exact slip threshold. Divide both sides by m g cosine theta and mass cancels out completely, leaving tangent of theta equal to mu s. An empty crate and a loaded crate of the same material break loose at the exact same angle."
+
+  - id: n-slip-forces
+    text: "Let us solve part one for our fifty-kilogram crate. Using g equals nine point eight, weight is four hundred and ninety newtons. Sine thirty degrees is one half, pulling downhill with two hundred and forty-five newtons. Cosine thirty clamps the crate into the ramp with four hundred and twenty-four point four newtons, which caps static friction at one hundred and sixty-nine point seven newtons."
+  - id: n-slip-verdict
+    text: "Two hundred and forty-five newtons easily overpowers one hundred and sixty-nine point seven, leaving seventy-five point three newtons unbalanced. Thirty degrees is well past the twenty-one point eight degree critical angle, so static grip breaks immediately."
+
+  - id: n-kin-drag
+    text: "For part two, once the crate is moving, surface peaks skim past one another and kinetic friction drops to zero point three zero, resisting with one hundred and twenty-seven point three newtons."
+  - id: n-kin-newton
+    text: "Subtract kinetic drag from the two hundred and forty-five newton pull to get a net downhill force of one hundred and seventeen point seven newtons. Divide by fifty kilograms, and acceleration locks in at two point three five metres per second squared."
+  - id: n-kin-speed
+    text: "After two seconds of constant acceleration, speed reaches four point seven zero metres per second, roughly seventeen kilometres per hour. Notice the stroboscopic spacing: after one second it has slid one point one eight metres, and by two seconds it has covered four point seven zero metres, four times as far."
+
+  - id: n-checklist
+    text: "Whenever you face an inclined plane, rely on three habits rather than memorised formulas. First, tilt your axes along the slope so acceleration lives on one line. Second, flatten the ramp to zero degrees in your head to verify sine and cosine instantly. And third, test the static friction ceiling before switching to kinetic motion."
+
+scenes:
+  - id: s-question
+    slide: the-question
+    actions:
+      - id: hold-open
+        type: hold
+        duration_ms: 400
+      - id: speak-question
+        type: speak
+        segment: n-question
+      - id: hold-question
+        type: hold
+        duration_ms: 1800
+
+  - id: s-axes
+    slide: tilt-the-axes
+    actions:
+      - id: speak-axes-intro
+        type: speak
+        segment: n-axes-intro
+      - id: rev-axes-tilt
+        type: reveal
+        click: 1
+        duration_ms: 320
+      - id: speak-axes-tilt
+        type: speak
+        segment: n-axes-tilt
+      - id: rev-axes-split
+        type: reveal
+        click: 2
+        duration_ms: 320
+      - id: speak-axes-split
+        type: speak
+        segment: n-axes-split
+      - id: hold-axes
+        type: hold
+        duration_ms: 1600
+
+  - id: s-angles
+    slide: hidden-angle-proof
+    actions:
+      - id: speak-angles-1
+        type: speak
+        segment: n-angles-1
+      - id: rev-angles-normal
+        type: reveal
+        click: 1
+        duration_ms: 320
+      - id: speak-angles-2
+        type: speak
+        segment: n-angles-2
+      - id: rev-angles-theta
+        type: reveal
+        click: 2
+        duration_ms: 320
+      - id: speak-angles-3
+        type: speak
+        segment: n-angles-3
+      - id: hold-angles
+        type: hold
+        duration_ms: 1800
+
+  - id: s-trig
+    slide: sine-vs-cosine
+    actions:
+      - id: speak-trig-sin
+        type: speak
+        segment: n-trig-sin
+      - id: rev-trig-cos
+        type: reveal
+        click: 1
+        duration_ms: 320
+      - id: speak-trig-cos
+        type: speak
+        segment: n-trig-cos
+      - id: rev-trig-sanity
+        type: reveal
+        click: 2
+        duration_ms: 320
+      - id: speak-trig-sanity
+        type: speak
+        segment: n-trig-sanity
+      - id: hold-trig
+        type: hold
+        duration_ms: 1800
+
+  - id: s-friction
+    slide: friction-gatekeeper
+    actions:
+      - id: speak-friction-rule
+        type: speak
+        segment: n-friction-rule
+      - id: rev-friction-cancel
+        type: reveal
+        click: 1
+        duration_ms: 320
+      - id: speak-friction-cancel
+        type: speak
+        segment: n-friction-cancel
+      - id: hold-friction
+        type: hold
+        duration_ms: 1800
+
+  - id: s-slip
+    slide: stick-or-slip
+    actions:
+      - id: speak-slip-forces
+        type: speak
+        segment: n-slip-forces
+      - id: rev-slip-verdict
+        type: reveal
+        click: 3
+        duration_ms: 320
+      - id: speak-slip-verdict
+        type: speak
+        segment: n-slip-verdict
+      - id: hold-slip
+        type: hold
+        duration_ms: 2000
+
+  - id: s-kinematics
+    slide: acceleration-and-speed
+    actions:
+      - id: speak-kin-drag
+        type: speak
+        segment: n-kin-drag
+      - id: rev-kin-newton
+        type: reveal
+        click: 1
+        duration_ms: 320
+      - id: speak-kin-newton
+        type: speak
+        segment: n-kin-newton
+      - id: rev-kin-speed
+        type: reveal
+        click: 2
+        duration_ms: 320
+      - id: speak-kin-speed
+        type: speak
+        segment: n-kin-speed
+      - id: hold-kinematics
+        type: hold
+        duration_ms: 2000
+
+  - id: s-checklist
+    slide: mental-checklist
+    actions:
+      - id: speak-checklist
+        type: speak
+        segment: n-checklist
+      - id: hold-checklist
+        type: hold
+        duration_ms: 2500
+
+cues:
+  - id: cue-slip-normal
+    at:
+      segment: n-slip-forces
+      phrase: "Cosine thirty clamps"
+      boundary: start
+      offset_ms: -120
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 280
+
+  - id: cue-slip-grip
+    at:
+      segment: n-slip-forces
+      phrase: "caps static friction"
+      boundary: start
+      offset_ms: -120
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 280
+  - id: cam-telemetry
+    at:
+      segment: n-question
+      phrase: "Static friction has a coefficient"
+      boundary: start
+      offset_ms: -150
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#scenario-card"
+      fit: contain
+      max_scale: 1.45
+      padding: { x: 0.04, y: 0.04 }
+      transition_ms: 450
+      easing: ease-in-out
+  - id: cam-telemetry-reset
+    at:
+      segment: n-question
+      phrase: "Static friction has a coefficient"
+      boundary: end
+      offset_ms: 1500
+    action:
+      type: camera
+      target: { type: slide }
+      transition_ms: 450
+      easing: ease-in-out
+  - id: cam-angle-diagram
+    at:
+      segment: n-angles-3
+      phrase: "remaining angle between"
+      boundary: start
+      offset_ms: -100
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#angle-stage"
+      fit: contain
+      max_scale: 1.5
+      padding: { x: 0.03, y: 0.03 }
+      transition_ms: 400
+      easing: ease-in-out
+  - id: cam-angle-diagram-reset
+    at:
+      segment: n-angles-3
+      phrase: "remaining angle between"
+      boundary: end
+      offset_ms: 1500
+    action:
+      type: camera
+      target: { type: slide }
+      transition_ms: 400
+      easing: ease-in-out
+  - id: cam-newton-card
+    at:
+      segment: n-kin-newton
+      phrase: "Divide by fifty kilograms, and acceleration locks in at two point three five metres per second squared"
+      boundary: start
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#step-newton"
+      fit: contain
+      max_scale: 1.42
+      padding: { x: 0.04, y: 0.04 }
+      transition_ms: 360
+      easing: ease-in-out
+  - id: cam-newton-card-reset
+    at:
+      segment: n-kin-newton
+      phrase: "Divide by fifty kilograms, and acceleration locks in at two point three five metres per second squared"
+      boundary: end
+    action:
+      type: camera
+      target: { type: slide }
+      transition_ms: 360
+      easing: ease-in-out
+
+annotations:
+  # Slide 1: Spotlight on the scenario parameters
+  - id: spot-telemetry
+    scene: s-question
+    target:
+      type: element
+      selector: "#telemetry-card"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.56
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.018
+      padding: { x: 0.01, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 260
+      out_ms: 280
+    at:
+      segment: n-question
+      phrase: "Static friction has a coefficient"
+      boundary: start
+    duration_ms: 3900
+
+  # Slide 2: Word-by-word read-along on key coordinate insight + laser vector trace
+  - id: follow-zero-accel
+    scene: s-axes
+    target:
+      type: text
+      container: { type: element, selector: "#tilted-rule-card" }
+      text: zero acceleration perpendicular to the ramp
+    effect: highlight
+    appearance:
+      color: "#FDE047"
+      opacity: 0.62
+      blend: darken
+      bottom_border:
+        color: "#B45309"
+        opacity: 0.95
+        height: 0.004
+      padding: { x: 0.004, y: 0.003 }
+    follow:
+      segment: n-axes-tilt
+      phrase: "zero acceleration perpendicular to the ramp"
+      mode: words
+
+  - id: laser-gravity-legs
+    scene: s-axes
+    target:
+      type: path
+      points:
+        - { x: 0.679, y: 0.592, dwell_ms: 180 }
+        - { x: 0.679, y: 0.792, dwell_ms: 220 }
+        - { x: 0.727, y: 0.739, dwell_ms: 220 }
+        - { x: 0.631, y: 0.641, dwell_ms: 220 }
+    effect: laser
+    appearance:
+      color: "#f43f5e"
+      opacity: 0.95
+      radius: 0.008
+      glow: 0.024
+      trail_ms: 260
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 160
+      out_ms: 180
+    follow:
+      segment: n-axes-split
+      phrase: "split into a perpendicular clamping leg and a parallel downhill leg"
+      mode: phrase
+
+  # Slide 3: Spotlight step 3 and zoom into the similar-triangles diagram
+  - id: spot-angle-step3
+    scene: s-angles
+    target:
+      type: element
+      selector: "#step-match-theta"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.5
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.016
+      padding: { x: 0.008, y: 0.008 }
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 220
+    follow:
+      segment: n-angles-3
+      phrase: "first slice of that right angle is already ninety degrees minus theta"
+      mode: phrase
+
+  # Slide 4: Laser between sin & cos cards, rubber stamp on the swap trap, wipe underline on 0-deg test
+  - id: laser-sin-to-cos
+    scene: s-trig
+    target:
+      type: path
+      points:
+        - target: { type: element, selector: "#card-parallel" }
+          anchor: right
+          dwell_ms: 180
+        - target: { type: element, selector: "#card-perp" }
+          anchor: right
+          dwell_ms: 250
+    effect: laser
+    appearance:
+      color: "#06b6d4"
+      opacity: 0.95
+      radius: 0.008
+      glow: 0.022
+      trail_ms: 220
+      interpolation: linear
+    motion:
+      type: fade
+      in_ms: 140
+      out_ms: 160
+    follow:
+      segment: n-trig-cos
+      phrase: "runs adjacent to theta, so it takes cosine"
+      mode: phrase
+
+  - id: stamp-swap-trap
+    scene: s-trig
+    target:
+      type: element
+      selector: "#swap-trap"
+    effect: stamp
+    appearance:
+      text: "FAILS AT 0 DEG"
+      symbol: cross
+      font: mono
+      size: 0.03
+      color: "#b91c1c"
+      opacity: 0.95
+      background: "#fef2f2"
+      background_opacity: 0.94
+      border:
+        color: "#b91c1c"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.01
+      padding: { x: 0.014, y: 0.009 }
+      anchor: center
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 200
+      start_scale: 1.35
+    at:
+      segment: n-trig-sanity
+      phrase: "boxes shoot across level ground"
+      boundary: start
+      offset_ms: -150
+    duration_ms: 3200
+
+  - id: underline-zero-check
+    scene: s-trig
+    target:
+      type: element
+      selector: "#zero-check-formula"
+    effect: underline
+    appearance:
+      color: "#059669"
+      opacity: 0.95
+      style: solid
+      width: 0.006
+      offset: 0.004
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 280
+      out_ms: 200
+    follow:
+      segment: n-trig-sanity
+      phrase: "at zero degrees, sine vanishes and cosine gives full weight"
+      mode: phrase
+
+  # Slide 5: Spotlight critical-angle card + word-level highlight on mass cancellation
+  - id: spot-critical-angle
+    scene: s-friction
+    target:
+      type: element
+      selector: "#critical-angle-box"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.018
+      padding: { x: 0.01, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 240
+    at:
+      segment: n-friction-cancel
+      phrase: "Divide both sides"
+      boundary: start
+      offset_ms: -100
+    duration_ms: 4800
+
+  - id: follow-mass-cancels
+    scene: s-friction
+    target:
+      type: text
+      container: { type: element, selector: "#critical-angle-box" }
+      text: mass cancels out completely
+    effect: highlight
+    appearance:
+      color: "#F6C453"
+      opacity: 0.26
+      bottom_border:
+        color: "#F6C453"
+        opacity: 0.92
+        height: 0.004
+      padding: { x: 0.004, y: 0.003 }
+    follow:
+      segment: n-friction-cancel
+      phrase: "mass cancels out completely"
+      mode: words
+
+  # Slide 6: Verdict warning stamp when downhill pull beats static grip
+  - id: stamp-slips-verdict
+    scene: s-slip
+    target:
+      type: element
+      selector: "#verdict-panel"
+    effect: stamp
+    appearance:
+      text: "SLIPS! +75.3 N"
+      symbol: warning
+      font: mono
+      size: 0.034
+      color: "#991b1b"
+      opacity: 0.96
+      background: "#fef2f2"
+      background_opacity: 0.95
+      border:
+        color: "#dc2626"
+        opacity: 0.95
+        width: 0.005
+      radius: 0.011
+      padding: { x: 0.016, y: 0.01 }
+      anchor: top-right
+      offset: { x: -0.11, y: 0.08 }
+      rotation_deg: -5
+    motion:
+      type: pop
+      in_ms: 190
+      out_ms: 200
+      start_scale: 1.38
+    at:
+      segment: n-slip-verdict
+      phrase: "static grip breaks immediately"
+      boundary: start
+      offset_ms: -200
+    duration_ms: 2800
+
+  # Slide 7: Camera focus on Newton's 2nd law (in cues), wipe underline on final speed, and laser down stroboscopic ramp
+  - id: underline-final-speed
+    scene: s-kinematics
+    target:
+      type: element
+      selector: "#final-speed-pill"
+    effect: underline
+    appearance:
+      color: "#059669"
+      opacity: 0.95
+      style: solid
+      width: 0.006
+      offset: 0.004
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 260
+      out_ms: 200
+    follow:
+      segment: n-kin-speed
+      phrase: "speed reaches four point seven zero metres per second"
+      mode: phrase
+
+  - id: laser-strobe-path
+    scene: s-kinematics
+    target:
+      type: path
+      points:
+        - { x: 0.553, y: 0.481, dwell_ms: 180 }
+        - { x: 0.629, y: 0.549, dwell_ms: 240 }
+        - { x: 0.824, y: 0.722, dwell_ms: 260 }
+    effect: laser
+    appearance:
+      color: "#f87171"
+      opacity: 0.95
+      radius: 0.008
+      glow: 0.024
+      trail_ms: 280
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 150
+      out_ms: 180
+    follow:
+      segment: n-kin-speed
+      phrase: "after one second it has slid one point one eight metres, and by two seconds it has covered four point seven zero metres"
+      mode: phrase
+
+  # Slide 8: Sequential spotlights across the three mental habits + closing check stamp
+  - id: spot-habit-1
+    scene: s-checklist
+    target:
+      type: element
+      selector: "#habit-axes"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.58
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.018
+      padding: { x: 0.008, y: 0.008 }
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 200
+    follow:
+      segment: n-checklist
+      phrase: "First, tilt your axes along the slope so acceleration lives on one line"
+      mode: phrase
+
+  - id: spot-habit-2
+    scene: s-checklist
+    target:
+      type: element
+      selector: "#habit-zero"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.58
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.018
+      padding: { x: 0.008, y: 0.008 }
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 200
+    follow:
+      segment: n-checklist
+      phrase: "Second, flatten the ramp to zero degrees in your head to verify sine and cosine instantly"
+      mode: phrase
+
+  - id: spot-habit-3
+    scene: s-checklist
+    target:
+      type: element
+      selector: "#habit-regime"
+    effect: spotlight
+    appearance:
+      color: "#000000"
+      opacity: 0.58
+      shape: rounded-rect
+      radius: 0.016
+      softness: 0.018
+      padding: { x: 0.008, y: 0.008 }
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 220
+    follow:
+      segment: n-checklist
+      phrase: "And third, test the static friction ceiling before switching to kinetic motion"
+      mode: phrase
+
+  - id: stamp-checklist-ready
+    scene: s-checklist
+    target:
+      type: element
+      selector: "#habit-regime"
+    effect: stamp
+    appearance:
+      text: "SOLVED"
+      symbol: check
+      font: mono
+      size: 0.03
+      color: "#15803d"
+      opacity: 0.95
+      background: "#f0fdf4"
+      background_opacity: 0.94
+      border:
+        color: "#15803d"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.01
+      padding: { x: 0.014, y: 0.009 }
+      anchor: top-right
+      offset: { x: -0.09, y: 0.05 }
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 200
+      start_scale: 1.35
+    at:
+      segment: n-checklist
+      phrase: "switching to kinetic motion"
+      boundary: end
+      offset_ms: 150
+    duration_ms: 2000

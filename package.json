@@ -1,0 +1,52 @@
+{
+  "name": "slidevideo",
+  "version": "0.13.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "slidevideo": "dist/cli.js"
+  },
+  "files": [
+    "IMPRESSUM.md",
+    "LICENSE",
+    "dist",
+    "src/annotation-paint.ts",
+    "assets/fonts",
+    "schemas",
+    "skills/slidevideo",
+    "addons",
+    "tools/edge-tts",
+    "tools/powerpoint",
+    "website/starter/slides.md",
+    "website/starter/slidevideo.yaml"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/pack-addon/sync-runtime.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "pack:cli": "node scripts/pack-cli/pack.mjs",
+    "pack:addon": "node scripts/pack-addon/pack.mjs",
+    "render:website-video": "node dist/cli.js build",
+    "test": "node --test tests/fixtures/slidev/tests/production.test.mjs",
+    "test:fast": "node --test tests/unit/*.test.mjs",
+    "demo": "slidev examples/marketing/slides.md --remote --bind 127.0.0.1 --port 3030",
+    "schemas": "node scripts/write-schemas/write-schemas.mjs && node scripts/write-artifact-schemas/write-artifact-schemas.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.1.1",
+    "ajv": "8.20.0",
+    "playwright": "1.65.1",
+    "proper-lockfile": "4.1.2",
+    "saxes": "6.0.0",
+    "semver": "7.8.6",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@slidev/cli": "53.1.0",
+    "@slidev/theme-default": "0.25.0",
+    "@types/node": "26.0.0",
+    "@types/proper-lockfile": "4.1.4",
+    "@types/semver": "7.7.1",
+    "typescript": "6.0.2",
+    "vue": "3.5.45"
+  }
+}

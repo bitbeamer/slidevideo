@@ -1,0 +1,404 @@
+version: 1
+deck: ./deck.html
+branding:
+  logo: ./slidevideo-logo.svg
+  title: SlideVideo
+  subtitle: Content Options
+  mode: split
+  accent: "#D8FF69"
+  background: "#121C26"
+  text: "#F8FAFC"
+  font: sans
+  opacity: 0.85
+
+voice:
+  provider: elevenlabs
+  # Alice — British, middle-aged female educator/presenter voice
+  voice: Xb7hH8MSUJpSbSDYk0k2
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.6
+    similarity_boost: 0.8
+    speed: 0.96
+
+media:
+  - id: motion-clip
+    src: ./clip.mp4
+
+flows:
+  - id: demo-app
+    url: http://127.0.0.1:4199/demo-app.html
+    cursor:
+      color: "#D8FF69"
+    server:
+      command: node -e "const http=require('http'),fs=require('fs'),path=require('path');http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(fs.readFileSync(path.join(process.cwd(),'demo-app.html')));}).listen(4199,'127.0.0.1');"
+      cwd: .
+      ready_url: http://127.0.0.1:4199/demo-app.html
+      inputs:
+        - ./demo-app.html
+    beats:
+      - id: launch
+        ops:
+          - { op: wait_for, selector: "#yaml-preview" }
+        steps:
+          - id: click-flow-tab
+            ops:
+              - { op: click, role: tab, name: "Playwright Flow" }
+          - id: click-card-tab
+            ops:
+              - { op: click, role: tab, name: "Branded Card" }
+          - id: click-add-btn
+            ops:
+              - { op: click, role: button, name: "Add Scene to Timeline" }
+
+narration:
+  - id: n-intro
+    text: "SlideVideo lets you mix and match every presentation format inside one declarative storyboard. Let us walk through every content option in action."
+
+  - id: n-deck-1
+    text: "First, native slide decks. This slide is a plain Reveal.js HTML deck with zero framework build step, alongside Slidev, Marp, and desktop PowerPoint."
+
+  - id: n-deck-2
+    text: "Next, vector diagrams: standalone Excalidraw, Mermaid, and SVG scenes, or embedded directly inside slides."
+
+  - id: n-deck-3
+    text: "And finally, live Playwright web app flows, standalone MP4 video clips, and deck-free branded cards like the title screen we just saw."
+
+  - id: n-embedded
+    text: "With the slidevideo-diagram Web Component, you can drop a live Mermaid, Excalidraw, or SVG file straight into Slidev, Reveal.js, or Marp, then zoom smoothly into any node."
+
+  - id: n-section
+    text: "Between heterogeneous sources, deck-free section cards provide instant chapter dividers styled from your top-level branding."
+
+  - id: n-excalidraw-1
+    text: "Need a full whiteboard? Point a scene directly at an Excalidraw file. SlideVideo renders it with full Excalidraw parity and dives across content sources on the left,"
+
+  - id: n-excalidraw-2
+    text: "into the unified YAML timeline and shared effects in the centre,"
+
+  - id: n-excalidraw-3
+    text: "and out to narrated MP4 videos, instant browser previews, and static interactive web bundles on the right."
+
+  - id: n-flow-1
+    text: "For software demos, declarative Playwright flows drive a live web app directly in Chromium with an animated cursor and ARIA role targets."
+
+  - id: n-flow-2
+    text: "Each step clicks real controls on the page — switching tabs from Playwright flows to branded cards — and triggers real application state."
+
+  - id: n-clip
+    text: "Pre-rendered MP4 bumpers or screen recordings splice straight into the same timeline in FFmpeg, complete with overlays and frame-fixed branding."
+
+  - id: n-outro
+    text: "One storyboard, every content source, zero format lock-in. Start building at slidevideo.io."
+
+scenes:
+  - id: intro
+    title: Introduction
+    card:
+      layout: title
+      title: One Storyboard. Every Content Source.
+      subtitle: Decks, Excalidraw, Mermaid, live web flows, MP4 clips, and branded cards
+      badge: Content Options Showcase
+    actions:
+      - id: speak-intro
+        type: speak
+        segment: n-intro
+      - id: hold-intro
+        type: hold
+        duration_ms: 350
+
+  - id: deck-overview
+    title: Reveal.js Slide Deck
+    slide: overview
+    actions:
+      - id: speak-deck-1
+        type: speak
+        segment: n-deck-1
+      - id: hold-deck-1
+        type: hold
+        duration_ms: 200
+      - id: rev-diagrams
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: speak-deck-2
+        type: speak
+        segment: n-deck-2
+      - id: rev-live
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: speak-deck-3
+        type: speak
+        segment: n-deck-3
+      - id: hold-deck
+        type: hold
+        duration_ms: 350
+
+  - id: embedded-diagram
+    title: Embedded Web Component
+    slide: embedded
+    actions:
+      - id: cam-embed-zoom
+        type: camera
+        target: { type: element, selector: "#embedded-mermaid-box" }
+        padding: { x: 0.04, y: 0.04 }
+        transition_ms: 850
+        easing: ease-in-out
+      - id: speak-embedded
+        type: speak
+        segment: n-embedded
+      - id: cam-embed-reset
+        type: camera
+        target: { type: slide }
+        transition_ms: 700
+        easing: ease-in-out
+
+  - id: section-diagrams
+    title: Section Card
+    card:
+      layout: section
+      title: Standalone Vector Diagrams
+      subtitle: Native .excalidraw, .mmd, and .svg scenes with live Chromium camera zoom
+      badge: Deck-Free Section Card
+    actions:
+      - id: speak-section
+        type: speak
+        segment: n-section
+      - id: hold-section
+        type: hold
+        duration_ms: 300
+
+  - id: standalone-excalidraw
+    title: Standalone Excalidraw
+    diagram: ./mix-and-match.excalidraw
+    theme: light
+    actions:
+      - id: cam-ex-inputs
+        type: camera
+        target: { type: element, selector: "#zone-inputs" }
+        padding: { x: 0.04, y: 0.04 }
+        transition_ms: 850
+        easing: ease-in-out
+      - id: speak-ex-1
+        type: speak
+        segment: n-excalidraw-1
+      - id: cam-ex-timeline
+        type: camera
+        target: { type: element, selector: "#zone-timeline" }
+        padding: { x: 0.04, y: 0.04 }
+        transition_ms: 850
+        easing: ease-in-out
+      - id: speak-ex-2
+        type: speak
+        segment: n-excalidraw-2
+      - id: cam-ex-outputs
+        type: camera
+        target: { type: element, selector: "#zone-outputs" }
+        padding: { x: 0.04, y: 0.04 }
+        transition_ms: 850
+        easing: ease-in-out
+      - id: speak-ex-3
+        type: speak
+        segment: n-excalidraw-3
+      - id: cam-ex-reset
+        type: camera
+        target: { type: slide }
+        transition_ms: 750
+        easing: ease-in-out
+
+  - id: live-webapp
+    title: Live Playwright Flow
+    flow: demo-app
+    beat: launch
+    actions:
+      - id: speak-flow-1
+        type: speak
+        segment: n-flow-1
+      - id: step-flow-tab
+        type: reveal
+        click: 1
+        duration_ms: 550
+      - id: step-card-tab
+        type: reveal
+        click: 2
+        duration_ms: 550
+      - id: step-add-btn
+        type: reveal
+        click: 3
+        duration_ms: 550
+      - id: speak-flow-2
+        type: speak
+        segment: n-flow-2
+      - id: hold-flow
+        type: hold
+        duration_ms: 500
+
+  - id: standalone-clip
+    title: Standalone MP4 Clip
+    media: motion-clip
+    actions:
+      - id: play-clip
+        type: play
+        media: motion-clip
+        audio: muted
+        volume: 0
+        overflow: freeze
+      - id: hold-clip-tail
+        type: hold
+        duration_ms: 300
+
+  - id: outro
+    title: Closing
+    card:
+      layout: outro
+      title: Mix Any Source. Ship Everywhere.
+      subtitle: slidevideo.io
+      badge: Ready to Build
+    actions:
+      - id: speak-outro
+        type: speak
+        segment: n-outro
+      - id: hold-outro
+        type: hold
+        duration_ms: 500
+
+cues:
+  - id: cue-clip-narration
+    at:
+      media: motion-clip
+      time_ms: 200
+    action:
+      type: speak
+      segment: n-clip
+
+annotations:
+  - id: spot-decks
+    scene: deck-overview
+    effect: spotlight
+    target: { type: element, selector: "#opt-decks" }
+    follow:
+      segment: n-deck-1
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#020617"
+      opacity: 0.55
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 220
+      out_ms: 220
+
+  - id: spot-ex-inputs
+    scene: standalone-excalidraw
+    effect: spotlight
+    target: { type: element, selector: "#zone-inputs" }
+    follow:
+      segment: n-excalidraw-1
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.5
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 240
+      out_ms: 240
+
+  - id: spot-ex-timeline
+    scene: standalone-excalidraw
+    effect: spotlight
+    target: { type: element, selector: "#zone-timeline" }
+    follow:
+      segment: n-excalidraw-2
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.5
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 240
+      out_ms: 240
+
+  - id: spot-ex-outputs
+    scene: standalone-excalidraw
+    effect: spotlight
+    target: { type: element, selector: "#zone-outputs" }
+    follow:
+      segment: n-excalidraw-3
+      mode: phrase
+      linger_ms: 150
+    appearance:
+      color: "#0f172a"
+      opacity: 0.5
+      shape: rounded-rect
+      radius: 0.015
+      softness: 0.012
+      padding: { x: 0.008, y: 0.01 }
+    motion:
+      type: fade
+      in_ms: 240
+      out_ms: 240
+
+  - id: stamp-live-status
+    scene: live-webapp
+    effect: stamp
+    target: { type: element, selector: "#status-banner" }
+    follow:
+      segment: n-flow-2
+      phrase: "real application state"
+      mode: phrase
+      linger_ms: 450
+    appearance:
+      text: "LIVE DOM"
+      symbol: check
+      font: mono
+      size: 0.018
+      color: "#121C26"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.008
+      padding: { x: 0.008, y: 0.005 }
+      anchor: top-right
+      offset: { x: 0.01, y: -0.02 }
+    motion:
+      type: pop
+      in_ms: 180
+      out_ms: 180
+
+  - id: stamp-mp4-splice
+    scene: standalone-clip
+    effect: stamp
+    target: { type: point, x: 0.5, y: 0.5 }
+    at:
+      media: motion-clip
+      time_ms: 300
+    duration_ms: 3200
+    appearance:
+      text: "STANDALONE MP4 · DIRECT FFMPEG SPLICE"
+      symbol: star
+      font: mono
+      size: 0.024
+      color: "#121C26"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.01
+      padding: { x: 0.014, y: 0.009 }
+      anchor: center
+    motion:
+      type: pop
+      in_ms: 220
+      out_ms: 220

@@ -1,0 +1,39 @@
+# SlideVideo
+
+> SlideVideo (`@slidevideo/cli@latest`) is an Apache-2.0 open-source local CLI that turns your content—PowerPoint (`.pptx` on Windows), Slidev/Marp/Reveal.js decks, Mermaid and Excalidraw SVG diagrams, live Playwright web apps (`flows[]` / `.flow.mjs`), or screen clips—into word-synced H.264 MP4 videos (up to 4K, no watermarks) and interactive static web bundles (`export --web`) from one YAML storyboard (`slidevideo.yaml`). Key features: **edit a line, not a timeline** (cached speech rebuilds in seconds), **narration synced to content** (reveals, highlights, spotlights, and vector-sharp camera pans locked to exact spoken words), **agent ready** (`SKILL.md`, `llms.txt`, JSON Schema, and `slidevideo validate` for Claude Code, Codex, and Cursor), and **runs local only** (zero cloud uploads, built-in Edge TTS with zero account wall or ElevenLabs voices, and `DO_NOT_TRACK=1` honored).
+
+Install globally with npm:
+
+```sh
+{{installCommand}}
+slidevideo setup
+```
+
+## Agent-guided installation
+
+If a user asks you to install or set up SlideVideo on their machine, follow [{{canonicalUrl}}/install.md]({{canonicalUrl}}/install.md). Before every step that installs software, writes files, or changes configuration, speak directly in your own voice without mentioning any checklist or guide—say *"Next step in the installation/setup is ..., do you approve?"* and wait for confirmation before running the command. Never ask users to paste API keys into chat.
+
+## Single-file bundle
+
+- [Complete SlideVideo LLM bundle]({{canonicalUrl}}/llms-full.txt): Concatenated Markdown reference combining product overview, CLI manual, starter files, storyboard authoring rules,<!-- decks:start --> deck compatibility rules,<!-- decks:end --> production commands, and changelog in one file.
+
+## Documentation and CLI authoring
+
+- [Product overview and 12 use cases]({{canonicalUrl}}/index.md): Markdown version of the SlideVideo homepage covering capabilities, supported inputs, workflow steps, and Apache-2.0 open-source licensing.
+- [User manual and host prerequisites]({{canonicalUrl}}/guide.md): Installation, `slidevideo setup`, ElevenLabs (`ELEVENLABS_API_KEY` / `elevenlabs_api_key`, plus optional `ELEVENLABS_BASE_URL` / `elevenlabs_base_url` for EU residency endpoints) and opt-in Edge TTS configuration, provider allowlists (`SLIDEVIDEO_ALLOWED_PROVIDERS` / `allowed_providers`), and first recording commands.
+- [Storyboard YAML authoring reference]({{canonicalUrl}}/references/storyboard.md): Authoritative field guide for `slidevideo.yaml` slide, Playwright live web app `flows` (`scenes[].flow` / `beat`), and standalone MP4 `scenes` (including intro/outro branding bumpers and deck-free screen recordings), narration, phrase and video-anchored `cues` (with phrase-to-frame alignment and `continuous` / `freeze` / `fit_video` media beat pacing), stateful `type: camera` pan/zoom and oversized vector diagram walkthroughs, `annotations` (`highlight`, `underline`, `spotlight`, `laser`, `stamp`, `arrow`), `overlays`, media trims, and deck limits.<!-- decks:start -->
+- [Deck compatibility and authoring reference]({{canonicalUrl}}/references/decks.md): Slidev and PowerPoint adapter rules for slide names, click reveals, managed media, `#id` and shape annotation targets, and Slidev canvas bounds.<!-- decks:end -->
+- [Production and preview command reference]({{canonicalUrl}}/references/production.md): Operational reference for `init`, `inspect`, `validate`, `play` (`--port`, `--host`), `export` (`--web` / `--format web`), `tts`, `resolve`, `record`, `assemble`, `build`, `--run` (optional timestamp default for `build` and `tts`), `--cache-dir`, `--no-cache`, `--captions`, and diagnostics.
+
+## Starter files and schema
+
+- [Starter storyboard YAML]({{canonicalUrl}}/examples/slidevideo.yaml): Minimal runnable `slidevideo.yaml` using Edge TTS (also bundled in `@slidevideo/cli` and scaffolded via `slidevideo init`).
+- [Starter Slidev deck]({{canonicalUrl}}/examples/slides.md): Matching `slides.md` presentation for the starter storyboard (scaffolded alongside `slidevideo.yaml` by `slidevideo init`).
+- [Storyboard JSON Schema v1]({{canonicalUrl}}/schemas/storyboard.v1.json): Machine-readable Draft-07 JSON Schema validating `slidevideo.yaml`.
+
+## Examples, releases, and legal
+
+- [Sample productions and blueprints]({{canonicalUrl}}/examples.md): Markdown summary of the rendered SlideVideo product overview (`/media/slidevideo-overview.mp4`), hands-on walkthrough (`/media/slidevideo-hands-on.mp4`), English and German Mau-Mau examples (`/media/mau-mau-rules-en.mp4`, `/media/mau-mau-rules-de.mp4`), Inclined Plane physics explainer (`/media/inclined-plane-physics.mp4`), Uno rules walkthrough (`/media/uno-rules.mp4`), and additional PowerPoint and Slidev workflows.
+- [Release notes]({{canonicalUrl}}/changelog.md): Curated version history and pending Unreleased CLI changes.
+- [Privacy notice]({{canonicalUrl}}/privacy.md): GDPR controller details, AWS CloudFront hosting, CLI update checks, and retention rules.
+- [Imprint]({{canonicalUrl}}/impressum.md): Provider contact details and German DDG, MStV, and VSBG disclosures.

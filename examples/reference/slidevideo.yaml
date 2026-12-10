@@ -1,0 +1,172 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: edge-tts
+  voice: en-US-AriaNeural
+media:
+  - id: av-sync
+    src: ./public/av-sync.mp4
+narration:
+  - id: seg-targets
+    text: "Markers test light contrast. Next, text and reveals."
+  - id: seg-detail
+    text: "Fine detail holds steady."
+  - id: seg-closing
+    text: "Sync check complete."
+scenes:
+  - id: scene-opening
+    slide: geometry-and-nodes
+    actions:
+      - id: speak-targets
+        type: speak
+        segment: seg-targets
+      - id: reveal-step-1
+        type: reveal
+        click: 1
+        duration_ms: 200
+      - id: reveal-step-2
+        type: reveal
+        click: 2
+        duration_ms: 300
+      - id: speak-detail
+        type: speak
+        segment: seg-detail
+  - id: scene-av
+    slide: av-calibration
+    actions:
+      - id: show-av-settle
+        type: hold
+        duration_ms: 150
+      - id: play-av-sync
+        type: play
+        media: av-sync
+        audio: source
+        volume: 0.8
+      - id: post-av-hold
+        type: hold
+        duration_ms: 150
+  - id: scene-revisit
+    slide: geometry-and-nodes
+    actions:
+      - id: speak-closing
+        type: speak
+        segment: seg-closing
+      - id: closing-hold
+        type: hold
+        duration_ms: 400
+cues:
+  - id: cue-to-reveals
+    at:
+      segment: seg-targets
+      phrase: Next
+      occurrence: 1
+      boundary: start
+    action:
+      type: slide
+      target: text-reveals-detail
+      duration_ms: 150
+annotations:
+  - id: light-swatch-marker
+    scene: scene-opening
+    target:
+      type: element
+      selector: "#swatch-light"
+    effect: highlight
+    appearance:
+      color: "#ffff00"
+      opacity: 0.45
+      blend: darken
+      padding:
+        x: 0.005
+        y: 0.005
+      bottom_border:
+        color: "#ef4444"
+        opacity: 0.9
+        height: 0.035
+    at:
+      segment: seg-targets
+      phrase: Markers
+      boundary: start
+    duration_ms: 700
+  - id: prose-region-marker
+    scene: scene-opening
+    target:
+      type: region
+      x: 0.05
+      y: 0.14
+      width: 0.44
+      height: 0.32
+    effect: highlight
+    appearance:
+      color: "#38bdf8"
+      opacity: 0.32
+      padding:
+        x: 0
+        y: 0
+    at:
+      segment: seg-targets
+      phrase: Next
+      occurrence: 1
+      boundary: start
+      offset_ms: 200
+    duration_ms: 650
+  - id: revealed-item-marker
+    scene: scene-opening
+    target:
+      type: element
+      selector: "#reveal-item-2a"
+    effect: highlight
+    appearance:
+      color: "#facc15"
+      opacity: 0.42
+      blend: darken
+      padding:
+        x: 0.004
+        y: 0.004
+    at:
+      segment: seg-detail
+      phrase: Fine detail
+      boundary: start
+    duration_ms: 700
+  - id: revisit-node-marker
+    scene: scene-revisit
+    target:
+      type: element
+      selector: "#node-resolve"
+    effect: highlight
+    appearance:
+      color: "#22c55e"
+      opacity: 0.4
+      padding:
+        x: 0.005
+        y: 0.005
+    at:
+      segment: seg-closing
+      phrase: Sync
+      boundary: start
+    duration_ms: 650
+overlays:
+  - id: corner-badge
+    src: ./public/overlay-badge.png
+    box:
+      x: 0.78
+      y: 0.03
+      width: 0.2
+      height: 0.09
+    opacity: 0.9
+    hide_in_scenes:
+      - scene-av
+  - id: revisit-reticle
+    src: ./public/overlay-reticle.svg
+    box:
+      x: 0.83
+      y: 0.52
+      width: 0.1
+      height: 0.18
+    opacity: 0.85
+    scene: scene-revisit
+    visible:
+      - start: 80
+        end: 1080
+        fade_in_ms: 150
+        fade_out_ms: 150

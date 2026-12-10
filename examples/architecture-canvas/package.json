@@ -1,0 +1,7 @@
+{
+  "name": "slidevideo-architecture-canvas-example",
+  "private": true,
+  "dependencies": {
+    "@excalidraw/utils": "^0.1.9"
+  }
+}

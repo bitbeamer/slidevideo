@@ -1,0 +1,321 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: elevenlabs
+  voice: hpp4J3VqNfWAUOO0d1Us
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.55
+    similarity_boost: 0.8
+    speed: 1
+narration:
+  - id: voice-overview
+    text: Uno is a fast card-shedding game for two to ten players. Your goal in each round is to empty
+      your hand before anyone else at the table. When you go out, you collect points for every card
+      trapped in your opponents' hands, racing toward five hundred points.
+  - id: voice-components
+    text: Open a classic deck to find one hundred and eight cards across Red, Yellow, Green, and Blue.
+      Seventy-six are number cards, with one zero and two copies of one through nine in each color.
+      Twenty-four are colored action cards that skip turns, reverse direction, or force draws. Eight
+      black Wild cards let you switch the active color. If your box holds one hundred and twelve
+      cards, set the four bonus Wild cards aside for classic play.
+  - id: voice-setup
+    text: Choose a dealer, shuffle the deck, and deal seven cards face down to each player. Set the
+      remaining stack in the center as the Draw Pile, and flip its top card beside it to start the
+      Discard Pile. Play begins to the dealer's left, moving clockwise. If the Draw Pile runs out
+      mid-round, leave the top discard card in place and shuffle the rest into a new deck. When that
+      opening flip is an action card, apply its effect right away. On a regular Wild, the first
+      player calls any starting color, and on a Wild Draw Four, return it to the deck, shuffle, and
+      flip a fresh card.
+  - id: voice-turn
+    text: On your turn, play one card onto the Discard Pile by matching its color, its number, or its
+      symbol, or drop a Wild card at any time. Against this Blue seven, you can play a Blue three, a
+      Red seven, or a Wild. Have no match? Draw one card from the Draw Pile and play that exact card
+      right away if it fits. Never play a different card that was already in your hand after you
+      draw.
+  - id: voice-actions
+    text: Four special cards reshape the turn order. Play Skip to jump right over the next player. Play
+      Reverse to flip the table direction between clockwise and counter-clockwise. Play Draw Two to
+      make the next seat draw two cards and lose their turn. Play a regular Wild on any card and
+      call the color that continues play. In a two-player game, Reverse works just like Skip, giving
+      you another turn right away.
+  - id: voice-stacking
+    text: Now for the rule that players miss most often. Stacking a Draw Two onto another Draw Two is a
+      house rule, not official Uno. Under the official rulebook, when the player before you plays a
+      Draw Two or Wild Draw Four, draw your penalty cards at once and forfeit your turn. Agree
+      before you deal whether your table plays strict official rules or house-rule stacking.
+  - id: voice-challenges
+    text: Wild Draw Four lets you pick the next color and forces the next seat to draw four cards, yet
+      it comes with a strict catch. Play it only when you hold zero cards matching the active color.
+      Suspect a bluff? Challenge the play before you draw and inspect that player's hand privately.
+      Catch an illegal play, and the bluffer draws the four cards instead. Challenge a legal play,
+      and you draw six cards total and lose your turn.
+  - id: voice-calling-uno
+    text: Call out Uno the moment you place your second-to-last card on the Discard Pile. Forget to say
+      it, and if an opponent catches you before the next player plays or draws, draw two penalty
+      cards. Once the next player starts their turn, you are safe. Shed your final card to end the
+      round right away. When your winning card is a Draw Two or Wild Draw Four, the next player
+      still draws those cards before anyone counts points.
+  - id: voice-scoring
+    text: At the end of each round, score every card left in your opponents' hands. Number cards are
+      worth their face value, action cards score twenty points each, and Wild cards score fifty
+      points each. For example, an opponent holding a Red eight, a Blue Draw Two, and a Wild gives
+      you seventy-eight points. Keep dealing new rounds until one player reaches five hundred points
+      to win, or play a single hand when you want a quick game.
+scenes:
+  - id: scene-overview
+    slide: overview
+    actions:
+      - id: opening-beat
+        type: hold
+        duration_ms: 350
+      - id: speak-overview
+        type: speak
+        segment: voice-overview
+      - id: hold-overview
+        type: hold
+        duration_ms: 550
+  - id: scene-components
+    slide: components
+    actions:
+      - id: speak-components
+        type: speak
+        segment: voice-components
+      - id: hold-components
+        type: hold
+        duration_ms: 600
+  - id: scene-setup
+    slide: setup
+    actions:
+      - id: speak-setup
+        type: speak
+        segment: voice-setup
+      - id: hold-setup
+        type: hold
+        duration_ms: 650
+  - id: scene-turn
+    slide: turn-overview
+    actions:
+      - id: speak-turn
+        type: speak
+        segment: voice-turn
+      - id: hold-turn
+        type: hold
+        duration_ms: 600
+  - id: scene-actions
+    slide: action-cards
+    actions:
+      - id: speak-actions
+        type: speak
+        segment: voice-actions
+      - id: hold-actions
+        type: hold
+        duration_ms: 600
+  - id: scene-stacking
+    slide: draw-stacking
+    actions:
+      - id: speak-stacking
+        type: speak
+        segment: voice-stacking
+      - id: hold-stacking
+        type: hold
+        duration_ms: 600
+  - id: scene-challenges
+    slide: wild-draw-four
+    actions:
+      - id: speak-challenges
+        type: speak
+        segment: voice-challenges
+      - id: hold-challenges
+        type: hold
+        duration_ms: 600
+  - id: scene-calling-uno
+    slide: calling-uno
+    actions:
+      - id: speak-calling-uno
+        type: speak
+        segment: voice-calling-uno
+      - id: hold-calling-uno
+        type: hold
+        duration_ms: 600
+  - id: scene-scoring
+    slide: scoring
+    actions:
+      - id: speak-scoring
+        type: speak
+        segment: voice-scoring
+      - id: hold-scoring
+        type: hold
+        duration_ms: 1400
+cues:
+  - id: cue-components-actions
+    at:
+      segment: voice-components
+      phrase: Twenty-four are colored action cards
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-components-wilds
+    at:
+      segment: voice-components
+      phrase: Eight black Wild cards
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-components-modern
+    at:
+      segment: voice-components
+      phrase: If your box holds
+      boundary: start
+    action:
+      type: reveal
+      click: 3
+      duration_ms: 260
+  - id: cue-setup-reshuffle
+    at:
+      segment: voice-setup
+      phrase: If the Draw Pile runs out
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-setup-special
+    at:
+      segment: voice-setup
+      phrase: When that opening flip
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-turn-draw
+    at:
+      segment: voice-turn
+      phrase: Have no match?
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-turn-forbid
+    at:
+      segment: voice-turn
+      phrase: Never play a different card
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-actions-reverse
+    at:
+      segment: voice-actions
+      phrase: Play Reverse
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-actions-draw2
+    at:
+      segment: voice-actions
+      phrase: Play Draw Two
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-actions-wild
+    at:
+      segment: voice-actions
+      phrase: Play a regular Wild
+      boundary: start
+    action:
+      type: reveal
+      click: 3
+      duration_ms: 260
+  - id: cue-actions-two-player
+    at:
+      segment: voice-actions
+      phrase: In a two-player game
+      boundary: start
+    action:
+      type: reveal
+      click: 4
+      duration_ms: 260
+  - id: cue-stacking-cross
+    at:
+      segment: voice-stacking
+      phrase: not official Uno
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-stacking-official
+    at:
+      segment: voice-stacking
+      phrase: Under the official rulebook
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-challenge-guilty
+    at:
+      segment: voice-challenges
+      phrase: Catch an illegal play
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-challenge-innocent
+    at:
+      segment: voice-challenges
+      phrase: Challenge a legal play
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-going-out
+    at:
+      segment: voice-calling-uno
+      phrase: Shed your final card
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-final-draw
+    at:
+      segment: voice-calling-uno
+      phrase: When your winning card
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260
+  - id: cue-score-example
+    at:
+      segment: voice-scoring
+      phrase: For example
+      boundary: start
+    action:
+      type: reveal
+      click: 1
+      duration_ms: 260
+  - id: cue-score-target
+    at:
+      segment: voice-scoring
+      phrase: five hundred points
+      boundary: start
+    action:
+      type: reveal
+      click: 2
+      duration_ms: 260

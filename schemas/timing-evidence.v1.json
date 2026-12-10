@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://slidevideo.io/schemas/timing-evidence.v1.json",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "accepted",
+        "failed",
+        "not_evaluated"
+      ]
+    },
+    "target_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "uncertainty_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "mapping": {
+      "type": "object",
+      "properties": {
+        "offset_ms": {
+          "type": "number"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "trim_start_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trim_end_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "offset_min_ms": {
+          "type": "number"
+        },
+        "offset_max_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset_ms",
+        "rate",
+        "trim_start_ms",
+        "trim_end_ms"
+      ],
+      "additionalProperties": false
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "expected_ms": {
+            "type": "number"
+          },
+          "observed_ms": {
+            "type": "number"
+          },
+          "error_ms": {
+            "type": "number"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "frame_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "capture_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "uncertainty_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "bracket_start_ms": {
+            "type": "number"
+          },
+          "bracket_end_ms": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "expected_ms",
+          "observed_ms",
+          "error_ms",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "status",
+    "target_ms",
+    "uncertainty_ms",
+    "mapping",
+    "checks",
+    "coverage",
+    "gaps"
+  ],
+  "additionalProperties": false
+}

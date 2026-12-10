@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: SlideVideo public DNS
+Resources:
+  SiteZone:
+    Type: AWS::Route53::HostedZone
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: slidevideo.io
+Outputs:
+  HostedZoneId:
+    Value: !Ref SiteZone
+  NameServers:
+    Value: !Join [', ', !GetAtt SiteZone.NameServers]

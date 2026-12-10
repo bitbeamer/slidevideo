@@ -1,0 +1,47 @@
+---
+- name: Configure SlideVideo static website infrastructure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Check the existing public Route 53 zone ID
+      ansible.builtin.assert:
+        that: (slidevideo_hosted_zone_id | default('')) is match('^Z[A-Z0-9]+$')
+        fail_msg: Set slidevideo_hosted_zone_id to the public Route 53 zone ID for slidevideo.io.
+
+    - name: Check website Basic Auth credentials
+      ansible.builtin.assert:
+        that:
+          - slidevideo_website_basic_auth is mapping
+          - slidevideo_website_basic_auth.username is string
+          - slidevideo_website_basic_auth.password is string
+          - slidevideo_website_basic_auth.username is regex('[!-~]+', match_type='fullmatch')
+          - slidevideo_website_basic_auth.password is regex('[!-~]+', match_type='fullmatch')
+          - "':' not in slidevideo_website_basic_auth.username"
+        fail_msg: Supply a Basic Auth username and password using printable ASCII without spaces. The username cannot contain a colon.
+      when: slidevideo_website_basic_auth is defined
+
+    - name: Apply the SlideVideo website stack
+      amazon.aws.cloudformation:
+        stack_name: slidevideo-website
+        region: us-east-1
+        state: present
+        capabilities:
+          - CAPABILITY_IAM
+        template_body: "{{ lookup('ansible.builtin.file', 'website-stack.yml') }}"
+        template_parameters:
+          HostedZoneId: "{{ slidevideo_hosted_zone_id }}"
+          ActivateDns: "{{ (slidevideo_activate_dns | default(false) | bool) | ternary('true', 'false') }}"
+          ExistingGithubOidcProviderArn: "{{ slidevideo_github_oidc_provider_arn | default('') }}"
+          SubscriptionApiHost: "{{ slidevideo_subscription_api_host | default('') }}"
+          WebsiteBasicAuthDigest: >-
+            {{ (slidevideo_website_basic_auth.username ~ ':' ~ slidevideo_website_basic_auth.password)
+               | b64encode | hash('sha256') if slidevideo_website_basic_auth is defined else '' }}
+      register: website_stack
+
+    - name: Show website deployment variables
+      ansible.builtin.debug:
+        var: website_stack.stack_outputs
+      when: website_stack.stack_outputs is defined

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SlideVideo Storyboard Composer — Interactive Demo</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #0b1120;
+    color: #f8fafc;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .shell {
+    width: 1560px;
+    background: #111827;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    background: #1e293b;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .brand { font-size: 20px; font-weight: 700; color: #d8ff69; letter-spacing: 0.02em; }
+  .tabs { display: flex; gap: 12px; }
+  .tab {
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.7);
+    color: #cbd5e1;
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab[aria-selected="true"] {
+    background: #d8ff69;
+    color: #0f172a;
+    border-color: #d8ff69;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 36px;
+    padding: 44px 48px;
+    min-height: 540px;
+    align-items: center;
+  }
+  h2 { margin: 0 0 14px; font-size: 36px; }
+  p { margin: 0 0 24px; font-size: 20px; line-height: 1.5; color: #94a3b8; }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 26px;
+    border-radius: 12px;
+    border: 0;
+    background: #38bdf8;
+    color: #0f172a;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .status {
+    margin-top: 20px;
+    padding: 14px 18px;
+    border-radius: 12px;
+    background: rgba(216, 255, 105, 0.12);
+    border: 1px solid rgba(216, 255, 105, 0.35);
+    color: #d8ff69;
+    font-size: 17px;
+    font-weight: 600;
+    display: none;
+  }
+  .status.visible { display: block; }
+  pre {
+    margin: 0;
+    padding: 28px;
+    border-radius: 18px;
+    background: #020617;
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 19px;
+    line-height: 1.55;
+    overflow: hidden;
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">Live Web App Demo · Declarative Playwright Flow</div>
+      <div class="tabs" role="tablist" aria-label="Scene sources">
+        <button class="tab" role="tab" aria-selected="true" data-mode="diagram">Excalidraw Scene</button>
+        <button class="tab" role="tab" aria-selected="false" data-mode="flow">Playwright Flow</button>
+        <button class="tab" role="tab" aria-selected="false" data-mode="card">Branded Card</button>
+      </div>
+    </div>
+    <div class="body">
+      <div>
+        <h2 id="panel-title">Standalone Diagram Scene</h2>
+        <p id="panel-desc">Point a scene directly at an .excalidraw, .mmd, or .svg file with live Chromium camera pan and zoom.</p>
+        <button id="add-btn" class="cta" type="button">Add Scene to Timeline</button>
+        <div id="status-banner" class="status" role="status">Scene queued in slidevideo.yaml</div>
+      </div>
+      <pre id="yaml-preview">scenes:
+  - id: whiteboard
+    diagram: ./mix-and-match.excalidraw
+    theme: light
+    actions:
+      - type: camera
+        target: { type: element, selector: "#zone-inputs" }</pre>
+    </div>
+  </div>
+  <script>
+    const modes = {
+      diagram: {
+        title: 'Standalone Diagram Scene',
+        desc: 'Point a scene directly at an .excalidraw, .mmd, or .svg file with live Chromium camera pan and zoom.',
+        yaml: `scenes:\n  - id: whiteboard\n    diagram: ./mix-and-match.excalidraw\n    theme: light\n    actions:\n      - type: camera\n        target: { type: element, selector: "#zone-inputs" }`,
+      },
+      flow: {
+        title: 'Declarative Playwright Flow',
+        desc: 'Drive any live web app with pure YAML click, fill, and hover steps plus animated cursor and ARIA role targets.',
+        yaml: `flows:\n  - id: demo-app\n    url: http://127.0.0.1:4199/demo-app.html\n    beats:\n      - id: launch\n        steps:\n          - ops: [{ click: { role: tab, name: "Playwright Flow" } }]`,
+      },
+      card: {
+        title: 'Deck-Free Branded Card',
+        desc: 'Generate crisp title, section, and outro cards straight from YAML using your branding tokens and bundled OFL fonts.',
+        yaml: `scenes:\n  - id: intro\n    card:\n      layout: title\n      title: One Storyboard. Every Source.\n      badge: Content Options`,
+      },
+    };
+    const titleEl = document.getElementById('panel-title');
+    const descEl = document.getElementById('panel-desc');
+    const yamlEl = document.getElementById('yaml-preview');
+    const statusEl = document.getElementById('status-banner');
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
+        btn.setAttribute('aria-selected', 'true');
+        const m = modes[btn.dataset.mode];
+        titleEl.textContent = m.title;
+        descEl.textContent = m.desc;
+        yamlEl.textContent = m.yaml;
+        statusEl.classList.remove('visible');
+      });
+    });
+    document.getElementById('add-btn').addEventListener('click', () => {
+      statusEl.textContent = `Added "${titleEl.textContent}" to slidevideo.yaml ✓`;
+      statusEl.classList.add('visible');
+    });
+  </script>
+</body>
+</html>

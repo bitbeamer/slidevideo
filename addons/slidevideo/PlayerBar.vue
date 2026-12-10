@@ -1,0 +1,1048 @@
+<script setup lang="ts">
+import { computed, ref, watchEffect } from 'vue'
+import type { KeyframeFlowManifest, PlayerBundle, ResolvedOverlay } from './runtime/contracts.js'
+import {
+  activeViewTransform,
+  groupEffectsByBlend,
+  hasActiveArrow,
+  hasActiveLaser,
+  hasActiveSpotlight,
+  hasActiveStamp,
+  paintArrows,
+  paintLasers,
+  paintPrimitives,
+  paintSpotlightMask,
+  paintStamps,
+} from './runtime/annotation-paint.js'
+import {
+  brandingAtTime,
+  computeStageLayout,
+  paintBrandingChrome,
+  paintCard,
+} from './runtime/branding-paint.js'
+import type { PreviewStatus } from './preview'
+import {
+  activeCaptionAt,
+  activeKeyframeAt,
+  activeSceneAt,
+  cardEffectsAt,
+  cursorStateAt,
+  diagramEffectsAt,
+  filterTranscriptCues,
+  flowEffectsAt,
+  formatPlaybackTime,
+  overlayOpacityAt,
+  resolveBundleAssetUrl,
+  type BundleDriftReport,
+} from './standalone-player'
+
+const props = defineProps<{
+  bundle: PlayerBundle
+  bundleBaseUrl: string
+  flowManifests: Record<string, KeyframeFlowManifest>
+  active: boolean
+  status: PreviewStatus
+  elapsedMs: number
+  playbackRate: number
+  muted: boolean
+  drift: BundleDriftReport
+  errorMessage: string
+  manualPaused: boolean
+  initialCaptionsOn?: boolean
+  initialTranscriptOpen?: boolean
+}>()
+
+const emit = defineEmits<{
+  start: []
+  togglePlay: []
+  restart: []
+  seek: [ms: number]
+  setRate: [rate: number]
+  toggleMute: []
+  close: []
+}>()
+
+const captionsOn = ref(props.initialCaptionsOn ?? true)
+const transcriptOpen = ref(props.initialTranscriptOpen ?? false)
+const transcriptQuery = ref('')
+
+const rates = [0.75, 1, 1.25, 1.5, 2]
+
+const durationMs = computed(() => Math.max(1, props.bundle.duration_ms))
+const currentScene = computed(() => activeSceneAt(props.bundle, props.elapsedMs))
+const currentCaption = computed(() => (props.active && captionsOn.value ? activeCaptionAt(props.bundle, props.elapsedMs) : undefined))
+const filteredTranscript = computed(() => filterTranscriptCues(props.bundle.captions.cues, transcriptQuery.value))
+
+const activeFlowManifest = computed(() => {
+  if (!props.active) return undefined
+  const scene = currentScene.value
+  if (!scene || scene.kind !== 'webapp-keyframes') return undefined
+  return props.flowManifests[scene.manifest]
+})
+
+const activeKeyframeUrl = computed(() => {
+  const manifest = activeFlowManifest.value
+  if (!manifest) return ''
+  const frame = activeKeyframeAt(manifest, props.elapsedMs)
+  return frame ? resolveBundleAssetUrl(props.bundleBaseUrl, frame.src) : ''
+})
+
+const activeCursor = computed(() => {
+  const manifest = activeFlowManifest.value
+  if (!manifest) return undefined
+  return cursorStateAt(manifest, props.elapsedMs)
+})
+
+const flowCanvas = ref<HTMLCanvasElement | null>(null)
+let flowMeasureCtx: CanvasRenderingContext2D | null = null
+const measureFlowText = (font: string, text: string) => {
+  flowMeasureCtx ??= document.createElement('canvas').getContext('2d')
+  if (!flowMeasureCtx) return text.length * 12
+  flowMeasureCtx.font = font
+  return flowMeasureCtx.measureText(text).width
+}
+
+const activeFlowEffects = computed(() => {
+  const manifest = activeFlowManifest.value
+  const scene = currentScene.value
+  if (!manifest || !scene || scene.kind !== 'webapp-keyframes') return []
+  return flowEffectsAt(props.bundle, manifest, scene.id, props.elapsedMs, measureFlowText)
+})
+
+const flowZoomStyle = computed(() => {
+  const manifest = activeFlowManifest.value
+  const view = activeViewTransform(activeFlowEffects.value, props.elapsedMs)
+  if (!manifest || !view) return {}
+  const { content: c, source: s, scale } = view
+  const w = manifest.viewport.width
+  const h = manifest.viewport.height
+  return {
+    transformOrigin: '0 0',
+    transform: `translate(${(c.x / w) * 100}%, ${(c.y / h) * 100}%) scale(${scale}) translate(${(-s.x / w) * 100}%, ${(-s.y / h) * 100}%)`,
+  }
+})
+
+watchEffect(() => {
+  const canvas = flowCanvas.value
+  const manifest = activeFlowManifest.value
+  const effects = activeFlowEffects.value
+  const timeMs = props.elapsedMs
+  if (!canvas || !manifest) return
+  const width = manifest.viewport.width
+  const height = manifest.viewport.height
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, width, height)
+  if (!effects.length) return
+  if (hasActiveSpotlight(effects, timeMs)) paintSpotlightMask(ctx, effects, timeMs)
+  for (const group of groupEffectsByBlend(effects, timeMs)) {
+    ctx.save()
+    ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over'
+    paintPrimitives(ctx, group.primitives, { backdrop: false })
+    ctx.restore()
+  }
+  if (hasActiveArrow(effects, timeMs)) paintArrows(ctx, effects, timeMs)
+  if (hasActiveStamp(effects, timeMs)) paintStamps(ctx, effects, timeMs)
+  if (hasActiveLaser(effects, timeMs)) paintLasers(ctx, effects, timeMs)
+})
+
+const activeCardScene = computed(() => {
+  if (!props.active) return undefined
+  const scene = currentScene.value
+  return scene && scene.kind === 'card' ? scene : undefined
+})
+
+const activeDiagramScene = computed(() => {
+  if (!props.active) return undefined
+  const scene = currentScene.value
+  return scene && scene.kind === 'diagram' ? scene : undefined
+})
+
+const diagramHost = ref<HTMLElement | null>(null)
+const diagramCanvas = ref<HTMLCanvasElement | null>(null)
+const diagramSvgCache = new Map<string, string>()
+let activeDiagramUrl = ''
+
+const activeDiagramEffects = computed(() => {
+  const scene = activeDiagramScene.value
+  if (!scene) return []
+  return diagramEffectsAt(props.bundle, scene, props.elapsedMs, measureFlowText)
+})
+
+const diagramZoomStyle = computed(() => {
+  const scene = activeDiagramScene.value
+  const view = activeViewTransform(activeDiagramEffects.value, props.elapsedMs)
+  if (!scene || !view) return {}
+  const { content: c, source: s, scale } = view
+  const w = props.bundle.viewport.width
+  const h = props.bundle.viewport.height
+  return {
+    transformOrigin: '0 0',
+    transform: `translate(${(c.x / w) * 100}%, ${(c.y / h) * 100}%) scale(${scale}) translate(${(-s.x / w) * 100}%, ${(-s.y / h) * 100}%)`,
+  }
+})
+
+watchEffect(() => {
+  const host = diagramHost.value
+  const scene = activeDiagramScene.value
+  if (!host || !scene) {
+    activeDiagramUrl = ''
+    return
+  }
+  const url = resolveBundleAssetUrl(props.bundleBaseUrl, scene.svg)
+  if (activeDiagramUrl === url && host.childElementCount > 0) return
+  activeDiagramUrl = url
+  const mountSvg = (markup: string) => {
+    const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    const svg = doc.documentElement
+    if (svg && svg.tagName.toLowerCase() === 'svg') {
+      const adopted = document.importNode(svg, true) as unknown as SVGSVGElement
+      adopted.style.width = '100%'
+      adopted.style.height = '100%'
+      adopted.style.display = 'block'
+      host.replaceChildren(adopted)
+    }
+  }
+  const cached = diagramSvgCache.get(url)
+  if (cached) {
+    mountSvg(cached)
+    return
+  }
+  host.replaceChildren()
+  void fetch(url).then(res => (res.ok ? res.text() : '')).then(markup => {
+    if (!markup) return
+    diagramSvgCache.set(url, markup)
+    if (activeDiagramUrl === url && diagramHost.value) mountSvg(markup)
+  }).catch(() => {})
+})
+
+watchEffect(() => {
+  const canvas = diagramCanvas.value
+  const scene = activeDiagramScene.value
+  const effects = activeDiagramEffects.value
+  const timeMs = props.elapsedMs
+  if (!canvas || !scene) return
+  const width = props.bundle.viewport.width
+  const height = props.bundle.viewport.height
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, width, height)
+  if (!effects.length) return
+  if (hasActiveSpotlight(effects, timeMs)) paintSpotlightMask(ctx, effects, timeMs)
+  for (const group of groupEffectsByBlend(effects, timeMs)) {
+    ctx.save()
+    ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over'
+    paintPrimitives(ctx, group.primitives, { backdrop: false })
+    ctx.restore()
+  }
+  if (hasActiveArrow(effects, timeMs)) paintArrows(ctx, effects, timeMs)
+  if (hasActiveStamp(effects, timeMs)) paintStamps(ctx, effects, timeMs)
+  if (hasActiveLaser(effects, timeMs)) paintLasers(ctx, effects, timeMs)
+})
+
+const activeBrandingScene = computed(() => {
+  if (!props.active || !props.bundle.branding) return undefined
+  return brandingAtTime(props.bundle.branding, props.elapsedMs)
+})
+
+const activeStageLayout = computed(() => computeStageLayout(props.bundle.viewport, activeBrandingScene.value))
+
+const stageInsetStyle = computed(() => {
+  const layout = activeStageLayout.value
+  if (!layout.framed) return {}
+  const vp = props.bundle.viewport
+  return {
+    position: 'absolute' as const,
+    left: `${(layout.content.x / vp.width) * 100}%`,
+    top: `${(layout.content.y / vp.height) * 100}%`,
+    width: `${(layout.content.width / vp.width) * 100}%`,
+    height: `${(layout.content.height / vp.height) * 100}%`,
+    borderRadius: `${(layout.radiusPx / vp.height) * 100}%`,
+    boxShadow: '0 18px 48px rgba(0, 0, 0, 0.45)',
+    overflow: 'hidden',
+  }
+})
+
+const activeCardEffects = computed(() => {
+  const scene = activeCardScene.value
+  if (!scene) return []
+  return cardEffectsAt(props.bundle, scene.id, props.elapsedMs, measureFlowText)
+})
+
+const cardCanvas = ref<HTMLCanvasElement | null>(null)
+const brandingCanvas = ref<HTMLCanvasElement | null>(null)
+const brandingLogo = ref<HTMLImageElement | undefined>(undefined)
+let cardMaskCanvas: HTMLCanvasElement | undefined
+let cardMaskCtx: CanvasRenderingContext2D | null = null
+const ensureCardSpotlightScratch = (width: number, height: number) => {
+  cardMaskCanvas ??= document.createElement('canvas')
+  if (cardMaskCanvas.width !== width) cardMaskCanvas.width = width
+  if (cardMaskCanvas.height !== height) cardMaskCanvas.height = height
+  cardMaskCtx ??= cardMaskCanvas.getContext('2d')
+  return cardMaskCtx
+    ? {
+        context: cardMaskCtx,
+        drawTo: (target: CanvasRenderingContext2D, { x, y, width: w, height: h }: { x: number; y: number; width: number; height: number }) => {
+          target.drawImage(cardMaskCanvas!, x, y, w, h, x, y, w, h)
+        },
+      }
+    : undefined
+}
+
+watchEffect(onCleanup => {
+  const brandingScene = activeBrandingScene.value
+  const layout = activeStageLayout.value
+  const isSlideScene = props.active && !activeFlowManifest.value && !activeCardScene.value && !activeDiagramScene.value
+  if (!isSlideScene || !layout.framed || !brandingScene) return
+  const host = (document.querySelector('#slide-container') ?? document.querySelector('#page-root')) as HTMLElement | null
+  if (!host) return
+  const contentEl = document.querySelector('#slide-container > #slide-content') as HTMLElement | null
+  const radiusTarget = contentEl ?? host
+  const vp = props.bundle.viewport
+  const prevDocBg = document.documentElement.style.background
+  const prevBodyBg = document.body.style.background
+  const prevOrigin = host.style.transformOrigin
+  const prevTransform = host.style.transform
+  const prevRadius = radiusTarget.style.borderRadius
+  const prevOverflow = radiusTarget.style.overflow
+  const prevShadow = radiusTarget.style.boxShadow
+  const scaleX = layout.content.width / vp.width
+  const scaleY = layout.content.height / vp.height
+  document.documentElement.style.background = brandingScene.background
+  document.body.style.background = brandingScene.background
+  host.style.transformOrigin = '0 0'
+  host.style.transform = `translate(${(layout.content.x / vp.width) * 100}%, ${(layout.content.y / vp.height) * 100}%) scale(${scaleX}, ${scaleY})`
+  radiusTarget.style.borderRadius = `${layout.radiusPx}px`
+  radiusTarget.style.overflow = 'hidden'
+  radiusTarget.style.boxShadow = '0 18px 48px rgba(0, 0, 0, 0.45)'
+  onCleanup(() => {
+    document.documentElement.style.background = prevDocBg
+    document.body.style.background = prevBodyBg
+    host.style.transformOrigin = prevOrigin
+    host.style.transform = prevTransform
+    radiusTarget.style.borderRadius = prevRadius
+    radiusTarget.style.overflow = prevOverflow
+    radiusTarget.style.boxShadow = prevShadow
+  })
+})
+
+watchEffect(() => {
+  const logoRel = props.bundle.branding?.logo
+  if (!logoRel) {
+    brandingLogo.value = undefined
+    return
+  }
+  const img = new Image()
+  img.src = resolveBundleAssetUrl(props.bundleBaseUrl, logoRel)
+  img.onload = () => { brandingLogo.value = img }
+})
+
+watchEffect(() => {
+  const canvas = cardCanvas.value
+  const scene = activeCardScene.value
+  const effects = activeCardEffects.value
+  const timeMs = props.elapsedMs
+  if (!canvas || !scene) return
+  const vp = props.bundle.viewport
+  if (canvas.width !== vp.width) canvas.width = vp.width
+  if (canvas.height !== vp.height) canvas.height = vp.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, vp.width, vp.height)
+  const view = activeViewTransform(effects, timeMs)
+  ctx.save()
+  if (view) {
+    const { content: c, source: s, scale } = view
+    ctx.beginPath()
+    ctx.rect(c.x, c.y, c.width, c.height)
+    ctx.clip()
+    ctx.translate(c.x, c.y)
+    ctx.scale(scale, scale)
+    ctx.translate(-s.x, -s.y)
+  }
+  paintCard(ctx, vp, scene.card, props.bundle.branding, brandingLogo.value, measureFlowText)
+  if (effects.length) {
+    if (hasActiveSpotlight(effects, timeMs)) paintSpotlightMask(ctx, effects, timeMs, ensureCardSpotlightScratch(vp.width, vp.height))
+    for (const group of groupEffectsByBlend(effects, timeMs)) {
+      ctx.save()
+      ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over'
+      paintPrimitives(ctx, group.primitives, { backdrop: true })
+      ctx.restore()
+    }
+    if (hasActiveArrow(effects, timeMs)) paintArrows(ctx, effects, timeMs)
+    if (hasActiveStamp(effects, timeMs)) paintStamps(ctx, effects, timeMs)
+    if (hasActiveLaser(effects, timeMs)) paintLasers(ctx, effects, timeMs)
+  }
+  ctx.restore()
+})
+
+watchEffect(() => {
+  const canvas = brandingCanvas.value
+  const brandingScene = activeBrandingScene.value
+  if (!canvas) return
+  const vp = props.bundle.viewport
+  if (canvas.width !== vp.width) canvas.width = vp.width
+  if (canvas.height !== vp.height) canvas.height = vp.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, vp.width, vp.height)
+  if (brandingScene?.visible) {
+    paintBrandingChrome(ctx, vp, brandingScene, brandingLogo.value, measureFlowText)
+  }
+})
+
+const visibleOverlays = computed(() => {
+  if (!props.active || !props.bundle.overlays.length) return []
+  const items: { overlay: ResolvedOverlay; opacity: number; url: string }[] = []
+  for (const overlay of props.bundle.overlays) {
+    const opacity = overlayOpacityAt(overlay, props.elapsedMs)
+    if (opacity > 0.001) {
+      items.push({
+        overlay,
+        opacity,
+        url: resolveBundleAssetUrl(props.bundleBaseUrl, overlay.src),
+      })
+    }
+  }
+  return items
+})
+
+function onScrub(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (Number.isFinite(value)) emit('seek', value)
+}
+
+function onSceneSelect(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  const scene = props.bundle.scenes.find(item => item.id === id)
+  if (scene) emit('seek', scene.start_ms)
+}
+
+function onRateSelect(event: Event) {
+  const rate = Number((event.target as HTMLSelectElement).value)
+  if (Number.isFinite(rate)) emit('setRate', rate)
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <!-- Video-free keyframe + cursor replay stage for Playwright web app flow scenes -->
+    <div
+      v-if="activeFlowManifest && activeKeyframeUrl"
+      class="sv-keyframe-stage"
+      :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
+      aria-label="Web app demo replay"
+    >
+      <div
+        class="sv-keyframe-frame"
+        :style="{
+          aspectRatio: `${activeFlowManifest.viewport.width} / ${activeFlowManifest.viewport.height}`,
+          '--sv-ratio': String(activeFlowManifest.viewport.width / activeFlowManifest.viewport.height),
+        }"
+      >
+        <div
+          class="sv-keyframe-content"
+          :style="stageInsetStyle"
+        >
+          <div class="sv-keyframe-zoom" :style="flowZoomStyle">
+            <img :src="activeKeyframeUrl" alt="" class="sv-keyframe-img">
+            <canvas ref="flowCanvas" class="sv-keyframe-canvas" />
+            <div
+              v-if="activeCursor"
+              class="sv-cursor-wrap"
+              :style="{ left: `${activeCursor.x * 100}%`, top: `${activeCursor.y * 100}%` }"
+              aria-hidden="true"
+            >
+              <span
+                v-if="activeCursor.rippleProgress > 0"
+                class="sv-cursor-ripple"
+                :style="{
+                  borderColor: activeFlowManifest.cursor_color ?? '#785cbe',
+                  transform: `translate(-50%, -50%) scale(${0.4 + activeCursor.rippleProgress * 1.8})`,
+                  opacity: Math.max(0, 1 - activeCursor.rippleProgress),
+                }"
+              />
+              <svg
+                class="sv-cursor-pointer"
+                :class="{ clicking: activeCursor.clicking }"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 2 L4 19 L9.2 14.4 L12.8 21 L15.4 19.6 L11.8 13 L18.5 13 Z"
+                  :fill="activeFlowManifest.cursor_color ?? '#785cbe'"
+                  stroke="#ffffff"
+                  stroke-width="1.6"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Deck-free title / section / outro card stage -->
+    <div
+      v-if="activeCardScene"
+      class="sv-keyframe-stage"
+      :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
+      aria-label="Title card"
+    >
+      <div
+        class="sv-keyframe-frame"
+        :style="{
+          aspectRatio: `${bundle.viewport.width} / ${bundle.viewport.height}`,
+          '--sv-ratio': String(bundle.viewport.width / bundle.viewport.height),
+        }"
+      >
+        <div class="sv-keyframe-content" :style="stageInsetStyle">
+          <canvas ref="cardCanvas" class="sv-keyframe-canvas" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Standalone vector diagram stage (.excalidraw / .mmd / .svg) -->
+    <div
+      v-if="activeDiagramScene"
+      class="sv-keyframe-stage"
+      :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
+      aria-label="Diagram scene"
+    >
+      <div
+        class="sv-keyframe-frame"
+        :style="{
+          aspectRatio: `${bundle.viewport.width} / ${bundle.viewport.height}`,
+          '--sv-ratio': String(bundle.viewport.width / bundle.viewport.height),
+        }"
+      >
+        <div
+          class="sv-keyframe-content"
+          :style="[stageInsetStyle, { background: activeDiagramScene.theme === 'dark' ? '#121212' : '#ffffff' }]"
+        >
+          <div class="sv-keyframe-zoom" :style="diagramZoomStyle">
+            <div
+              ref="diagramHost"
+              style="position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;"
+            />
+            <canvas ref="diagramCanvas" class="sv-keyframe-canvas" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Frame-fixed storyboard branding chrome -->
+    <div v-if="activeBrandingScene?.visible" class="sv-overlay-layer" aria-hidden="true">
+      <div
+        class="sv-overlay-frame"
+        :style="{
+          aspectRatio: `${bundle.viewport.width} / ${bundle.viewport.height}`,
+          '--sv-ratio': String(bundle.viewport.width / bundle.viewport.height),
+        }"
+      >
+        <canvas ref="brandingCanvas" class="sv-keyframe-canvas" />
+      </div>
+    </div>
+
+    <!-- Bundle image overlays anchored to presentation aspect-ratio bounds above annotation canvases -->
+    <div v-if="visibleOverlays.length" class="sv-overlay-layer" aria-hidden="true">
+      <div
+        class="sv-overlay-frame"
+        :style="{
+          aspectRatio: `${bundle.viewport.width} / ${bundle.viewport.height}`,
+          '--sv-ratio': String(bundle.viewport.width / bundle.viewport.height),
+        }"
+      >
+        <img
+          v-for="item in visibleOverlays"
+          :key="item.overlay.id"
+          :src="item.url"
+          alt=""
+          class="sv-overlay-item"
+          :style="{
+            left: `${item.overlay.box.x * 100}%`,
+            top: `${item.overlay.box.y * 100}%`,
+            width: `${item.overlay.box.width * 100}%`,
+            height: `${item.overlay.box.height * 100}%`,
+            opacity: item.opacity,
+          }"
+        >
+      </div>
+    </div>
+
+    <!-- Opt-in collapsed trigger when narrated playback is idle -->
+    <div v-if="!active" class="sv-launcher" data-slidevideo-ui>
+      <button
+        type="button"
+        class="sv-launch-btn"
+        :title="drift.ok ? 'Start narrated playback' : drift.messages.join(' ')"
+        @click="emit('start')"
+      >
+        <span class="sv-play-icon" aria-hidden="true">▶</span>
+        <span>Narrate</span>
+        <span class="sv-duration">{{ formatPlaybackTime(bundle.duration_ms) }}</span>
+        <span v-if="!drift.ok" class="sv-warn-dot" aria-label="Bundle drift detected" />
+      </button>
+    </div>
+
+    <!-- Expanded narrated playback chrome -->
+    <div v-else class="sv-player-root" data-slidevideo-ui>
+      <!-- Drift or playback error banner -->
+      <div v-if="!drift.ok || errorMessage || manualPaused" class="sv-banner" role="status">
+        <span v-if="errorMessage">{{ errorMessage }}</span>
+        <span v-else-if="manualPaused">Narration paused after manual slide navigation. Click Play to resume.</span>
+        <span v-else>{{ drift.messages[0] }}</span>
+      </div>
+
+      <!-- Live captions -->
+      <div v-if="currentCaption" class="sv-captions" role="region" aria-live="polite" aria-label="Captions">
+        <span>{{ currentCaption.text }}</span>
+      </div>
+
+      <!-- Searchable clickable transcript drawer -->
+      <aside v-if="transcriptOpen" class="sv-transcript" aria-label="Transcript">
+        <div class="sv-transcript-head">
+          <strong>Transcript</strong>
+          <input
+            v-model="transcriptQuery"
+            type="search"
+            class="sv-transcript-search"
+            placeholder="Search transcript..."
+            aria-label="Search transcript"
+          >
+          <button type="button" class="sv-icon-btn" aria-label="Close transcript" @click="transcriptOpen = false">✕</button>
+        </div>
+        <div class="sv-transcript-list">
+          <button
+            v-for="cue in filteredTranscript"
+            :key="cue.index"
+            type="button"
+            class="sv-cue-row"
+            :class="{ active: currentCaption?.index === cue.index }"
+            @click="emit('seek', cue.start_ms)"
+          >
+            <span class="sv-cue-time">{{ formatPlaybackTime(cue.start_ms) }}</span>
+            <span class="sv-cue-text">{{ cue.text }}</span>
+          </button>
+          <p v-if="!filteredTranscript.length" class="sv-cue-empty">No matching transcript cues.</p>
+        </div>
+      </aside>
+
+      <!-- Main control bar -->
+      <div class="sv-bar" role="region" aria-label="SlideVideo narration controls">
+        <button
+          type="button"
+          class="sv-btn sv-btn-primary"
+          :aria-label="status === 'playing' ? 'Pause narration' : 'Play narration'"
+          @click="emit('togglePlay')"
+        >
+          {{ status === 'playing' ? '❚❚' : '▶' }}
+        </button>
+        <button type="button" class="sv-btn" aria-label="Restart narration" title="Restart" @click="emit('restart')">↺</button>
+
+        <span class="sv-time">{{ formatPlaybackTime(elapsedMs) }} / {{ formatPlaybackTime(bundle.duration_ms) }}</span>
+
+        <div class="sv-scrubber-wrap">
+          <input
+            type="range"
+            class="sv-scrubber"
+            min="0"
+            :max="durationMs"
+            step="50"
+            :value="Math.round(elapsedMs)"
+            aria-label="Narration timeline"
+            @input="onScrub"
+          >
+          <div class="sv-ticks" aria-hidden="true">
+            <span
+              v-for="scene in bundle.scenes"
+              :key="scene.id"
+              class="sv-tick"
+              :style="{ left: `${(scene.start_ms / durationMs) * 100}%` }"
+            />
+          </div>
+        </div>
+
+        <select
+          v-if="bundle.scenes.length > 1"
+          class="sv-select"
+          aria-label="Jump to scene"
+          :value="currentScene?.id ?? ''"
+          @change="onSceneSelect"
+        >
+          <option v-for="scene in bundle.scenes" :key="scene.id" :value="scene.id">
+            {{ scene.title ?? scene.id }} ({{ formatPlaybackTime(scene.start_ms) }})
+          </option>
+        </select>
+
+        <select class="sv-select sv-rate" aria-label="Playback speed" :value="playbackRate" @change="onRateSelect">
+          <option v-for="rate in rates" :key="rate" :value="rate">{{ rate }}×</option>
+        </select>
+
+        <button
+          v-if="bundle.captions.cues.length"
+          type="button"
+          class="sv-btn"
+          :class="{ 'sv-btn-on': captionsOn }"
+          :aria-pressed="captionsOn"
+          title="Toggle captions"
+          @click="captionsOn = !captionsOn"
+        >CC</button>
+
+        <button
+          v-if="bundle.captions.cues.length"
+          type="button"
+          class="sv-btn"
+          :class="{ 'sv-btn-on': transcriptOpen }"
+          :aria-pressed="transcriptOpen"
+          title="Toggle transcript"
+          @click="transcriptOpen = !transcriptOpen"
+        >Transcript</button>
+
+        <button
+          type="button"
+          class="sv-btn"
+          :aria-label="muted ? 'Unmute narration' : 'Mute narration'"
+          :title="muted ? 'Unmute' : 'Mute'"
+          @click="emit('toggleMute')"
+        >{{ muted ? '🔇' : '🔊' }}</button>
+
+        <button type="button" class="sv-btn" aria-label="Exit narration mode" title="Exit narration mode" @click="emit('close')">✕</button>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.sv-keyframe-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 999985;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0f19;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sv-keyframe-frame {
+  position: relative;
+  width: min(100vw, calc(100vh * var(--sv-ratio, 1.7778)));
+  max-height: 100vh;
+  overflow: hidden;
+}
+.sv-keyframe-content,
+.sv-keyframe-zoom {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.sv-keyframe-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.sv-keyframe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sv-cursor-wrap {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+.sv-cursor-ripple {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 3px solid #785cbe;
+  pointer-events: none;
+}
+.sv-cursor-pointer {
+  display: block;
+  transform: translate(-3px, -2px);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+  transition: transform 0.08s ease-out;
+}
+.sv-cursor-pointer.clicking {
+  transform: translate(-3px, -2px) scale(0.88);
+}
+.sv-overlay-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.sv-overlay-frame {
+  position: relative;
+  width: min(100vw, calc(100vh * var(--sv-ratio, 1.7778)));
+  max-height: 100vh;
+  pointer-events: none;
+}
+.sv-overlay-item {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+}
+.sv-launcher {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1000000;
+  pointer-events: auto;
+}
+.sv-launch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font: 500 13px/1 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+}
+.sv-launch-btn:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+.sv-play-icon {
+  color: #a3e635;
+  font-size: 11px;
+}
+.sv-duration {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+.sv-warn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #f59e0b;
+}
+.sv-player-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  z-index: 1000000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.sv-banner {
+  pointer-events: auto;
+  max-width: min(760px, 92vw);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(180, 83, 9, 0.92);
+  color: #fffbeb;
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.sv-captions {
+  pointer-events: none;
+  max-width: min(720px, 86vw);
+  text-align: center;
+}
+.sv-captions span {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.sv-transcript {
+  pointer-events: auto;
+  position: fixed;
+  right: 16px;
+  bottom: 76px;
+  width: min(360px, 90vw);
+  max-height: min(440px, 60vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+.sv-transcript-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+}
+.sv-transcript-search {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  font-size: 12px;
+}
+.sv-icon-btn {
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.sv-transcript-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sv-cue-row {
+  display: flex;
+  gap: 8px;
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.sv-cue-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.sv-cue-row.active {
+  background: rgba(163, 230, 53, 0.18);
+  color: #ffffff;
+}
+.sv-cue-time {
+  flex-shrink: 0;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+.sv-cue-text {
+  white-space: pre-line;
+}
+.sv-cue-empty {
+  margin: 12px;
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+}
+.sv-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(920px, 96vw);
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(12px);
+}
+.sv-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.75);
+  color: #f8fafc;
+  padding: 5px 9px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sv-btn:hover {
+  background: rgba(51, 65, 85, 0.9);
+}
+.sv-btn-primary {
+  background: #a3e635;
+  border-color: #a3e635;
+  color: #0f172a;
+  font-weight: 700;
+}
+.sv-btn-primary:hover {
+  background: #bef264;
+}
+.sv-btn-on {
+  border-color: #a3e635;
+  color: #a3e635;
+}
+.sv-time {
+  font-size: 12px;
+  white-space: nowrap;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.sv-scrubber-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  align-items: center;
+}
+.sv-scrubber {
+  width: 100%;
+  accent-color: #a3e635;
+  cursor: pointer;
+}
+.sv-ticks {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 0;
+  pointer-events: none;
+}
+.sv-tick {
+  position: absolute;
+  width: 2px;
+  height: 8px;
+  margin-top: -4px;
+  background: rgba(248, 250, 252, 0.45);
+  border-radius: 1px;
+}
+.sv-select {
+  max-width: 180px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  font-size: 12px;
+}
+.sv-rate {
+  max-width: 68px;
+}
+</style>

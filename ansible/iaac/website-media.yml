@@ -1,0 +1,157 @@
+---
+- name: Upload SlideVideo website media to S3
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    slidevideo_website_stack_name: slidevideo-website
+    slidevideo_media_dir: "{{ playbook_dir }}/../../website/media"
+    slidevideo_media_content_types:
+      .mp4: video/mp4
+      .jpg: image/jpeg
+      .jpeg: image/jpeg
+      .png: image/png
+      .webp: image/webp
+      .vtt: text/vtt
+  tasks:
+    - name: Check that the local media directory exists
+      ansible.builtin.stat:
+        path: "{{ slidevideo_media_dir }}"
+      register: media_dir_stat
+
+    - name: Fail when the local media directory is missing
+      ansible.builtin.assert:
+        that:
+          - media_dir_stat.stat.exists
+          - media_dir_stat.stat.isdir
+        fail_msg: "Create {{ slidevideo_media_dir }} with rendered media files or set slidevideo_media_dir."
+
+    - name: Find local website media files
+      ansible.builtin.find:
+        paths: "{{ slidevideo_media_dir }}"
+        file_type: file
+        recurse: true
+      register: media_files
+
+    - name: Check that media files exist and have supported extensions
+      ansible.builtin.assert:
+        that:
+          - media_files.files | length > 0
+          - >-
+            (media_files.files
+             | map(attribute='path')
+             | map('splitext')
+             | map('last')
+             | map('lower')
+             | difference(slidevideo_media_content_types.keys() | list)
+             | length) == 0
+        fail_msg: >-
+          Place one or more media files ({{ slidevideo_media_content_types.keys() | list | join(', ') }})
+          in {{ slidevideo_media_dir }}.
+
+    - name: Read the SlideVideo website stack outputs
+      amazon.aws.cloudformation_info:
+        stack_name: "{{ slidevideo_website_stack_name }}"
+        region: us-east-1
+      register: website_stack
+
+    - name: Check website stack outputs
+      ansible.builtin.assert:
+        that:
+          - website_stack.cloudformation[slidevideo_website_stack_name] is defined
+          - website_stack.cloudformation[slidevideo_website_stack_name].stack_outputs.SiteBucketName is defined
+          - website_stack.cloudformation[slidevideo_website_stack_name].stack_outputs.SiteDistributionId is defined
+        fail_msg: Apply ansible/iaac/website.yml before uploading website media.
+
+    - name: Set website deployment targets
+      ansible.builtin.set_fact:
+        site_bucket: "{{ website_stack.cloudformation[slidevideo_website_stack_name].stack_outputs.SiteBucketName }}"
+        site_distribution: "{{ website_stack.cloudformation[slidevideo_website_stack_name].stack_outputs.SiteDistributionId }}"
+        remote_content_types: {}
+
+    - name: List existing website media objects in S3
+      amazon.aws.s3_object_info:
+        bucket_name: "{{ site_bucket }}"
+        region: us-east-1
+        prefix: media/
+      register: existing_media_objects
+
+    - name: Read Content-Type metadata for existing S3 media objects
+      amazon.aws.s3_object_info:
+        bucket_name: "{{ site_bucket }}"
+        region: us-east-1
+        object_name: "media/{{ item.path | relpath(slidevideo_media_dir) }}"
+      loop: "{{ media_files.files | sort(attribute='path') }}"
+      loop_control:
+        label: "media/{{ item.path | relpath(slidevideo_media_dir) }}"
+      when: "('media/' ~ (item.path | relpath(slidevideo_media_dir))) in (existing_media_objects.s3_keys | default([]))"
+      register: existing_media_metadata
+
+    - name: Map existing S3 object Content-Types
+      ansible.builtin.set_fact:
+        remote_content_types: >-
+          {{ remote_content_types | combine({
+            'media/' ~ (item.item.path | relpath(slidevideo_media_dir)):
+              (item.object_info[0].object_data.content_type | default(''))
+          }) }}
+      loop: "{{ existing_media_metadata.results }}"
+      loop_control:
+        label: "media/{{ item.item.path | relpath(slidevideo_media_dir) }}"
+      when: not (item.skipped | default(false))
+
+    - name: Upload website media files to S3
+      amazon.aws.s3_object:
+        bucket: "{{ site_bucket }}"
+        region: us-east-1
+        object: "media/{{ item.path | relpath(slidevideo_media_dir) }}"
+        src: "{{ item.path }}"
+        mode: put
+        overwrite: >-
+          {{ 'always'
+             if (('media/' ~ (item.path | relpath(slidevideo_media_dir))) in remote_content_types
+                 and (remote_content_types['media/' ~ (item.path | relpath(slidevideo_media_dir))]
+                      != slidevideo_media_content_types[item.path | splitext | last | lower]))
+             else 'different' }}
+        headers:
+          ContentType: "{{ slidevideo_media_content_types[item.path | splitext | last | lower] }}"
+      loop: "{{ media_files.files | sort(attribute='path') }}"
+      loop_control:
+        label: "media/{{ item.path | relpath(slidevideo_media_dir) }}"
+      register: media_uploads
+
+    - name: Invalidate media paths in CloudFront
+      ansible.builtin.command:
+        argv:
+          - aws
+          - cloudfront
+          - create-invalidation
+          - --distribution-id
+          - "{{ site_distribution }}"
+          - --paths
+          - /media/*
+          - --query
+          - Invalidation.Id
+          - --output
+          - text
+      register: cloudfront_invalidation
+      changed_when: true
+
+    - name: Wait for the CloudFront invalidation to complete
+      ansible.builtin.command:
+        argv:
+          - aws
+          - cloudfront
+          - wait
+          - invalidation-completed
+          - --distribution-id
+          - "{{ site_distribution }}"
+          - --id
+          - "{{ cloudfront_invalidation.stdout | trim }}"
+      changed_when: false
+
+    - name: Show uploaded media summary
+      ansible.builtin.debug:
+        msg: >-
+          Synced {{ media_files.files | length }} media file(s) to s3://{{ site_bucket }}/media/
+          ({{ media_uploads.results | selectattr('changed') | list | length }} updated).

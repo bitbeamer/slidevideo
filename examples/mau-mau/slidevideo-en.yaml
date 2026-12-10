@@ -1,0 +1,878 @@
+version: 1
+deck: ./slides-en.md
+voice:
+  provider: elevenlabs
+  voice: pFZP5JQG7iQjIQuC4Bku
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.42
+    similarity_boost: 0.78
+    speed: 0.98
+narration:
+  - id: n-intro
+    text: "Hello everyone! Today we are learning Mau-Mau! It is a brilliant, fun card game played with classic playing cards. The goal is wonderfully simple: the first player to get rid of all their cards wins!"
+  - id: n-setup-suits
+    text: "To play Mau-Mau, we use a classic deck of cards with four suits: Hearts, Diamonds, Spades, and Clubs."
+  - id: n-setup-table
+    text: "At the start, every player gets five cards to hold in their hand. The rest go face down in the middle as the draw pile, and we flip one card face up to begin!"
+  - id: n-setup-turns
+    text: "And who goes first? The youngest player starts! After that, turns always move clockwise."
+  - id: n-basic-center
+    text: "The main rule is super easy! Now it's your turn, and the Nine of Hearts is face up in the middle."
+  - id: n-basic-suit
+    text: "You can always play a card with the same suit. So on Hearts, you can play the King of Hearts!"
+  - id: n-basic-number
+    text: "Or you can play a card with the same number. So on a Nine, you can also play the Nine of Spades!"
+  - id: n-basic-draw
+    text: "And what if none of your cards match? No problem at all! You simply draw one new card from the draw pile."
+  - id: n-seven-intro
+    text: "Now for three exciting magic cards! The Seven is our first magic card."
+  - id: n-seven-effect
+    text: "Whenever someone plays a Seven, the next player has to draw two cards from the pile! Oh dear!"
+  - id: n-seven-tip
+    text: "Here is a clever trick: if you have a Seven yourself, you can play it right on top! Then the next player has to draw four cards instead."
+  - id: n-eight-intro
+    text: "The Eight is our second magic card."
+  - id: n-eight-effect
+    text: "When an Eight is played, it is time for a little break! The next player skips their turn and sits one round out."
+  - id: n-eight-next
+    text: "And play jumps straight on to the player after them!"
+  - id: n-jack-intro
+    text: "The Jack is our third magic card, and a real suit wizard!"
+  - id: n-jack-wishes
+    text: "When you play a Jack, you get to choose the next suit: Hearts, Diamonds, Spades, or Clubs!"
+  - id: n-jack-rule
+    text: "When can you play a Jack? On any normal card, no matter what suit or number is in the middle! Just never play a Jack on a Jack, and not on a Seven when you have to draw."
+  - id: n-win-mau
+    text: "One very important rule near the end: when you play your second-to-last card and have just one card left, shout Mau nice and loud! If you forget, you have to draw a penalty card."
+  - id: n-win-maumau
+    text: "And when you play your very last card, cheer out Mau-Mau! Hooray, you have won the game!"
+  - id: n-recap-cards
+    text: "Let us do a quick recap: match the suit or match the number. On a Seven, the next player draws two cards. On an Eight, the next player skips a turn. And with a Jack, you can pick any suit you like."
+  - id: n-recap-end
+    text: "With one card left, shout Mau. With zero cards left, shout Mau-Mau. Now you are ready! Have fun playing!"
+
+scenes:
+  - id: s-intro
+    slide: intro
+    actions:
+      - id: a-intro-speak
+        type: speak
+        segment: n-intro
+      - id: a-intro-hold
+        type: hold
+        duration_ms: 600
+
+  - id: s-setup
+    slide: setup-cards
+    actions:
+      - id: a-setup-suits-speak
+        type: speak
+        segment: n-setup-suits
+      - id: a-setup-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-setup-table-speak
+        type: speak
+        segment: n-setup-table
+      - id: a-setup-turns-reveal
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: a-setup-turns-speak
+        type: speak
+        segment: n-setup-turns
+      - id: a-setup-hold
+        type: hold
+        duration_ms: 500
+
+  - id: s-basic
+    slide: basic-rule
+    actions:
+      - id: a-basic-center-speak
+        type: speak
+        segment: n-basic-center
+      - id: a-basic-suit-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-basic-suit-speak
+        type: speak
+        segment: n-basic-suit
+      - id: a-basic-number-reveal
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: a-basic-number-speak
+        type: speak
+        segment: n-basic-number
+      - id: a-basic-draw-reveal
+        type: reveal
+        click: 3
+        duration_ms: 350
+      - id: a-basic-draw-speak
+        type: speak
+        segment: n-basic-draw
+      - id: a-basic-hold
+        type: hold
+        duration_ms: 500
+
+  - id: s-seven
+    slide: magic-seven
+    actions:
+      - id: a-seven-intro-speak
+        type: speak
+        segment: n-seven-intro
+      - id: a-seven-effect-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-seven-effect-speak
+        type: speak
+        segment: n-seven-effect
+      - id: a-seven-tip-reveal
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: a-seven-tip-speak
+        type: speak
+        segment: n-seven-tip
+      - id: a-seven-hold
+        type: hold
+        duration_ms: 500
+
+  - id: s-eight
+    slide: magic-eight
+    actions:
+      - id: a-eight-intro-speak
+        type: speak
+        segment: n-eight-intro
+      - id: a-eight-effect-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-eight-effect-speak
+        type: speak
+        segment: n-eight-effect
+      - id: a-eight-next-reveal
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: a-eight-next-speak
+        type: speak
+        segment: n-eight-next
+      - id: a-eight-hold
+        type: hold
+        duration_ms: 500
+
+  - id: s-jack
+    slide: magic-jack
+    actions:
+      - id: a-jack-intro-speak
+        type: speak
+        segment: n-jack-intro
+      - id: a-jack-wishes-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-jack-wishes-speak
+        type: speak
+        segment: n-jack-wishes
+      - id: a-jack-rule-reveal
+        type: reveal
+        click: 2
+        duration_ms: 350
+      - id: a-jack-rule-speak
+        type: speak
+        segment: n-jack-rule
+      - id: a-jack-hold
+        type: hold
+        duration_ms: 500
+
+  - id: s-win
+    slide: call-maumau
+    actions:
+      - id: a-win-mau-speak
+        type: speak
+        segment: n-win-mau
+      - id: a-win-maumau-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-win-maumau-speak
+        type: speak
+        segment: n-win-maumau
+      - id: a-win-hold
+        type: hold
+        duration_ms: 600
+
+  - id: s-recap
+    slide: recap
+    actions:
+      - id: a-recap-cards-speak
+        type: speak
+        segment: n-recap-cards
+      - id: a-recap-call-reveal
+        type: reveal
+        click: 1
+        duration_ms: 350
+      - id: a-recap-end-speak
+        type: speak
+        segment: n-recap-end
+      - id: a-recap-hold
+        type: hold
+        duration_ms: 1200
+
+cues:
+  - id: cam-seven-focus
+    at:
+      segment: n-seven-intro
+      phrase: "The Seven is our first magic card"
+      boundary: start
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#card-seven"
+      fit: contain
+      max_scale: 1.55
+      padding:
+        x: 0.08
+        y: 0.08
+      transition_ms: 320
+      easing: ease-in-out
+  - id: cam-seven-reset
+    at:
+      segment: n-seven-intro
+      phrase: "The Seven is our first magic card"
+      boundary: end
+    action:
+      type: camera
+      target:
+        type: slide
+      transition_ms: 320
+      easing: ease-in-out
+  - id: cam-jack-focus
+    at:
+      segment: n-jack-intro
+      phrase: "The Jack is our third magic card"
+      boundary: start
+    action:
+      type: camera
+      target:
+        type: element
+        selector: "#card-jack"
+      fit: contain
+      max_scale: 1.55
+      padding:
+        x: 0.08
+        y: 0.08
+      transition_ms: 320
+      easing: ease-in-out
+  - id: cam-jack-reset
+    at:
+      segment: n-jack-intro
+      phrase: "The Jack is our third magic card"
+      boundary: end
+    action:
+      type: camera
+      target:
+        type: slide
+      transition_ms: 320
+      easing: ease-in-out
+
+annotations:
+  # Slide 1: Intro
+  - id: ann-intro-title
+    scene: s-intro
+    target:
+      type: element
+      selector: "#hero-title"
+    effect: underline
+    appearance:
+      color: "#d92d3a"
+      opacity: 0.95
+      style: solid
+      width: 0.008
+      offset: 0.005
+      padding_x: 0.006
+    motion:
+      type: wipe
+      in_ms: 200
+      out_ms: 180
+    follow:
+      segment: n-intro
+      phrase: "Today we are learning"
+      mode: phrase
+
+  - id: ann-intro-cards
+    scene: s-intro
+    target:
+      type: element
+      selector: "#hero-cards"
+    effect: highlight
+    appearance:
+      color: "#FFD166"
+      opacity: 0.45
+      blend: darken
+      bottom_border:
+        color: "#D97706"
+        opacity: 0.95
+        height: 0.005
+      padding:
+        x: 0.008
+        y: 0.008
+    follow:
+      segment: n-intro
+      phrase: "classic playing cards"
+      mode: phrase
+
+  # Slide 2: Setup
+  - id: ann-setup-suits
+    scene: s-setup
+    target:
+      type: element
+      selector: "#suits-box"
+    effect: highlight
+    appearance:
+      color: "#FFD166"
+      opacity: 0.42
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-setup-suits
+      phrase: "Hearts, Diamonds, Spades, and Clubs"
+      mode: phrase
+
+  - id: ann-setup-table
+    scene: s-setup
+    target:
+      type: element
+      selector: "#table-setup"
+    effect: spotlight
+    appearance:
+      color: "#1e1b2e"
+      opacity: 0.48
+      shape: rounded-rect
+      radius: 0.018
+      softness: 0.016
+      padding:
+        x: 0.012
+        y: 0.012
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 220
+    follow:
+      segment: n-setup-table
+      phrase: "five cards to hold in their hand"
+      mode: phrase
+
+  - id: ann-setup-turns
+    scene: s-setup
+    target:
+      type: element
+      selector: "#turn-order"
+    effect: highlight
+    appearance:
+      color: "#C4B5FD"
+      opacity: 0.42
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-setup-turns
+      phrase: "turns always move clockwise"
+      mode: phrase
+
+  # Slide 3: Basic rule
+  - id: ann-basic-center
+    scene: s-basic
+    target:
+      type: element
+      selector: "#center-card"
+    effect: spotlight
+    appearance:
+      color: "#1e1b2e"
+      opacity: 0.52
+      shape: rounded-rect
+      radius: 0.02
+      softness: 0.018
+      padding:
+        x: 0.012
+        y: 0.012
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 200
+    follow:
+      segment: n-basic-center
+      phrase: "the Nine of Hearts"
+      mode: phrase
+
+  - id: ann-basic-suit-stamp
+    scene: s-basic
+    target:
+      type: element
+      selector: "#match-suit"
+    effect: stamp
+    appearance:
+      text: "MATCH!"
+      symbol: check
+      font: sans
+      size: 0.032
+      color: "#15803d"
+      opacity: 0.96
+      background: "#f0fdf4"
+      background_opacity: 0.95
+      border:
+        color: "#15803d"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.014
+        y: 0.008
+      anchor: top-right
+      offset:
+        x: -0.055
+        y: 0.035
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.3
+    follow:
+      segment: n-basic-suit
+      phrase: "the King of Hearts"
+      mode: phrase
+
+  - id: ann-basic-number-stamp
+    scene: s-basic
+    target:
+      type: element
+      selector: "#match-number"
+    effect: stamp
+    appearance:
+      text: "MATCH!"
+      symbol: check
+      font: sans
+      size: 0.032
+      color: "#0369a1"
+      opacity: 0.96
+      background: "#f0f9ff"
+      background_opacity: 0.95
+      border:
+        color: "#0369a1"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.014
+        y: 0.008
+      anchor: top-left
+      offset:
+        x: 0.055
+        y: 0.035
+      rotation_deg: 6
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.3
+    follow:
+      segment: n-basic-number
+      phrase: "the Nine of Spades"
+      mode: phrase
+
+  - id: ann-basic-draw
+    scene: s-basic
+    target:
+      type: element
+      selector: "#draw-rule"
+    effect: highlight
+    appearance:
+      color: "#FDA4AF"
+      opacity: 0.42
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-basic-draw
+      phrase: "draw one new card from the draw pile"
+      mode: phrase
+
+  # Slide 4: Magic Seven (camera focus in cues)
+  - id: ann-seven-stamp
+    scene: s-seven
+    target:
+      type: element
+      selector: "#seven-effect"
+    effect: stamp
+    appearance:
+      text: "+2 CARDS"
+      symbol: warning
+      font: sans
+      size: 0.03
+      color: "#be123c"
+      opacity: 0.96
+      background: "#fff1f2"
+      background_opacity: 0.95
+      border:
+        color: "#be123c"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.014
+        y: 0.008
+      anchor: top-right
+      offset:
+        x: -0.02
+        y: 0.018
+      rotation_deg: -5
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.3
+    follow:
+      segment: n-seven-effect
+      phrase: "draw two cards from the pile"
+      mode: phrase
+
+  - id: ann-seven-tip-underline
+    scene: s-seven
+    target:
+      type: element
+      selector: "#seven-tip"
+    effect: underline
+    appearance:
+      color: "#d97706"
+      opacity: 0.95
+      style: solid
+      width: 0.006
+      offset: 0.004
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 200
+      out_ms: 180
+    follow:
+      segment: n-seven-tip
+      phrase: "draw four cards instead"
+      mode: phrase
+
+  # Slide 5: Magic Eight
+  - id: ann-eight-spotlight
+    scene: s-eight
+    target:
+      type: element
+      selector: "#card-eight"
+    effect: spotlight
+    appearance:
+      color: "#1e1b2e"
+      opacity: 0.52
+      shape: rounded-rect
+      radius: 0.02
+      softness: 0.018
+      padding:
+        x: 0.014
+        y: 0.014
+    motion:
+      type: fade
+      in_ms: 200
+      out_ms: 200
+    follow:
+      segment: n-eight-intro
+      phrase: "The Eight is our second magic card"
+      mode: phrase
+
+  - id: ann-eight-stamp
+    scene: s-eight
+    target:
+      type: element
+      selector: "#eight-effect"
+    effect: stamp
+    appearance:
+      text: "SKIP!"
+      symbol: info
+      font: sans
+      size: 0.032
+      color: "#0369a1"
+      opacity: 0.96
+      background: "#f0f9ff"
+      background_opacity: 0.95
+      border:
+        color: "#0369a1"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.014
+        y: 0.008
+      anchor: top-right
+      offset:
+        x: -0.02
+        y: 0.02
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.3
+    follow:
+      segment: n-eight-effect
+      phrase: "skips their turn"
+      mode: phrase
+
+  # Slide 6: Magic Jack (camera focus in cues)
+  - id: ann-jack-laser
+    scene: s-jack
+    target:
+      type: path
+      points:
+        - target: { type: element, selector: "#suit-hearts" }
+          anchor: center
+          dwell_ms: 60
+        - target: { type: element, selector: "#suit-diamonds" }
+          anchor: center
+          dwell_ms: 60
+        - target: { type: element, selector: "#suit-spades" }
+          anchor: center
+          dwell_ms: 60
+        - target: { type: element, selector: "#suit-clubs" }
+          anchor: center
+          dwell_ms: 60
+    effect: laser
+    appearance:
+      color: "#f59e0b"
+      opacity: 0.96
+      radius: 0.01
+      glow: 0.032
+      trail_ms: 280
+      interpolation: smooth
+    motion:
+      type: fade
+      in_ms: 140
+      out_ms: 140
+    follow:
+      segment: n-jack-wishes
+      phrase: "Hearts, Diamonds, Spades, or Clubs"
+      mode: phrase
+
+  - id: ann-jack-rule-stamp
+    scene: s-jack
+    target:
+      type: element
+      selector: "#jack-rule"
+    effect: stamp
+    appearance:
+      text: "REMEMBER!"
+      symbol: warning
+      font: sans
+      size: 0.028
+      color: "#9f1239"
+      opacity: 0.96
+      background: "#fff1f2"
+      background_opacity: 0.95
+      border:
+        color: "#9f1239"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.012
+        y: 0.007
+      anchor: top-right
+      offset:
+        x: -0.018
+        y: 0.016
+      rotation_deg: -5
+    motion:
+      type: pop
+      in_ms: 150
+      out_ms: 150
+      start_scale: 1.28
+    follow:
+      segment: n-jack-rule
+      phrase: "never play a Jack on a Jack"
+      mode: phrase
+
+  # Slide 7: Call Mau / Mau-Mau
+  - id: ann-win-mau-stamp
+    scene: s-win
+    target:
+      type: element
+      selector: "#call-mau"
+    effect: stamp
+    appearance:
+      text: "MAU!"
+      symbol: star
+      font: sans
+      size: 0.034
+      color: "#b45309"
+      opacity: 0.96
+      background: "#fffbeb"
+      background_opacity: 0.95
+      border:
+        color: "#d97706"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.015
+        y: 0.008
+      anchor: bottom-right
+      offset:
+        x: -0.025
+        y: -0.018
+      rotation_deg: -6
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.32
+    follow:
+      segment: n-win-mau
+      phrase: "shout Mau nice and loud"
+      mode: phrase
+
+  - id: ann-win-maumau-stamp
+    scene: s-win
+    target:
+      type: element
+      selector: "#call-maumau"
+    effect: stamp
+    appearance:
+      text: "WINNER!"
+      symbol: star
+      font: sans
+      size: 0.032
+      color: "#15803d"
+      opacity: 0.96
+      background: "#f0fdf4"
+      background_opacity: 0.95
+      border:
+        color: "#15803d"
+        opacity: 0.95
+        width: 0.004
+      radius: 0.012
+      padding:
+        x: 0.014
+        y: 0.008
+      anchor: bottom-right
+      offset:
+        x: -0.025
+        y: -0.018
+      rotation_deg: -5
+    motion:
+      type: pop
+      in_ms: 160
+      out_ms: 160
+      start_scale: 1.32
+    follow:
+      segment: n-win-maumau
+      phrase: "you have won the game"
+      mode: phrase
+
+  # Slide 8: Recap
+  - id: ann-recap-match
+    scene: s-recap
+    target:
+      type: element
+      selector: "#recap-match"
+    effect: highlight
+    appearance:
+      color: "#FFD166"
+      opacity: 0.45
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-recap-cards
+      phrase: "match the suit or match the number"
+      mode: phrase
+
+  - id: ann-recap-seven
+    scene: s-recap
+    target:
+      type: element
+      selector: "#recap-seven"
+    effect: highlight
+    appearance:
+      color: "#FDA4AF"
+      opacity: 0.45
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-recap-cards
+      phrase: "On a Seven, the next player draws two cards"
+      mode: phrase
+
+  - id: ann-recap-eight
+    scene: s-recap
+    target:
+      type: element
+      selector: "#recap-eight"
+    effect: highlight
+    appearance:
+      color: "#7DD3FC"
+      opacity: 0.45
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-recap-cards
+      phrase: "On an Eight, the next player skips a turn"
+      mode: phrase
+
+  - id: ann-recap-jack
+    scene: s-recap
+    target:
+      type: element
+      selector: "#recap-jack"
+    effect: highlight
+    appearance:
+      color: "#C4B5FD"
+      opacity: 0.45
+      blend: darken
+      padding:
+        x: 0.006
+        y: 0.006
+    follow:
+      segment: n-recap-cards
+      phrase: "with a Jack, you can pick any suit you like"
+      mode: phrase
+
+  - id: ann-recap-end
+    scene: s-recap
+    target:
+      type: element
+      selector: "#recap-call"
+    effect: underline
+    appearance:
+      color: "#15803d"
+      opacity: 0.95
+      style: solid
+      width: 0.007
+      offset: 0.005
+      padding_x: 0.004
+    motion:
+      type: wipe
+      in_ms: 200
+      out_ms: 180
+    follow:
+      segment: n-recap-end
+      phrase: "Have fun playing"
+      mode: phrase

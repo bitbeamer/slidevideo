@@ -1,0 +1,63 @@
+version: 1
+deck: ./example.md
+voice:
+  provider: edge-tts
+  voice: en-US-AriaNeural
+narration:
+  - id: intro
+    text: "Write the video and skip the microphone with SlideVideo."
+  - id: inputs
+    text: "Start from PowerPoint, raw notes with a coding agent, or Slidev Markdown."
+  - id: outro
+    text: "Install the CLI globally and export a clean MP4 on your machine."
+scenes:
+  - id: open-scene
+    slide: opening
+    actions:
+      - id: speak-intro
+        type: speak
+        segment: intro
+      - id: hold-intro
+        type: hold
+        duration_ms: 600
+  - id: inputs-scene
+    slide: three-inputs
+    actions:
+      - id: speak-inputs
+        type: speak
+        segment: inputs
+      - id: hold-inputs
+        type: hold
+        duration_ms: 800
+  - id: close-scene
+    slide: closing-cta
+    actions:
+      - id: speak-outro
+        type: speak
+        segment: outro
+      - id: hold-outro
+        type: hold
+        duration_ms: 800
+annotations:
+  - id: agent-card-highlight
+    scene: inputs-scene
+    target:
+      type: element
+      selector: "#input-agent"
+    effect: highlight
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.55
+      blend: darken
+      bottom_border:
+        color: "#6B8B12"
+        opacity: 1
+        height: 0.004
+      padding:
+        x: 0.008
+        y: 0.006
+    at:
+      segment: inputs
+      phrase: "coding agent"
+      boundary: start
+    duration_ms: 1800

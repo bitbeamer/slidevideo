@@ -1,0 +1,3470 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://slidevideo.io/schemas/storyboard.v1.json",
+  "definitions": {
+    "StableId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+    },
+    "HexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "Voice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "voice": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "provider",
+        "voice"
+      ]
+    },
+    "PhraseCue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "segment": {
+          "$ref": "#/definitions/StableId"
+        },
+        "phrase": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "boundary": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "offset_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "segment",
+        "phrase",
+        "boundary"
+      ]
+    },
+    "MediaCue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "media": {
+          "$ref": "#/definitions/StableId"
+        },
+        "time_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "play": {
+          "$ref": "#/definitions/StableId"
+        },
+        "offset_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "media",
+        "time_ms"
+      ]
+    },
+    "PhraseAlign": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "phrase": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "boundary": {
+          "enum": [
+            "start",
+            "end"
+          ]
+        },
+        "offset_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "phrase",
+        "boundary"
+      ]
+    },
+    "TextContainerTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "element"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "selector"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "shape"
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        }
+      ]
+    },
+    "AnnotationTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "region"
+            },
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y",
+            "width",
+            "height"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "element"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "selector"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "role"
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "role"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "shape"
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "container": {
+              "$ref": "#/definitions/TextContainerTarget"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ]
+        }
+      ]
+    },
+    "CameraTarget": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/AnnotationTarget"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "slide"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "StampTarget": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/AnnotationTarget"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "point"
+            },
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y"
+          ]
+        }
+      ]
+    },
+    "LaserPathTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "path"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "dwell_ms": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "target": {
+                    "$ref": "#/definitions/AnnotationTarget"
+                  },
+                  "anchor": {
+                    "enum": [
+                      "center",
+                      "top-left",
+                      "top",
+                      "top-right",
+                      "left",
+                      "right",
+                      "bottom-left",
+                      "bottom",
+                      "bottom-right"
+                    ]
+                  },
+                  "dwell_ms": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "target"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "points"
+      ]
+    },
+    "ConnectorTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "connector"
+        },
+        "from": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.25
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "target": {
+                  "$ref": "#/definitions/AnnotationTarget"
+                },
+                "anchor": {
+                  "enum": [
+                    "center",
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.25
+                }
+              },
+              "required": [
+                "target",
+                "anchor"
+              ]
+            }
+          ]
+        },
+        "to": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.25
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "target": {
+                  "$ref": "#/definitions/AnnotationTarget"
+                },
+                "anchor": {
+                  "enum": [
+                    "center",
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
+                },
+                "padding": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.25
+                }
+              },
+              "required": [
+                "target",
+                "anchor"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "from",
+        "to"
+      ]
+    },
+    "CameraAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "camera"
+        },
+        "target": {
+          "$ref": "#/definitions/CameraTarget"
+        },
+        "fit": {
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16
+        },
+        "max_scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16
+        },
+        "padding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "transition_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "easing": {
+          "enum": [
+            "ease-in-out",
+            "linear"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "target"
+      ]
+    },
+    "SceneCameraAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/StableId"
+        },
+        "type": {
+          "const": "camera"
+        },
+        "target": {
+          "$ref": "#/definitions/CameraTarget"
+        },
+        "fit": {
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16
+        },
+        "max_scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 16
+        },
+        "padding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "transition_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "easing": {
+          "enum": [
+            "ease-in-out",
+            "linear"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "target"
+      ]
+    },
+    "PlayAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "play"
+        },
+        "media": {
+          "$ref": "#/definitions/StableId"
+        },
+        "audio": {
+          "enum": [
+            "source",
+            "muted"
+          ]
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "trim_start_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trim_end_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        }
+      },
+      "required": [
+        "type",
+        "media"
+      ]
+    },
+    "ScenePlayAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/StableId"
+        },
+        "type": {
+          "const": "play"
+        },
+        "media": {
+          "$ref": "#/definitions/StableId"
+        },
+        "audio": {
+          "enum": [
+            "source",
+            "muted"
+          ]
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "trim_start_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "trim_end_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "overflow": {
+          "enum": [
+            "continuous",
+            "freeze",
+            "fit_video"
+          ]
+        },
+        "min_rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "max_rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "media"
+      ]
+    },
+    "SpeakAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/StableId"
+        },
+        "type": {
+          "const": "speak"
+        },
+        "segment": {
+          "$ref": "#/definitions/StableId"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "segment"
+      ]
+    },
+    "HoldAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/StableId"
+        },
+        "type": {
+          "const": "hold"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "duration_ms"
+      ]
+    },
+    "Action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "type": {
+              "const": "slide"
+            },
+            "target": {
+              "$ref": "#/definitions/StableId"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "target"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "type": {
+              "const": "reveal"
+            },
+            "click": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "click"
+          ]
+        },
+        {
+          "$ref": "#/definitions/ScenePlayAction"
+        },
+        {
+          "$ref": "#/definitions/SceneCameraAction"
+        },
+        {
+          "$ref": "#/definitions/SpeakAction"
+        },
+        {
+          "$ref": "#/definitions/HoldAction"
+        }
+      ]
+    },
+    "VisualAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "slide"
+            },
+            "target": {
+              "$ref": "#/definitions/StableId"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "target"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "reveal"
+            },
+            "click": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "click"
+          ]
+        },
+        {
+          "$ref": "#/definitions/PlayAction"
+        },
+        {
+          "$ref": "#/definitions/CameraAction"
+        }
+      ]
+    },
+    "MediaSceneAction": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ScenePlayAction"
+        },
+        {
+          "$ref": "#/definitions/SceneCameraAction"
+        },
+        {
+          "$ref": "#/definitions/SpeakAction"
+        },
+        {
+          "$ref": "#/definitions/HoldAction"
+        }
+      ]
+    },
+    "CardSceneAction": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/SceneCameraAction"
+        },
+        {
+          "$ref": "#/definitions/SpeakAction"
+        },
+        {
+          "$ref": "#/definitions/HoldAction"
+        }
+      ]
+    },
+    "Branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "corner",
+            "header",
+            "footer",
+            "frame",
+            "split"
+          ]
+        },
+        "position": {
+          "enum": [
+            "top-left",
+            "top-right",
+            "bottom-left",
+            "bottom-right"
+          ]
+        },
+        "accent": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "background": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "text": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "font": {
+          "enum": [
+            "sans",
+            "mono",
+            "serif"
+          ]
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "frame_radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.08
+        },
+        "frame_padding": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.15
+        },
+        "hide_in_scenes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StableId"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": []
+    },
+    "SceneBrandingOverride": {
+      "oneOf": [
+        {
+          "const": false
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "corner",
+                "header",
+                "footer",
+                "frame",
+                "split"
+              ]
+            },
+            "position": {
+              "enum": [
+                "top-left",
+                "top-right",
+                "bottom-left",
+                "bottom-right"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "subtitle": {
+              "type": "string",
+              "minLength": 1
+            },
+            "accent": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "background": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "text": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "font": {
+              "enum": [
+                "sans",
+                "mono",
+                "serif"
+              ]
+            },
+            "opacity": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": []
+        }
+      ]
+    },
+    "CardSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "enum": [
+            "title",
+            "section",
+            "outro"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "badge": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accent": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "background": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "text": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "font": {
+          "enum": [
+            "sans",
+            "mono",
+            "serif"
+          ]
+        }
+      },
+      "required": [
+        "layout",
+        "title"
+      ]
+    },
+    "WebAppOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "navigate"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "wait_until": {
+              "enum": [
+                "load",
+                "domcontentloaded",
+                "networkidle"
+              ]
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op",
+            "url"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "click"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "selector"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "fill"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "value": {
+              "type": "string"
+            },
+            "env": {
+              "type": "string",
+              "minLength": 1
+            },
+            "clear": {
+              "type": "boolean"
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "selector"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "type"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "value": {
+              "type": "string"
+            },
+            "env": {
+              "type": "string",
+              "minLength": 1
+            },
+            "delay_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "selector"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "press"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op",
+            "key"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "hover"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "selector"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "scroll"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "behavior": {
+              "enum": [
+                "auto",
+                "smooth"
+              ]
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "select"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "value": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "selector"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "wait_for"
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "state": {
+              "enum": [
+                "visible",
+                "hidden",
+                "attached"
+              ]
+            },
+            "optional": {
+              "type": "boolean"
+            },
+            "timeout_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "wait"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "op",
+            "duration_ms"
+          ]
+        }
+      ]
+    },
+    "FlowDeclaration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "src": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "src"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "locale": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cursor": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/definitions/HexColor"
+                    }
+                  },
+                  "required": []
+                }
+              ]
+            },
+            "storage_state": {
+              "type": "string",
+              "minLength": 1
+            },
+            "server": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cwd": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ready_url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "timeout_ms": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "inputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "command"
+              ]
+            },
+            "setup": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/WebAppOp"
+              }
+            },
+            "beats": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/definitions/StableId"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "duration_ms": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "ops": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/WebAppOp"
+                    }
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "$ref": "#/definitions/StableId"
+                        },
+                        "duration_ms": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "ops": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "$ref": "#/definitions/WebAppOp"
+                          }
+                        }
+                      },
+                      "required": [
+                        "ops"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "beats"
+          ]
+        }
+      ]
+    },
+    "Scene": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "slide": {
+              "$ref": "#/definitions/StableId"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "branding": {
+              "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Action"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "slide"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "media": {
+              "$ref": "#/definitions/StableId"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "branding": {
+              "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/MediaSceneAction"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "media"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "flow": {
+              "$ref": "#/definitions/StableId"
+            },
+            "beat": {
+              "$ref": "#/definitions/StableId"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "branding": {
+              "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Action"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "flow",
+            "beat"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "card": {
+              "$ref": "#/definitions/CardSpec"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "branding": {
+              "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/CardSceneAction"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "card"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "diagram": {
+              "type": "string",
+              "minLength": 1
+            },
+            "theme": {
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "branding": {
+              "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "duration_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/CardSceneAction"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "diagram"
+          ]
+        }
+      ]
+    },
+    "FollowTiming": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "segment": {
+          "$ref": "#/definitions/StableId"
+        },
+        "phrase": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "enum": [
+            "words",
+            "phrase"
+          ]
+        },
+        "offset_ms": {
+          "type": "number"
+        },
+        "linger_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "occurrence": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "phrase": {
+                "type": "string",
+                "minLength": 1
+              },
+              "phrase_occurrence": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "text",
+              "phrase"
+            ]
+          }
+        }
+      },
+      "required": [
+        "segment"
+      ]
+    },
+    "AnnotationAt": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/definitions/PhraseCue"
+        },
+        {
+          "$ref": "#/definitions/MediaCue"
+        }
+      ]
+    },
+    "HighlightAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "blend": {
+          "enum": [
+            "source-over",
+            "darken"
+          ]
+        },
+        "padding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "bottom_border": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "opacity": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "color",
+            "opacity",
+            "height"
+          ]
+        }
+      },
+      "required": []
+    },
+    "UnderlineAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "blend": {
+          "enum": [
+            "source-over",
+            "darken"
+          ]
+        },
+        "style": {
+          "enum": [
+            "solid",
+            "dashed"
+          ]
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "offset": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "padding_x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": []
+    },
+    "SpotlightAppearance": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "opacity": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "shape": {
+              "const": "rounded-rect"
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "softness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "padding": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          },
+          "required": []
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "opacity": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "shape": {
+              "const": "ellipse"
+            },
+            "softness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "padding": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            }
+          },
+          "required": [
+            "shape"
+          ]
+        }
+      ]
+    },
+    "LaserAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.1
+        },
+        "glow": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2
+        },
+        "trail_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "interpolation": {
+          "enum": [
+            "linear",
+            "smooth"
+          ]
+        }
+      },
+      "required": []
+    },
+    "StampAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "enum": [
+            "check",
+            "cross",
+            "warning",
+            "star",
+            "info",
+            "arrow-right"
+          ]
+        },
+        "font": {
+          "enum": [
+            "sans",
+            "mono",
+            "serif"
+          ]
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.25
+        },
+        "color": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "background": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "background_opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "border": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/HexColor"
+            },
+            "opacity": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.05
+            }
+          },
+          "required": [
+            "color"
+          ]
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.25
+        },
+        "padding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "anchor": {
+          "enum": [
+            "center",
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ]
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "rotation_deg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "max_width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "overflow": {
+          "enum": [
+            "error",
+            "clip"
+          ]
+        }
+      },
+      "required": [],
+      "anyOf": [
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "symbol"
+          ]
+        }
+      ]
+    },
+    "ArrowAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/HexColor"
+        },
+        "opacity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.05
+        },
+        "style": {
+          "enum": [
+            "solid",
+            "dashed"
+          ]
+        },
+        "head": {
+          "enum": [
+            "filled",
+            "open"
+          ]
+        },
+        "head_size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.15
+        }
+      },
+      "required": []
+    },
+    "Annotation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "highlight"
+            },
+            "appearance": {
+              "$ref": "#/definitions/HighlightAppearance"
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "highlight"
+            },
+            "appearance": {
+              "$ref": "#/definitions/HighlightAppearance"
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "follow"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "underline"
+            },
+            "appearance": {
+              "$ref": "#/definitions/UnderlineAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "wipe"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "underline"
+            },
+            "appearance": {
+              "$ref": "#/definitions/UnderlineAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "wipe"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "follow"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "spotlight"
+            },
+            "appearance": {
+              "$ref": "#/definitions/SpotlightAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "fade"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/AnnotationTarget"
+            },
+            "effect": {
+              "const": "spotlight"
+            },
+            "appearance": {
+              "$ref": "#/definitions/SpotlightAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "fade"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "follow"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/LaserPathTarget"
+            },
+            "effect": {
+              "const": "laser"
+            },
+            "appearance": {
+              "$ref": "#/definitions/LaserAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "fade"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/LaserPathTarget"
+            },
+            "effect": {
+              "const": "laser"
+            },
+            "appearance": {
+              "$ref": "#/definitions/LaserAppearance"
+            },
+            "motion": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "const": "fade"
+                },
+                "in_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "out_ms": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "follow"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/StampTarget"
+            },
+            "effect": {
+              "const": "stamp"
+            },
+            "appearance": {
+              "$ref": "#/definitions/StampAppearance"
+            },
+            "motion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "fade"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "pop"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "start_scale": {
+                      "type": "number",
+                      "minimum": 0.2,
+                      "maximum": 2.5
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ]
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "appearance",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/StampTarget"
+            },
+            "effect": {
+              "const": "stamp"
+            },
+            "appearance": {
+              "$ref": "#/definitions/StampAppearance"
+            },
+            "motion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "fade"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "pop"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "start_scale": {
+                      "type": "number",
+                      "minimum": 0.2,
+                      "maximum": 2.5
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ]
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "appearance",
+            "follow"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/ConnectorTarget"
+            },
+            "effect": {
+              "const": "arrow"
+            },
+            "appearance": {
+              "$ref": "#/definitions/ArrowAppearance"
+            },
+            "motion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "fade"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "draw"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ]
+            },
+            "at": {
+              "$ref": "#/definitions/AnnotationAt"
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "at",
+            "duration_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/StableId"
+            },
+            "scene": {
+              "$ref": "#/definitions/StableId"
+            },
+            "target": {
+              "$ref": "#/definitions/ConnectorTarget"
+            },
+            "effect": {
+              "const": "arrow"
+            },
+            "appearance": {
+              "$ref": "#/definitions/ArrowAppearance"
+            },
+            "motion": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "fade"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "const": "draw"
+                    },
+                    "in_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "out_ms": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              ]
+            },
+            "follow": {
+              "$ref": "#/definitions/FollowTiming"
+            }
+          },
+          "required": [
+            "id",
+            "scene",
+            "target",
+            "effect",
+            "follow"
+          ]
+        }
+      ]
+    },
+    "OverlayBoundary": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/definitions/PhraseCue"
+        },
+        {
+          "$ref": "#/definitions/MediaCue"
+        }
+      ]
+    },
+    "Overlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/StableId"
+        },
+        "src": {
+          "type": "string",
+          "minLength": 1
+        },
+        "box": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ]
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "scene": {
+          "$ref": "#/definitions/StableId"
+        },
+        "hide_in_scenes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StableId"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "visible": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start": {
+                "$ref": "#/definitions/OverlayBoundary"
+              },
+              "end": {
+                "$ref": "#/definitions/OverlayBoundary"
+              },
+              "fade_in_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "fade_out_ms": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "src",
+        "box",
+        "opacity"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "deck": {
+      "type": "string",
+      "minLength": 1
+    },
+    "voice": {
+      "$ref": "#/definitions/Voice"
+    },
+    "branding": {
+      "$ref": "#/definitions/Branding"
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/FlowDeclaration"
+      }
+    },
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/StableId"
+          },
+          "src": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "src"
+        ]
+      }
+    },
+    "narration": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/StableId"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "voice": {
+            "$ref": "#/definitions/Voice"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/Scene"
+      }
+    },
+    "cues": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/StableId"
+              },
+              "at": {
+                "$ref": "#/definitions/PhraseCue"
+              },
+              "action": {
+                "$ref": "#/definitions/VisualAction"
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/StableId"
+              },
+              "at": {
+                "$ref": "#/definitions/MediaCue"
+              },
+              "action": {
+                "$ref": "#/definitions/VisualAction"
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "action"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/StableId"
+              },
+              "at": {
+                "$ref": "#/definitions/MediaCue"
+              },
+              "align": {
+                "$ref": "#/definitions/PhraseAlign"
+              },
+              "action": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "const": "speak"
+                  },
+                  "segment": {
+                    "$ref": "#/definitions/StableId"
+                  }
+                },
+                "required": [
+                  "type",
+                  "segment"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "action"
+            ]
+          }
+        ]
+      }
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Annotation"
+      }
+    },
+    "overlays": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Overlay"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "scenes"
+  ]
+}

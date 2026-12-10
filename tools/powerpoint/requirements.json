@@ -1,0 +1,11 @@
+{
+  "platform": "win32",
+  "runtimes": ["Windows PowerShell 5.1", "desktop Microsoft PowerPoint"],
+  "assemblies": ["System.Drawing", "System.IO.Compression.FileSystem"],
+  "executables": {
+    "ffmpeg": ["gdigrab with hwnd capture", "libx264"],
+    "ffprobe": []
+  },
+  "npm_dependencies": [],
+  "python_dependencies": []
+}
