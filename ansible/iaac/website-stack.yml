@@ -419,7 +419,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: repo:bitbeamer@35589021/slidevideo@1458684824:environment:website-release
+                token.actions.githubusercontent.com:sub: repo:bitbeamer@35589021/slidevideo@1491817804:environment:website-release
       Policies:
         - PolicyName: PublishStaticWebsite
           PolicyDocument:
