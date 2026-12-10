@@ -24,6 +24,7 @@ export function siteHeader(origin = '') {
           <a href="${origin}/#live-studio">Word sync</a>
           <a href="${origin}/#use-cases">Use cases</a>
           <a href="${origin}/examples.html">Examples</a>
+          <a href="https://github.com/bitbeamer/slidevideo" target="_blank" rel="noopener">GitHub</a>
           <a class="nav-cta" href="${origin}/guide.html">Get started</a>
         </nav>
       </div>
@@ -41,6 +42,7 @@ export function siteFooter(origin = '') {
         <a href="${origin}/examples.html">Examples</a>
         <a href="${origin}/guide.html">User manual</a>
         <a href="${origin}/changelog.html">Changelog</a>
+        <a href="https://github.com/bitbeamer/slidevideo" target="_blank" rel="noopener">GitHub</a>
         <a href="${origin}/llms.txt">llms.txt</a>
         <a href="${origin}/privacy.html">Privacy notice</a>
         <a href="${origin}/impressum.html">Imprint</a>
