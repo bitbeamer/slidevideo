@@ -1,0 +1,48 @@
+{
+  "id": "seg-closing",
+  "audio": "9769656aa6e080e5894530d029ede80d24197423e20754e4263bab5da2b60241.mp3",
+  "sha256": "6c52808d8d68e8550fac78ab88eb478070204b346e51a86f3f548f814d4b20a0",
+  "format": "mp3",
+  "duration_ms": 2208,
+  "transcript": {
+    "original": "Sync check complete.",
+    "normalized": "Sync check complete."
+  },
+  "alignment": {
+    "form": "original",
+    "granularity": "word",
+    "text": "Sync check complete.",
+    "units": [
+      {
+        "text": "Sync",
+        "start_ms": 100,
+        "end_ms": 437.5,
+        "start": 0,
+        "end": 4
+      },
+      {
+        "text": "check",
+        "start_ms": 450,
+        "end_ms": 737.5,
+        "start": 5,
+        "end": 10
+      },
+      {
+        "text": "complete",
+        "start_ms": 750,
+        "end_ms": 1337.5,
+        "start": 11,
+        "end": 19
+      }
+    ]
+  },
+  "provenance": {
+    "adapter": "edge-tts",
+    "version": "7.3.1-adapter-1",
+    "provider": "edge-tts",
+    "voice": "en-US-AriaNeural",
+    "options": {},
+    "generated_at": "2026-11-23T02:30:11.171Z"
+  },
+  "key": "9769656aa6e080e5894530d029ede80d24197423e20754e4263bab5da2b60241"
+}

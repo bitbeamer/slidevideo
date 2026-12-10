@@ -1,0 +1,55 @@
+{
+  "id": "seg-detail",
+  "audio": "02515d4231b5a311ee1c3876e2375282bdea51baa47ea60e5d24b590be0ec934.mp3",
+  "sha256": "e3003f6da398027fcb5b1a43c00e2ba8c2877397a415adc8a48235db3c09b6a0",
+  "format": "mp3",
+  "duration_ms": 2640,
+  "transcript": {
+    "original": "Fine detail holds steady.",
+    "normalized": "Fine detail holds steady."
+  },
+  "alignment": {
+    "form": "original",
+    "granularity": "word",
+    "text": "Fine detail holds steady.",
+    "units": [
+      {
+        "text": "Fine",
+        "start_ms": 100,
+        "end_ms": 462.5,
+        "start": 0,
+        "end": 4
+      },
+      {
+        "text": "detail",
+        "start_ms": 475,
+        "end_ms": 987.5,
+        "start": 5,
+        "end": 11
+      },
+      {
+        "text": "holds",
+        "start_ms": 1000,
+        "end_ms": 1275,
+        "start": 12,
+        "end": 17
+      },
+      {
+        "text": "steady",
+        "start_ms": 1287.5,
+        "end_ms": 1762.5,
+        "start": 18,
+        "end": 24
+      }
+    ]
+  },
+  "provenance": {
+    "adapter": "edge-tts",
+    "version": "7.3.1-adapter-1",
+    "provider": "edge-tts",
+    "voice": "en-US-AriaNeural",
+    "options": {},
+    "generated_at": "2026-11-23T02:30:09.767Z"
+  },
+  "key": "02515d4231b5a311ee1c3876e2375282bdea51baa47ea60e5d24b590be0ec934"
+}

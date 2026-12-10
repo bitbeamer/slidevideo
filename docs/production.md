@@ -1,0 +1,246 @@
+# Production reference
+
+Start with the [README](../README.md) to install SlideVideo and make your first video. This page covers voice options, individual production stages, recovery and presentation limitations.
+
+## Preview a storyboard
+
+Run the marker fixture from the repository root:
+
+```sh
+slidevideo play --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800
+```
+
+Open the printed loopback URL. Use Play, Pause, Replay, the interactive timeline scrubber, scene markers, or the scene selector to jump to any timestamp or scene start. To review a YAML edit, stop the server with Ctrl+C and run the command again. Use `--port 3031` to keep the same URL across invocations. With `--json`, the CLI prints `status: ready`, the URL, the IDs of any estimated segments (`approximate`), and any phrase cues or annotations using approximate timing (`approximate_cues`) when the server starts. The browser reports playback errors.
+
+Preview needs no speech credentials or run directory and never calls TTS providers. By default it reads `.slidevideo/speech` beside the storyboard (override with `--cache-dir` or disable with `--no-cache`). When that cache contains matching speech metadata and verified audio files, the player plays synchronized narration audio with a Mute/Unmute toggle in the toolbar while keeping deck-embedded video muted. Standalone MP4 scenes (`scenes[].media`) stream directly in preview with `audio: source` respecting the Mute/Unmute toggle (including Web Audio gain above `1`) and live active/frozen media timestamp readouts beside the clock. Uncached or estimated segments, and previews with `--no-cache` or no matching cache entries, fall back to silence. Reuse requires the current text, provider, voice, options and adapter version. For segments without matching cache entries, the player estimates duration at 150 whitespace-delimited words per minute with a one-second minimum and derives character-proportional approximate alignment so phrase cues and `follow` annotations can be previewed and validated for missing or ambiguous phrases before synthesizing speech. Approximate segments and cues are labeled in the CLI output, `--json` payload, and preview status bar so they are never mistaken for synthesized alignment. Recorded production (`resolve` and `build`) still requires verified provider alignment and fails with `CUE_ALIGNMENT_REQUIRED` when it is absent.
+
+Slidev plays in the browser at `1920` by `1080` by default or at the `--width` and `--height` dimensions supplied on the CLI. On Windows, the player displays the owned native PowerPoint slideshow and paints highlights over its live image. PowerPoint requires an unlocked desktop and a supported audience-window layout. Native rendering and pause behavior still need verification on Windows. [PowerPoint runtime limits](../tools/powerpoint/README.md)
+
+The explicit registries in `src/adapters/registry.ts` select adapters: Slidev (`.md`), Marp (`.md` with `marp: true` frontmatter, resolving `@marp-team/marp-core` from the workspace), Reveal.js (`.html`/`.htm`), PowerPoint (`.pptx`), and Playwright web app flows (`.mjs`/`.js`). Embedded `<slidevideo-diagram src="..." theme="light|dark">` Web Components work across Slidev, Reveal.js, and Marp decks, and standalone `scenes[].diagram` scenes render `.excalidraw` (via `@excalidraw/utils` `exportToSvg`), `.mmd` (via `mermaid`), and `.svg` files with vector-sharp live `type: camera` pan/zoom and full annotation support across `inspect`, `validate`, `build`, `play`, and `export`.
+
+The preview creates no recording or MP4. Playwright live web-app flow scenes (`flows[]`) play in preview via a fast headless keyframe + animated cursor replay pass (`captureKeyframes`) with best-effort DOM annotation geometry. Use preview to review pacing and placement. The export and production commands below provide static interactive Slidev bundles or encoded MP4 output with optional timing evidence.
+
+## Export for Slidev
+
+To ship narrated interactive playback directly inside `slidev` or `slidev build` without encoding an MP4, run:
+
+```sh
+slidevideo export --storyboard slidevideo.yaml
+```
+
+`slidevideo export` validates the Slidev deck and any Playwright `flows[]`, reuses or generates cached speech from `.slidevideo/speech` (override with `--cache-dir` or disable with `--no-cache`), resolves timing, captures deduplicated JPEG keyframe screenshots, cursor waypoints, and DOM annotation geometry for any web-app flow scenes, and atomically writes a self-contained static bundle into `public/slidevideo/` beside `slides.md` (override with `--output <directory>`, `--width`, and `--height`):
+
+- `bundle.json` (`schemas/player-bundle.v1.json`) — versioned manifest with discriminated `scenes` (`slidev`, `webapp-keyframes`), resolved `schedule`, deck slide/click snapshot for drift diagnostics, audio cues, structured caption/transcript cues, overlays, and optional font manifest path.
+- `audio/` — copied narration segments referenced by `bundle.json`.
+- `captions.vtt` — WebVTT captions aligned to the resolved schedule.
+- `flows/<id>/manifest.json` (`schemas/keyframe-flow.v1.json`) and `flows/<id>/frames/` — deduplicated keyframe images, cursor waypoints, and measured DOM annotation geometry for Playwright flow scenes.
+- `overlays/` and `fonts/` — copied declared overlay images and bundled stamp `.woff2` fonts when used.
+
+Register `addons: ['slidevideo']` in `slides.md` frontmatter with the standalone `slidev-addon-slidevideo` addon ([addon README](../addons/slidevideo/README.md), packable via `npm run pack:addon -- <version> <out-dir>`). If you export to a custom subdirectory under `public/` (such as `--output public/narration`), set `slidevideo: { bundle: 'narration/bundle.json' }` in the deck's top frontmatter. When the bundle is present, Slidev displays an opt-in **Narrate** launcher while keeping normal manual Slidev browsing, text selection, copyable code blocks, and links intact.
+
+### Standalone interactive web export (`--web`)
+
+To produce a 100% static, self-contained, embeddable web bundle in one command without manually running `slidev build` or installing the addon, pass `--web` (or `--format web`):
+
+```sh
+slidevideo export --web --storyboard slidevideo.yaml --output dist-web
+```
+
+For Slidev decks (with or without Playwright `flows[]`), SlideVideo builds the static Slidev SPA with the bundled addon injected, relative `./` asset paths, and hash routing (`index.html`, `404.html`, `assets/`), places the narration bundle under `slidevideo/`, and writes `embed.js` (a zero-dependency `<slidevideo-player>` Web Component). For flow-only storyboards (Playwright web-app flows without a Slidev deck), SlideVideo writes a lightweight static HTML/JS player using the shared `annotation-paint.js` Canvas 2D renderer alongside `slidevideo/` and `embed.js`. Query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?t=<seconds>`, `?rate=<n>`, `?captions=0|1`, `?transcript=1`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`) control embedded playback. Standalone MP4 scenes and PowerPoint `.pptx` decks are rejected with `EXPORT_CAPABILITY`.
+
+## Marker highlights
+
+Use `annotations` to add rectangular `highlight` markers, standalone `underline` strokes, or `spotlight` dim masks without changing the deck, targeting normalized regions, Slidev selectors, PowerPoint shape IDs, or visible slide text (`type: text`) with either explicit `at` + `duration_ms` windows or speech-aligned `follow` timing (`mode: words` or `mode: phrase`). On highlights, optional darken blending keeps dark letters legible, and a normalized bottom border adds an accent. On underlines, `style` selects `solid` or `dashed` strokes with normalized `width`, optional `offset` and `padding_x`, and optional `motion: { type: wipe, in_ms, out_ms }`. On spotlights, `appearance` configures surrounding dim `color` and `opacity`, `rounded-rect` or `ellipse` apertures with optional `padding`, `radius`, and `softness`, and optional `motion: { type: fade, in_ms, out_ms }`, unioning simultaneous bright apertures beneath active highlights and underlines. The [marker reference](../skills/slidevideo/references/storyboard.md#marker-highlights), [underline reference](../skills/slidevideo/references/storyboard.md#underline-annotations), and [spotlight reference](../skills/slidevideo/references/storyboard.md#spotlight-annotations) define fields, units, target limitations, and interval rules. Other annotation effects are unsupported.
+
+Discover existing targets, validate a marker storyboard, and produce its video from the repository root:
+
+```sh
+slidevideo inspect --deck tests/fixtures/slidev/slides.md --json
+slidevideo inspect --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --width 1280 --height 800 --json
+slidevideo validate --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --width 1280 --height 800 --json
+slidevideo build --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --run runs/markers-001 --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800 --json
+```
+
+Each command requires exit zero and JSON `status: completed`. `inspect --deck` discovers slide targets, click counts, speaker notes (`slides[].notes`), media IDs, and annotation targets before a storyboard exists. Slidev defaults to a 1920 by 1080 viewport unless you pass `--width` and `--height` together. `inspect --storyboard` runs storyboard validation checks and accepts `--width` and `--height` together to override the default 1920 by 1080 viewport. Inspection lists existing Slidev selectors with mounted click counts and first visible click states, plus Slidev speaker notes when present. PowerPoint inspection lists slide dimensions, `Slide.Name` and `slide-<SlideID>` targets, native click-group durations, speaker notes from notes-slide body placeholders, embedded media digests, shape IDs, names, normalized text previews, and unsupported-feature diagnostics. Inspection launches the presentation runtime without recording or generating speech. Actual target availability and geometry are checked during resolved playback. Regions need no target discovery.
+
+Use `slidevideo init --deck <file>` to scaffold a runnable `slidevideo.yaml` directly from `inspect` output (turning speaker notes into `speak` actions, splitting on `[click]` markers when present, adding fallback `hold`s for silent slides, and adding sequential `reveal` actions for click animations) without calling TTS providers. Pass `--output <file>`, `--provider`, `--voice`, and `--force` as needed.
+
+The Slidev marker fixture reuses the ordinary deck and Edge speech, and passing `--width 1280 --height 800` exercises letterboxing. The [native marker fixture](../tests/fixtures/powerpoint/slidevideo-markers.yaml) uses existing shape ID 2 and a region with `--width 1280 --height 720`. Native discovery and production require Windows with desktop PowerPoint. The implementation builds on Linux; its new native annotation execution remains unverified until exercised on Windows.
+
+Adapters collect geometry from actual playback. When a storyboard includes standalone MP4 scenes (`scenes[].media`), `record` captures only the compacted `slide` scenes (or skips presentation capture when no `slide` scenes exist) and `assemble` splices standalone MP4 scenes directly in FFmpeg with normalized letterboxing, `trim`, `freeze` holds, `rate`, and full-frame coordinate geometry. Assembly composites active annotation and fading-overlay frames through the pinned `@napi-rs/canvas` Skia renderer, applies constant top layers such as static logos in FFmpeg, and uses FFmpeg for encoding and the existing audio mix. Rendering speed never changes presentation timestamps. Canvas renders markers and image overlays. Its platform package installs through npm. Raw captures have no annotations. Annotation-only revisions reuse matching speech but require a new run directory.
+
+Normal production leaves timing `not_evaluated` and final review to you. With `--verify-timing`, base-capture calibration must pass. Assembly also streams native-resolution decoded final MP4 frames around each annotation's start and removal, plus interior wipe samples for animated underlines, against the matching unannotated capture in the same output timebase. Low-contrast, sub-2-pixel, or obscured strokes and highlights fail requested proof explicitly, as do intervals that end at video end with no following frame.
+
+Inspect `recording/annotation-geometry.json`, `recording/visual.json`, `assembly/annotations-applied.json` and `assembly/report.json` separately. Verified assembly writes `assembly/annotations-evidence.json` with encoded frame indices, timestamps, an output hash and measurements. Failed composite verification retains `assembly/failed-composite.mp4` without publishing the requested output. These checks are technical evidence, not editorial approval.
+
+## Image overlays
+
+Add `overlays` to the storyboard to place PNG or supported SVG graphics in the final video. Define one overlay for the whole video, or scope it to a scene. Use visibility intervals and fades to control when it appears. The graphic stays fixed in the output frame through slide changes, reveals, and embedded media. [Overlay fields and examples](../skills/slidevideo/references/storyboard.md#image-overlays)
+
+The silent player reports a capability error for storyboards with image overlays. Build the MP4 to review overlay placement and visibility. The assembly report records the resolved overlay plan. Timing verification covers the existing marker and capture checks. It excludes pixels covered by image overlays from the marker comparison.
+
+## Speech settings
+
+Set a default `voice` in the storyboard. A narration segment can override it with its own `voice` object.
+
+| Provider | Voice selection | Supported `voice.options` |
+| --- | --- | --- |
+| `edge-tts` | An Edge voice such as `en-US-AriaNeural`. | `rate` and `volume` as signed percentage strings, such as `+10%`; `pitch` as a signed Hz string, such as `+0Hz`. |
+| `elevenlabs` | An ElevenLabs voice ID. | `model_id`, `stability`, `similarity_boost` and `speed`. |
+
+ElevenLabs defaults to `eleven_multilingual_v2`. Stability and similarity boost accept numbers from 0 to 1; speed accepts 0.7 to 1.2. Run interactive `slidevideo setup` to save one API key (and an optional custom API base URL such as `https://api.eu.residency.elevenlabs.io` for EU residency keys) in the mode-`600` per-user config for all projects, or in non-interactive environments set `ELEVENLABS_API_KEY` and optional `ELEVENLABS_BASE_URL` in the environment or a mode-`600` `.env` file, or save `"elevenlabs_api_key"` and `"elevenlabs_base_url"` in the `config.json` path reported by `slidevideo setup --manual --json`. Existing `ELEVENLABS_API_KEY` or legacy `ELEVENLABS_KEY` values override the saved key, and `ELEVENLABS_BASE_URL` overrides the saved base URL (defaulting to `https://api.elevenlabs.io`). Keep credential files outside Git and at mode `600`. Copy ElevenLabs voice IDs from the ElevenLabs dashboard or query `<base-url>/v1/voices` with the `xi-api-key` header.
+
+Edge TTS uses the Python environment created during [configuration](../README.md#configuration) (opt-in during interactive `slidevideo setup`). To prevent narration from being sent to disallowed providers (such as `edge-tts`), set `SLIDEVIDEO_ALLOWED_PROVIDERS` (for example `elevenlabs`) in the environment or `.env`, or `"allowed_providers": ["elevenlabs"]` in per-user `config.json`. `SLIDEVIDEO_PYTHON` can select another interpreter with the pinned Edge package installed. Run `<edge-python> -m edge_tts --list-voices` using the `python` path from `slidevideo setup --manual --json` to list Edge voice names. Python is unnecessary for ElevenLabs and for reusing matching speech already in a cache.
+
+Speech generation needs network access. Validation and timing resolution do not generate speech. The CLI stores audio together with its transcript alignment. Changing narration, voice, provider options or adapter version prevents reuse of the old speech cache entry. Preview and production both check the stored key against the requested speech and recorded provider provenance. Production rejects inconsistent cache metadata with `CACHE_MISMATCH`; preview excludes it from retained timing without reading audio.
+
+## Staged production
+
+Use these stages when you want to review generated narration before recording. Run them from the directory containing your storyboard. After installation and provider configuration, begin with a new or empty run directory. Commands reject a nonempty directory without a run manifest before writing run artifacts. Initialized runs support retries with unchanged inputs.
+
+Validate the storyboard and its references without generating speech:
+
+```sh
+slidevideo validate --storyboard slidevideo.yaml --json
+```
+
+Generate narration and save audio, measured durations and alignment:
+
+```sh
+slidevideo tts --storyboard slidevideo.yaml --run runs/video-001 --json
+```
+
+You can listen to the generated audio before continuing. Calculate the playback schedule from that exact audio, clip durations and any phrase cues:
+
+```sh
+slidevideo resolve --storyboard slidevideo.yaml --run runs/video-001 --json
+```
+
+Record the presentation. This command checks the schedule again, prepares the selected presentation adapter, captures playback and locates its origin for audio placement. During normal production, both Slidev and PowerPoint collapse settled static holds between transitions, click reveals, and video playback into shorter capture dwells and losslessly remap packet timestamps back onto the scheduled timeline; Slidev checks each hold for slide `<script>` blocks, pending page timers or async network/worker/socket sources, `v-motion`, embedded frames, canvas, potentially animated image or SVG formats, active video, DOM mutations, or Web/CSS animations and stays at `1.0x` whenever dynamic activity may be present. Add `--verify-timing` to this command to request visual timing proof with full `1.0x` live capture. It requires existing speech and never generates it implicitly:
+
+```sh
+slidevideo record --storyboard slidevideo.yaml --run runs/video-001 --json
+```
+
+Combine the recording with narration and selected clip audio:
+
+```sh
+slidevideo assemble --run runs/video-001 --json
+```
+
+Each command must exit zero and return JSON `status: completed`. Normal recording returns `timing_status: not_evaluated`. When `--verify-timing` is selected, recording requires `timing_status: accepted`. A nonzero exit or `status: failed` is a failure; retain the run's diagnostics. Watch and listen to the final video before accepting its pacing and delivery.
+
+`build` performs all these stages in one command. Use the staged sequence instead when speech needs review before capture. If you edit inputs after generating speech, start a new run.
+
+### Command options
+
+| Option | Use |
+| --- | --- |
+| `--deck <file>` | Deck file (`.md` or `.pptx`) for `inspect` or `init` before a storyboard exists. Cannot be combined with `--storyboard`. |
+| `--provider <edge-tts\|elevenlabs>`, `--voice <id>`, `--force` | `init` options to select the default voice (defaults to `edge-tts` / `en-US-AriaNeural`, or the first allowed provider—requiring `--voice <id>` for `elevenlabs`—when `allowed_providers` excludes `edge-tts`) or overwrite an existing `slidevideo.yaml`. |
+| `--width <pixels>`, `--height <pixels>` | Supply even dimensions together from 640 to 3840 wide and 360 to 2160 high for `inspect`, `validate`, `play`, `record`, `assemble`, or `build`. Defaults to 1920 by 1080, except `inspect --deck` on PowerPoint defaults to the deck's slide size. Rejected on `tts` and `resolve`. |
+| `--fps <15\|24\|30\|60>` | Select the output frame rate for `record`, `assemble`, or `build`. Defaults to `30`. Rejected on commands that do not encode frames. |
+| `--run <directory>` | Run directory for artifact-producing commands. Optional for `build` (without `--resume`) and `tts`, defaulting to a timestamped directory under `runs/` (`runs/YYYYMMDD-HHmmss`). Required for `resolve`, `record`, `assemble`, and `build --resume`. |
+| `--cache-dir <directory>` | Override the speech cache directory for `tts`, `build`, or `play` (defaults to `.slidevideo/speech` beside the storyboard). A cache miss generates speech for `tts` and `build`; `play` reads retained timing metadata and verified cached audio without calling TTS providers. |
+| `--no-cache` | Disable speech cache reading and writing for `tts`, `build`, or `play`. Cannot be combined with `--cache-dir`. |
+| `--host <addr>` | Bind address for `play` (default: `127.0.0.1`; use `0.0.0.0` for LAN access). |
+| `--port <number>` | Select a port for `play`. The default is an available port. |
+| `--output <file>` | Choose a new MP4 destination for `build` or `assemble` (existing files are never replaced), or the destination `slidevideo.yaml` path for `init` (requires `--force` to overwrite). |
+| `--captions <vtt\|srt\|both\|none>` | Control speech-aligned WebVTT (`.vtt`) and SubRip (`.srt`) caption export for `resolve`, `assemble`, or `build`. Defaults to `both` on `build` and `assemble` when narration is present (written to `<run>/final.vtt` and `<run>/final.srt`, shifted by `audio_origin_ms`). Passing `--captions` explicitly with an external `--output` writes beside that MP4 without replacing existing files; on `resolve`, writes `timing/captions.<ext>`. |
+| `--resume` | Let `build` reuse completed stages with matching inputs, intact outputs and the recorded verification mode. |
+| `--verify-timing` | Opt in to decoded timing checks for `build` or `record`. On `assemble`, require the run to have been recorded with this option. |
+| `--export <file>` | Export the resolved schedule with `resolve` or `build`. Choose a destination separate from source inputs and protected run artifacts. |
+| `--timeout-minutes <minutes>` | Override the stage timeout in minutes, up to 180. By default, recording and assembly deadlines scale with the resolved playback duration and include headroom for preparation and finalization. |
+| `--json` | Return a machine-readable result on standard output. |
+| `--help` | Show command options. |
+
+## Runs and recovery
+
+Keep generated output under `runs/` or outside the presentation directory. A run binds to the storyboard, deck, rendering assets, timing-verification mode, and recorded video dimensions and frame rate. Staged `assemble` and `build --resume` inherit both `verify_timing` and `video` when those flags are omitted. Adding `--verify-timing` cannot upgrade an unverified capture, and changing `--width`, `--height`, or `--fps` cannot rescale an existing capture; start a new run and reuse cached speech automatically from `.slidevideo/speech` (or via `--cache-dir`). Scaling within the same aspect ratio preserves Slidev and PowerPoint layout and frame-fixed `overlays[].box` placement, while changing aspect ratio alters letterboxing for both Slidev and PowerPoint captures. Older recorded runs without a mode retain their verified meaning. Changed inputs require a new run directory. Failed or incomplete recordings with retained files also require a new run, so retries preserve capture evidence.
+
+| Diagnostic | What to do |
+| --- | --- |
+| `NEW_RUN_REQUIRED` | Choose a new or empty directory. Preserve files in a directory without a run manifest. Use `build --resume` only for initialized runs with unchanged inputs. |
+| `RUN_MISMATCH` | Start a new run for the changed inputs. |
+| `RUN_MODE_MISMATCH` | Start a new run with the requested timing-verification mode or output dimensions and frame rate. |
+| `CAPTURE_ORIGIN` | Keep the failed capture and startup diagnostics; audio placement could not be established. |
+| `RECORD_RETRY_NEW_RUN` | Preserve the failed capture and start a new run. |
+| `CUE_ALIGNMENT_REQUIRED` | Inspect the speech alignment and revise the narration or cue explicitly. Do not estimate word timing. |
+| `BROWSER_DEPENDENCY` | Run `slidevideo setup` to configure Chromium, or pass `--browser` with its executable path. |
+| Browser preparation or capture failure | Read `recording/slidev.log` in the run. On Linux, use the native Chromium executable rather than a launcher that adds browser flags. On macOS, use Chromium installed by `slidevideo setup` or a local Chromium app bundle. |
+| `TIMING_ACCEPTANCE` | Inspect `recording/calibration.json` and its reference frames before deciding whether to revise or recapture. |
+| `ANNOTATION_FRAME_RANGE` | The interval contains no output frame at the chosen frame rate. Increase its explicit duration or frame rate. |
+| `ANNOTATION_RANGE`, `ANNOTATION_STATE`, `ANNOTATION_BOUNDS`, `ANNOTATION_MOTION`, `ANNOTATION_DURATION`, `ANNOTATION_ORDER` | Keep each positive interval inside its scene and one settled slide and reveal state, keep static region underlines within `[0, 1]` slide bounds, keep wipe/fade/ease `in_ms + out_ms` within the interval duration, and keep aligned word intervals strictly advancing in time. |
+| `CAMERA_SCALE`, `CAMERA_TARGET`, `CAMERA_BOUNDS`, `CAMERA_STATE`, `CAMERA_RANGE`, `CAMERA_OVERLAP` | Keep `type: camera` `scale <= max_scale`, use supported targets for the scene source (`region`, `element`, `role`, `shape`, `text`, or `{ type: slide }` reset), keep `region` targets within `[0, 1]` bounds, start each camera transition after the slide or reveal settles without crossing a reveal, keep transitions within the active slide visit, and avoid overlapping camera transitions. |
+| `ANNOTATION_FOLLOW`, `FOLLOW_TEXT_MISMATCH`, `FOLLOW_TEXT_MISSING`, `FOLLOW_AMBIGUOUS`, `FOLLOW_OCCURRENCE` | Use `target.type: text` for `mode: words`, disambiguate repeated display substrings, or supply `follow.tokens` when slide text differs editorially from the spoken phrase. |
+| Annotation target or geometry failure | Inspect the annotation ID, target, actual slide visit and retained geometry. Choose an available supported target. |
+| `ANNOTATION_TIMING` | Read `assembly/annotations-evidence.json` and the retained failed composite. A renderer log does not establish final-frame visibility. |
+| `EXPORT_TARGET` | Choose an export destination that does not alias a protected input or run artifact. |
+| `OUTPUT_EXISTS` | For an unbound run, choose a new output filename and retry assembly with the retained capture. If assembly already reserved a destination, retain that binding and start a new run for another path. |
+| `OUTPUT_LOCKED` | An unbound run can retry with another destination. Otherwise check whether another assembly is using the destination. Remove an abandoned lock only after confirming its process has stopped. |
+| `STAGE_TIMEOUT` | Check the reported stage, effective timeout and planned playback duration. Increase `--timeout-minutes` if a large recording or encode needs more time, or inspect the run diagnostics if a tool stalled. |
+
+A run uses a `.lock` directory. Slidev recording stages browser downloads and streamed WebM chunks in `recording/.downloads` inside the run directory rather than OS `/tmp`, remuxes the completed stream into `recording/native.webm`, and removes `recording/.downloads` during cleanup while retaining failed captures and logs. Assembly separately reserves its destination with `<output>.lock` and encodes into a temporary directory beside the output. Abrupt termination can leave those directories behind. Confirm the owning invocation has stopped before removing abandoned locks or temporary output. Publication uses a hard link, so the destination filesystem must support hard links.
+
+## Slidev compatibility
+
+SlideVideo starts the deck project's `@slidev/cli` (failing with `SLIDEV_MISSING` and `npm install -D @slidev/cli @slidev/theme-default` if absent, or `SLIDEV_INCOMPATIBLE` if the programmatic API is unavailable) and adds its playback addon. The default theme (`@slidev/theme-default`) resolves from the presentation project first (falling back to the CLI's dev dependencies in a local checkout). Explicit custom themes and disabled themes retain their authored selection. It preserves the deck's theme, addons and authored visual effects. The storyboard controls slide selection, numeric click steps and declared media playback. Rendering a feature and automating its interaction are separate capabilities.
+
+- Markdown extension matching is case-insensitive, so `.md` and `.MD` select the same adapter. Use slide frontmatter `name` for storyboard targets. `routeAlias` alone is not a storyboard target. Without a name, the adapter uses `slide-N`.
+- Click actions set Slidev's native click count. Features driven by that count, including code highlighting and Magic Move, have a compatible control mechanism, but have not all received production verification. Schedule each intermediate click you want to show. Reveals must advance until the next slide action resets click progression.
+- Declare reveal and transition durations in the storyboard. These reserve time; they do not change the effect's CSS duration. A hold leaves animations running.
+- Inspection and playback use Slidev's loader to expand nested `src` imports and selected ranges, apply frontmatter overrides and exclude hidden or disabled slides. Names must be unique across the expanded deck. Unnamed targets use `slide-N` in that expanded order. Imported Markdown and its referenced local assets are included in run fingerprints. Loading errors retain the source filename and line.
+- Managed media discovery requires literal lowercase `<video>` or `<audio>` tags with IDs. Component wrappers such as `<SlidevVideo>` are not discovered as storyboard targets. Preparation compares the browser's resolved source with the declared local file. Audio-only playback remains unverified. Verified recording requires source video-frame timing evidence; normal recording skips that evidence check.
+- The storyboard cannot schedule arbitrary typing, hovering, dragging, drawing or component-button presses. Static content can render without those interactions. Monaco autorun may execute during preparation.
+- Preparation visits slides to check readiness and reveal bounds. With `--verify-timing`, it also rehearses visual actions to collect reference states before recording. It resets navigation and managed media, but does not reset arbitrary component state, timers or side effects. There is no general readiness check for every asynchronous component or remote embed.
+- Final audio consists of narration and explicitly scheduled source-clip audio. Arbitrary browser sound, WebAudio and iframe audio are omitted. Microphone and camera are disabled.
+
+Native content such as layouts, images, code, math and diagrams may render normally, but the shared production example does not establish compatibility with every Slidev feature. Continuous animation or changing remote content can also prevent repeatable visual reference comparisons.
+
+## PowerPoint compatibility
+
+Native `.pptx` production runs locally on Windows through installed desktop PowerPoint. Linux and macOS return an unsupported-platform diagnostic. Slidev production uses the same package and does not discover or start PowerPoint. Legacy `.ppt`, PowerPoint on macOS, remote workers and conversion through other renderers are outside this adapter.
+
+The exercised host uses Windows 11 Pro build 26300, desktop PowerPoint 16.0 build 16.0.20527.20196 and FFmpeg 9.0.2. Other Windows and PowerPoint versions have not received runtime verification. Windows PowerShell and its built-in .NET APIs supply automation; no Office automation package is installed through npm. FFmpeg must provide Windows `gdigrab` window capture.
+
+Keep the Windows desktop logged in, unlocked and available for the native slideshow. Capture runs in real time and requires visible native rendering. Do not minimize, move or resize the slideshow during production. A Windows service or disconnected desktop session is not a supported capture environment.
+
+The adapter opens a private deck copy. It plays the native presentation and captures a uniquely identified audience window. A solid marker measures the audience rectangle before recording; the same crop applies to capture and optional reference images. The source deck remains unchanged. Native export was evaluated on the host, but scheduled live playback supplies the observations required by the existing capture-origin contract.
+
+The native slideshow window sizes dynamically to the available interactive monitor bounds (`rcWork` in windowed mode, or borderless fullscreen on `record` when windowed chrome would exceed the desktop work area) so the measured audience area matches the requested content resolution whenever the host display permits, and uniformly scales with centered letterboxing when the requested `--width` and `--height` differ from the deck aspect ratio or exceed the display. `recording/geometry.json` records the window mode, source audience geometry, scaled output content rectangle, and scale factors.
+
+Use authored PowerPoint slide names as storyboard targets. Name a managed video shape with the storyboard media ID. The actual embedded video bytes must match the declared source file, because that file supplies audio during assembly. The [PowerPoint authoring helper](../tests/fixtures/powerpoint/author.ps1) shows those names and embeds the tracked fixture clip.
+
+The native capability set covers slide cuts and finite native slide transitions, finite `MainSequence` animations (including `Appear`, `Fade`, `Wipe`, `Split`, `Fly In`, emphasis, exit, motion paths, and automatic pre-click slide-entry effects), static `.svg` media parts, stationary cropped pictures and grouped shapes, and local embedded video at rate 1 with optional storyboard `trim_start_ms` and `trim_end_ms`. Storyboard `slide` and `reveal` durations must accommodate the authored native transition, slide-entry, and click-group durations; the adapter does not rewrite native animations to make them fit. Timed `AdvanceOnTime`, hidden slides, interactive trigger sequences, unbounded repeats, playback rates other than `1`, native video trims, autoplay or looping media, video rotation or flipping, linked or online media, animated GIF/3D model assets, ActiveX, and OLE content fail explicitly. Static content uses PowerPoint's renderer, subject to installed fonts and native media codecs.
+
+Capture contains muted presentation visuals. The shared assembler mixes existing narration and the storyboard's selected source audio and volume. Microphone and system audio are not part of native capture. Normal delivery returns timing `not_evaluated`; it does not imply accepted synchronization. Optional `--verify-timing` uses the same marker, decoded-cue, uncertainty and acceptance rules as Slidev. A failed proof remains failed and retains its evidence.
+
+Cleanup closes the run's own slideshow, deck copy and recorder. PowerPoint can share a process with user documents, so COM activation alone does not authorize killing its process. The adapter preserves foreign presentations and reports uncertain cleanup instead of terminating them. Failed captures, event observations, geometry and other available diagnostics stay in the run. Use a new run directory for another capture attempt.
+
+## Playwright live web app flows
+
+Record a live web application either purely in `slidevideo.yaml` using inline declarative `flows[]` entries, or via a `.mjs`/`.js` flow module escape hatch (`flows: [{ id, src }]`), standalone or interleaved with Slidev/PowerPoint slides and standalone MP4 scenes via `{ id, flow, beat, actions }`:
+
+- **Declarative YAML flows (`flows[]` with `url` and `beats`):** Declare `url`, optional `locale`, `cursor` (`true` by default, `false` to hide, or `{ color }` for click ripples), `storage_state` (mode-`600` cookies/localStorage JSON relative to the storyboard), `server` (`{ command, cwd?, ready_url?, timeout_ms?, inputs? }` for managed local dev servers, where `inputs` lists source files or directories relative to `cwd` to include in the run fingerprint for `--resume` invalidation), `setup` (pre-recording ops), and `beats[]` (`{ id, notes?, duration_ms?, ops?, steps?: [{ id?, duration_ms?, ops }] }`). Supported ops are `navigate`, `click` (smooth cursor glide + ripple), `hover` (smooth cursor glide), `fill`, `type`, `press`, `scroll`, `select`, `wait_for`, and `wait`, with `selector`, `role` (+ optional `name`), or `text` (+ optional 1-based `occurrence`) locators, `optional: true` (suppressing timeouts only for conditional UI such as cookie banners), and `env` on `fill`/`type` to read credentials from `.env`/environment without placing secrets in YAML.
+- **Module escape hatch (`.flow.mjs` / `.js`):** Export a default object with `url`, optional `locale`, `cursor`, `storage_state`, `server`, `setup({ page, context, env, baseUrl, click, hover })`, and `beats` (`{ id, notes?, duration_ms?, run?, steps? }`) when custom JavaScript logic or API seeding is needed.
+- Each beat `id` maps to a storyboard `slide` target (or `beat` on a `flow` scene), each `steps[]` entry maps to a 1-based `reveal` click step, and `notes` feed `slidevideo inspect` and `slidevideo init`.
+- When `flows` are mixed with `deck` slides or `scenes[].media`, `record` captures the deck and each declared flow independently, and `assemble` splices all scenes in order with remapped DOM annotation geometry before compositing and mixing narration audio.
+- Recording uses Chromium's CDP `Page.startScreencast` piped into SlideVideo's configured system `ffmpeg` (avoiding Playwright's bundled `ffmpeg` download), survives full-page navigations and cross-origin redirects, starts right at calibration after `setup` and the initial beat finish, clamps capture time during slow async beat/step overruns so narration stays synchronized, supports an optional managed local dev server (`server: { command, cwd?, ready_url?, timeout_ms?, inputs? }`) that rejects already-occupied `ready_url` ports before spawning and guarantees process-tree teardown in `cleanup()`, and emits opening calibration markers for `estimateOrigin` audio alignment.
+- Annotations (`highlight`, `underline`, `spotlight`, `laser`, `stamp`, `arrow`) and stateful `type: camera` actions support `region`, `point`, `path`, `connector`, live CSS `element`, ARIA `role` (`{ type: role, role, name?, exact?, occurrence? }`), visible DOM `text` targets measured directly during playback, and `{ type: slide }` camera resets.
+- Read login credentials from `env` (loaded from `.env` or the shell) or use a mode-`600` `storage_state` file outside Git; never hardcode secrets in `slidevideo.yaml` or flow modules. `--verify-timing` is not yet supported for web app flows.
+
+## Timing evidence
+
+Normal production delivers the MP4 for user review without claiming verified synchronization. It keeps input validation, matching speech and alignment, schedule resolution, asset readiness, playback failures, encoding and output-property checks. It skips reference rehearsal, per-cue decoded matching, successful evidence PNGs, a separate full raw/final decoding pass and automatic agent viewing or listening.
+
+A short opening marker sequence still establishes an estimated capture origin for trimming and narration placement. Only the startup interval is analyzed. This does not prove drift or cue accuracy and does not receive a 100 ms acceptance claim. The result is `not_evaluated`, not a failed or accepted calibration.
+
+`--verify-timing` enables six-marker calibration, reference rehearsal, every scheduled content check and final full decoding. A failed verified run remains failed; it never falls back to normal success. Transitions need distinguishable states and must settle within their declared duration plus 100 ms. The analyzer measures onset separately from settling and retains uncertainty and coverage gaps. These checks concern the native capture, not every output frame or audible phrase boundary.
+
+Slidev preparation shares identical reference PNGs through content-addressed files. PowerPoint retains its native reference readbacks and scaled images. The analyzer caches decoded references and merges overlapping cue windows without dropping cue checks. Successful checks point to the retained raw capture through `evidence`, `capture_ms` and `frame_index`; they do not create separate evidence PNGs. Keep the raw capture with the JSON report to inspect those frames. Partial calibration reports retain completed checks and pending IDs if analysis stops.
+
+Useful artifacts include `manifest.json`, `recording/events.json`, `recording/calibration.json`, `recording/visual.json` and `assembly/report.json`. Verified runs additionally retain `recording/references.json` and shared reference images. Failed attempts and their available diagnostics remain in their run. User review follows delivery in either mode.
+
+## GitHub Actions CI
+
+Use the composite GitHub Action in [action/action.yml](../action/action.yml) (see [action/README.md](../action/README.md)) to validate storyboards, build narrated videos, upload preview artifacts, and post sticky PR scene-diff comments automatically in CI. The action installs `@slidevideo/cli`, prepares Chromium and speech prerequisites via `slidevideo setup --install` using the runner's pre-installed or OS package-manager `ffmpeg` (no Docker image or bundled encoder binaries), caches `.slidevideo/speech` and tool runtimes via `actions/cache`, defaults pull-request previews to `1280x720` draft builds, and exposes `mp4_path`, `vtt_path`, `srt_path`, `run_dir`, and `report_json` outputs for downstream publishing.

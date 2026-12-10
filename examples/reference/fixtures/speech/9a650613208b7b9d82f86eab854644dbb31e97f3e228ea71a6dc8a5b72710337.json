@@ -1,0 +1,83 @@
+{
+  "id": "seg-targets",
+  "audio": "9a650613208b7b9d82f86eab854644dbb31e97f3e228ea71a6dc8a5b72710337.mp3",
+  "sha256": "95d80ae071ba3417548f22dfb9e158e66ae958ce60b023419e4b94c16ddba484",
+  "format": "mp3",
+  "duration_ms": 5640,
+  "transcript": {
+    "original": "Markers test light contrast. Next, text and reveals.",
+    "normalized": "Markers test light contrast. Next, text and reveals."
+  },
+  "alignment": {
+    "form": "original",
+    "granularity": "word",
+    "text": "Markers test light contrast. Next, text and reveals.",
+    "units": [
+      {
+        "text": "Markers",
+        "start_ms": 100,
+        "end_ms": 637.5,
+        "start": 0,
+        "end": 7
+      },
+      {
+        "text": "test",
+        "start_ms": 650,
+        "end_ms": 987.5,
+        "start": 8,
+        "end": 12
+      },
+      {
+        "text": "light",
+        "start_ms": 1000,
+        "end_ms": 1225,
+        "start": 13,
+        "end": 18
+      },
+      {
+        "text": "contrast",
+        "start_ms": 1237.5,
+        "end_ms": 2037.5,
+        "start": 19,
+        "end": 27
+      },
+      {
+        "text": "Next",
+        "start_ms": 2900,
+        "end_ms": 3437.5,
+        "start": 29,
+        "end": 33
+      },
+      {
+        "text": "text",
+        "start_ms": 3600,
+        "end_ms": 4000,
+        "start": 35,
+        "end": 39
+      },
+      {
+        "text": "and",
+        "start_ms": 4012.5,
+        "end_ms": 4112.5,
+        "start": 40,
+        "end": 43
+      },
+      {
+        "text": "reveals",
+        "start_ms": 4125,
+        "end_ms": 4775,
+        "start": 44,
+        "end": 51
+      }
+    ]
+  },
+  "provenance": {
+    "adapter": "edge-tts",
+    "version": "7.3.1-adapter-1",
+    "provider": "edge-tts",
+    "voice": "en-US-AriaNeural",
+    "options": {},
+    "generated_at": "2026-11-23T02:30:08.204Z"
+  },
+  "key": "9a650613208b7b9d82f86eab854644dbb31e97f3e228ea71a6dc8a5b72710337"
+}

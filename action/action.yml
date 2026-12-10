@@ -1,0 +1,290 @@
+name: SlideVideo CI
+description: Validate, build, preview, and publish narrated SlideVideo productions in GitHub Actions
+author: SlideVideo
+
+branding:
+  icon: film
+  color: blue
+
+inputs:
+  mode:
+    description: "Execution mode: build, validate, or export."
+    required: false
+    default: build
+  storyboard:
+    description: "Path (or comma/newline-separated paths) to slidevideo.yaml. Omit on pull_request events to auto-detect changed storyboards."
+    required: false
+    default: ""
+  pr-draft:
+    description: "Build pull_request previews at 1280x720 draft resolution when width/height are not explicitly set."
+    required: false
+    default: "true"
+  width:
+    description: "Optional even output width in pixels (e.g. 1280 or 1920)."
+    required: false
+    default: ""
+  height:
+    description: "Optional even output height in pixels (e.g. 720 or 1080)."
+    required: false
+    default: ""
+  fps:
+    description: "Optional output frame rate (15, 24, 30, or 60)."
+    required: false
+    default: ""
+  captions:
+    description: "Caption export selection: vtt, srt, both, or none."
+    required: false
+    default: both
+  verify-timing:
+    description: "Pass --verify-timing to slidevideo build for decoded-frame timing proof."
+    required: false
+    default: "false"
+  cache-dir:
+    description: "Optional shared speech cache directory (default: .slidevideo/speech beside each storyboard)."
+    required: false
+    default: ""
+  cache-speech:
+    description: "Restore and save .slidevideo/speech and CI scene baselines via actions/cache."
+    required: false
+    default: "true"
+  cache-tools:
+    description: "Restore and save SlideVideo Chromium and Edge TTS runtime caches via actions/cache."
+    required: false
+    default: "true"
+  provider:
+    description: "Speech provider to prepare: auto, edge-tts, or elevenlabs."
+    required: false
+    default: auto
+  elevenlabs-api-key:
+    description: "Optional ElevenLabs API key secret. Masked and passed only via environment variables."
+    required: false
+    default: ""
+  elevenlabs-base-url:
+    description: "Optional ElevenLabs API base URL (e.g. https://api.eu.residency.elevenlabs.io)."
+    required: false
+    default: ""
+  cli-version:
+    description: "@slidevideo/cli version to install from npm (e.g. latest or 0.12.4), or 'local' to use ./dist/cli.js."
+    required: false
+    default: latest
+  slidevideo-bin:
+    description: "Optional path to an already-installed slidevideo executable (skips npm installation)."
+    required: false
+    default: ""
+  node-version:
+    description: "Node.js version to set up."
+    required: false
+    default: "22"
+  run-dir:
+    description: "Base directory for SlideVideo build runs."
+    required: false
+    default: runs/ci
+  output:
+    description: "Optional output MP4 file path (single-storyboard build) or export directory."
+    required: false
+    default: ""
+  upload-artifact:
+    description: "Upload produced MP4, captions, and report.json as a workflow artifact."
+    required: false
+    default: "true"
+  artifact-name:
+    description: "Name of the uploaded workflow artifact."
+    required: false
+    default: slidevideo-output
+  comment-on-pr:
+    description: "Post or update a sticky PR preview and scene-diff comment on pull_request events."
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used to post/update PR preview comments."
+    required: false
+    default: ${{ github.token }}
+  base-ref:
+    description: "Base git ref for PR change detection and scene diffing."
+    required: false
+    default: ${{ github.event.pull_request.base.sha }}
+  working-directory:
+    description: "Working directory relative to the repository root."
+    required: false
+    default: "."
+
+outputs:
+  mp4_path:
+    description: "Path to the produced MP4 file (or first produced MP4 when building multiple storyboards)."
+    value: ${{ steps.run.outputs.mp4_path }}
+  vtt_path:
+    description: "Path to the produced WebVTT caption file, if generated."
+    value: ${{ steps.run.outputs.vtt_path }}
+  srt_path:
+    description: "Path to the produced SRT caption file, if generated."
+    value: ${{ steps.run.outputs.srt_path }}
+  run_dir:
+    description: "Path to the SlideVideo run directory."
+    value: ${{ steps.run.outputs.run_dir }}
+  report_json:
+    description: "Path to the aggregated SlideVideo CI JSON report."
+    value: ${{ steps.run.outputs.report_json }}
+  changed_storyboards:
+    description: "JSON array of storyboard paths processed in this run."
+    value: ${{ steps.run.outputs.changed_storyboards }}
+  status:
+    description: "Overall status: completed, skipped, or failed."
+    value: ${{ steps.run.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve environment and mask secrets
+      id: env
+      shell: bash
+      env:
+        INPUT_ELEVENLABS_KEY: ${{ inputs.elevenlabs-api-key }}
+        INPUT_PROVIDER: ${{ inputs.provider }}
+        INPUT_CACHE_DIR: ${{ inputs.cache-dir }}
+        INPUT_WORKING_DIR: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if [[ -n "$INPUT_ELEVENLABS_KEY" ]]; then
+          echo "::add-mask::$INPUT_ELEVENLABS_KEY"
+        fi
+        provider="$INPUT_PROVIDER"
+        if [[ "$provider" == "auto" ]]; then
+          if [[ -n "$INPUT_ELEVENLABS_KEY" ]]; then
+            provider="elevenlabs"
+          else
+            provider="edge-tts"
+          fi
+        fi
+        echo "provider=$provider" >> "$GITHUB_OUTPUT"
+        artifact_dir="$RUNNER_TEMP/slidevideo-artifact"
+        mkdir -p "$artifact_dir"
+        echo "artifact_dir=$artifact_dir" >> "$GITHUB_OUTPUT"
+        baseline_dir="$INPUT_WORKING_DIR/.slidevideo/ci-baseline"
+        echo "baseline_dir=$baseline_dir" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+
+    - name: Restore SlideVideo runtime tools cache
+      if: inputs.cache-tools == 'true' && inputs.mode != 'validate'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.local/share/slidevideo/browsers
+          ~/.local/share/slidevideo/edge-tts
+        key: slidevideo-tools-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cli-version }}-${{ steps.env.outputs.provider }}
+        restore-keys: |
+          slidevideo-tools-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cli-version }}-
+          slidevideo-tools-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Restore SlideVideo speech cache
+      if: inputs.cache-speech == 'true' && inputs.mode != 'validate'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ inputs.working-directory }}/.slidevideo/speech
+          ${{ inputs.working-directory }}/**/.slidevideo/speech
+          ${{ inputs.cache-dir }}
+        key: slidevideo-speech-${{ runner.os }}-${{ hashFiles('**/slidevideo.yaml', '**/*.slidevideo.yaml') }}
+        restore-keys: |
+          slidevideo-speech-${{ runner.os }}-
+
+    - name: Restore SlideVideo CI baseline cache (PR)
+      if: inputs.cache-speech == 'true' && inputs.mode == 'build' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.env.outputs.baseline_dir }}
+        key: slidevideo-baseline-${{ runner.os }}-${{ github.event.pull_request.base.sha }}
+        restore-keys: |
+          slidevideo-baseline-${{ runner.os }}-
+
+    - name: Restore and save SlideVideo CI baseline cache
+      if: inputs.cache-speech == 'true' && inputs.mode == 'build' && github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.env.outputs.baseline_dir }}
+        key: slidevideo-baseline-${{ runner.os }}-${{ github.sha }}
+        restore-keys: |
+          slidevideo-baseline-${{ runner.os }}-
+
+    - name: Install SlideVideo CLI
+      id: cli
+      shell: bash
+      env:
+        INPUT_SLIDEVIDEO_BIN: ${{ inputs.slidevideo-bin }}
+        INPUT_CLI_VERSION: ${{ inputs.cli-version }}
+      run: |
+        set -euo pipefail
+        if [[ -n "$INPUT_SLIDEVIDEO_BIN" ]]; then
+          echo "bin=$INPUT_SLIDEVIDEO_BIN" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [[ "$INPUT_CLI_VERSION" == "local" ]]; then
+          echo "bin=$PWD/dist/cli.js" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        prefix="$RUNNER_TEMP/slidevideo-cli"
+        mkdir -p "$prefix"
+        npm install --global --prefix "$prefix" --ignore-scripts "@slidevideo/cli@${INPUT_CLI_VERSION}"
+        echo "bin=$prefix/bin/slidevideo" >> "$GITHUB_OUTPUT"
+
+    - name: Ensure FFmpeg and SlideVideo runtime prerequisites
+      if: inputs.mode != 'validate'
+      shell: bash
+      env:
+        SLIDEVIDEO_BIN: ${{ steps.cli.outputs.bin }}
+        PROVIDER: ${{ steps.env.outputs.provider }}
+        ELEVENLABS_API_KEY: ${{ inputs.elevenlabs-api-key }}
+        ELEVENLABS_BASE_URL: ${{ inputs.elevenlabs-base-url }}
+        SLIDEVIDEO_NO_UPDATE_CHECK: "1"
+      run: |
+        set -euo pipefail
+        # Use runner pre-installed or OS package-manager FFmpeg (never bundled/Docker binaries).
+        if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+          if command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+        fi
+        "$SLIDEVIDEO_BIN" setup --install --presentation slidev --provider "$PROVIDER" --quiet
+
+    - name: Run SlideVideo CI
+      id: run
+      shell: bash
+      env:
+        ACTION_MODE: ${{ inputs.mode }}
+        ACTION_STORYBOARD: ${{ inputs.storyboard }}
+        ACTION_PR_DRAFT: ${{ inputs.pr-draft }}
+        ACTION_WIDTH: ${{ inputs.width }}
+        ACTION_HEIGHT: ${{ inputs.height }}
+        ACTION_FPS: ${{ inputs.fps }}
+        ACTION_CAPTIONS: ${{ inputs.captions }}
+        ACTION_VERIFY_TIMING: ${{ inputs.verify-timing }}
+        ACTION_CACHE_DIR: ${{ inputs.cache-dir }}
+        ACTION_RUN_DIR: ${{ inputs.run-dir }}
+        ACTION_OUTPUT: ${{ inputs.output }}
+        ACTION_ARTIFACT_DIR: ${{ steps.env.outputs.artifact_dir }}
+        ACTION_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        ACTION_BASELINE_DIR: ${{ steps.env.outputs.baseline_dir }}
+        ACTION_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
+        ACTION_BASE_REF: ${{ inputs.base-ref }}
+        ACTION_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        ACTION_SLIDEVIDEO_BIN: ${{ steps.cli.outputs.bin }}
+        ELEVENLABS_API_KEY: ${{ inputs.elevenlabs-api-key }}
+        ELEVENLABS_BASE_URL: ${{ inputs.elevenlabs-base-url }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        SLIDEVIDEO_NO_UPDATE_CHECK: "1"
+      run: |
+        set -euo pipefail
+        node "${{ github.action_path }}/lib/main.mjs"
+
+    - name: Upload video and caption artifacts
+      if: inputs.upload-artifact == 'true' && steps.run.outputs.status == 'completed' && inputs.mode == 'build'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.env.outputs.artifact_dir }}
+        if-no-files-found: ignore

@@ -1,0 +1,35 @@
+# SlideVideo
+
+SlideVideo turns a slide deck into a narrated video. It reads a `slidevideo.yaml` storyboard that specifies narration and when to advance slides, reveal content or play clips.
+
+Install Node.js 22.22.0 or later, then run:
+
+```sh
+npm install --global @slidevideo/cli{{tag}}
+slidevideo setup
+```
+
+Setup prepares shared tools, checks both speech providers, and checks host Chromium (for Slidev and web app recording) and native PowerPoint (on Windows). Slidev `.md` decks use `@slidev/cli` (and `@slidev/theme-default` for the default theme) from your deck project (`npm install -D @slidev/cli @slidev/theme-default`), keeping the global CLI install lightweight. Interactive setup keeps Edge TTS opt-in (`[y/N]`), and you can leave either provider for later. ElevenLabs setup accepts hidden API key input and an optional custom API base URL (such as `https://api.eu.residency.elevenlabs.io` for EU residency keys) and saves them in your per-user config for all projects. To hard-block a provider (such as `edge-tts`) across `setup`, `init`, `validate`, `tts`, and `build`, set `SLIDEVIDEO_ALLOWED_PROVIDERS=elevenlabs` or add `"allowed_providers": ["elevenlabs"]` to your per-user `config.json`. Your storyboard selects the deck format, speech provider, and voice.
+
+To build your first narrated 1080p video from an empty folder using the bundled starter deck and free Edge TTS (no API key required), run:
+
+```sh
+mkdir my-video && cd my-video
+slidevideo init
+npm install -D @slidev/cli @slidev/theme-default
+slidevideo validate --storyboard slidevideo.yaml
+slidevideo play --storyboard slidevideo.yaml
+slidevideo build --storyboard slidevideo.yaml
+```
+
+To export a static interactive web bundle instead of an MP4, run `slidevideo export --storyboard slidevideo.yaml` (Slidev addon bundle) or `slidevideo export --web --storyboard slidevideo.yaml --output dist-web` (standalone embeddable web app).
+
+`slidevideo play` opens an interactive local preview player (pass `--port <port>` or `--host <address>`, default `127.0.0.1`, for remote/LAN preview). A completed build writes `final.mp4` (plus `final.vtt` and `final.srt` captions for narrated decks) inside a fresh `runs/<timestamp>` directory (or the path passed to `--run`) at `1920x1080` and `30 fps` by default, and caches generated speech in `.slidevideo/speech` beside the storyboard for reuse across runs (override with `--cache-dir` or disable with `--no-cache`). Pass `--width` and `--height` together and optional `--fps` to select another resolution or frame rate, and `--captions <vtt|srt|both|none>` to control subtitle export.
+
+To draft or edit a storyboard with a coding agent, run `slidevideo skill --install` to link the bundled skill into `~/.agents/skills/slidevideo` and `~/.claude/skills/slidevideo` when Claude Code is detected, or ask the agent to run `slidevideo skill`. To scaffold the bundled starter Slidev deck and storyboard into an empty directory, run `slidevideo init` (pass `--output <dir>` to target another folder); to generate a starter `slidevideo.yaml` from an existing `.md`, `.pptx`, or Playwright flow (`.mjs`/`.js`) input instead, run `slidevideo init --deck <file>`. For non-interactive setup, run `slidevideo setup --install --json` and see `slidevideo setup --help`, `slidevideo init --help`, and `slidevideo skill --help` for provider and project flags. Use `slidevideo inspect --deck <file> --json` to list slide or beat names, click counts, speaker notes, media IDs, and highlight targets before creating `slidevideo.yaml`. The CLI includes the starter deck, the skill, and its storyboard, deck-compatibility, and recording references.
+
+CLI commands check `https://slidevideo.io/release.json` (falling back to npm) in the background at most once every 24 hours and show cached update notices on later interactive calls. Stable installations use `latest`; existing alpha installations use `alpha`. Notices include an exact-version upgrade command. If you installed with `--prefix`, add the same `--prefix` option to that command so npm updates the copy on your `PATH`. Set `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1` to disable checks and notices. CI, `--version`, `--help`, `setup --manual`, read-only `skill` views, and `impressum` skip both, and `--json` and `--quiet` suppress notices.
+
+See the [user manual](https://slidevideo.io/guide.html) for host prerequisites and a first build, and the [changelog](CHANGELOG.md) for release notes. Run `slidevideo --help` for the installed command reference.
+
+SlideVideo is open source under the [Apache License 2.0](LICENSE) (`Apache-2.0`). Run `slidevideo impressum` for the provider's contact details offline, or read the [Imprint](https://slidevideo.io/impressum.html) on the website.

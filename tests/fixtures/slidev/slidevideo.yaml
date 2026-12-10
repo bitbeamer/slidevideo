@@ -1,0 +1,56 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: edge-tts
+  voice: en-US-AriaNeural
+media:
+  - id: demo-clip
+    src: ./public/clip.mp4
+narration:
+  - id: introduction
+    text: "A storyboard brings slides and narration together. Now the details appear, while the same voice continues."
+  - id: conclusion
+    text: "The demonstration is complete. Measured timing keeps the picture and sound together."
+scenes:
+  - id: opening
+    slide: overview
+    actions:
+      - id: introduction-speech
+        type: speak
+        segment: introduction
+      - id: reveal-benefit
+        type: reveal
+        click: 3
+        duration_ms: 300
+      - id: before-clip
+        type: hold
+        duration_ms: 5600
+      - id: show-clip
+        type: slide
+        target: clip
+        duration_ms: 200
+      - id: clip-playback
+        type: play
+        media: demo-clip
+        audio: source
+        volume: 0.35
+      - id: after-clip
+        type: hold
+        duration_ms: 500
+      - id: conclusion-speech
+        type: speak
+        segment: conclusion
+      - id: final-hold
+        type: hold
+        duration_ms: 600
+cues:
+  - id: phrase-slide
+    at:
+      segment: introduction
+      phrase: Now the details
+      occurrence: 1
+      boundary: start
+    action:
+      type: slide
+      target: details
+      duration_ms: 200

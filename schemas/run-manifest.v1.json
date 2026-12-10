@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://slidevideo.io/schemas/run-manifest.v1.json",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "storyboard": {
+      "type": "string"
+    },
+    "input_hash": {
+      "type": "string"
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "stages": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "artifacts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "status",
+          "artifacts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "verify_timing": {
+      "type": "boolean"
+    },
+    "video": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 640,
+          "maximum": 3840,
+          "multipleOf": 2
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 360,
+          "maximum": 2160,
+          "multipleOf": 2
+        },
+        "fps": {
+          "enum": [
+            15,
+            24,
+            30,
+            60
+          ]
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "fps"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "run_id",
+    "created_at",
+    "storyboard",
+    "input_hash",
+    "inputs",
+    "versions",
+    "stages"
+  ],
+  "additionalProperties": false
+}

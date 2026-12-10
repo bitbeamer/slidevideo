@@ -1,0 +1,208 @@
+name: Publish npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment from the current main version
+        required: true
+        type: choice
+        default: patch
+        options: [patch, minor, major]
+      version:
+        description: Optional explicit stable version (e.g. 0.9.0); overrides bump when set
+        required: false
+        type: string
+        default: ''
+      publish_video_and_website:
+        description: Also publish release video and website
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slidevideo-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: latest
+  RELEASE_ARTIFACTS: artifacts/release
+
+jobs:
+  bump:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      source_sha: ${{ steps.version.outputs.source_sha }}
+    steps:
+      - name: Require main
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "Run this workflow from main." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.22.0
+          package-manager-cache: false
+      - name: Bump and commit the release version
+        id: version
+        env:
+          VERSION_BUMP: ${{ inputs.bump }}
+          EXPLICIT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          target=${EXPLICIT_VERSION:-$VERSION_BUMP}
+          source_sha=$(git log -1 --format=%H --grep="^SlideVideo-Release-Run: $GITHUB_RUN_ID$" origin/main)
+          if [[ -n $source_sha ]]; then
+            git checkout --detach "$source_sha"
+          else
+            node scripts/release/bump-version.mjs "$target"
+            version=$(node -p 'require("./package.json").version')
+            git add package.json package-lock.json CHANGELOG.md
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Release $version" -m "SlideVideo-Release-Run: $GITHUB_RUN_ID"
+            git push origin HEAD:main
+          fi
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "### Release $version ($target)" >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    needs: bump
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RELEASE_VERSION: ${{ needs.bump.outputs.version }}
+      RELEASE_SOURCE_SHA: ${{ needs.bump.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.22.0
+          package-manager-cache: false
+      - name: Find an existing verified artifact
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifact_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq ".artifacts[] | select(.name == \"npm-$RELEASE_VERSION\") | if .expired then error(\"Release artifact has expired\") else .id end")
+          if [[ -n $artifact_id ]]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.previous.outputs.found == 'true'
+        with:
+          name: npm-${{ needs.bump.outputs.version }}
+          path: artifacts/release/npm
+      - name: Check the retained artifact
+        if: steps.previous.outputs.found == 'true'
+        run: node scripts/release/npm-release.mjs "$RELEASE_ARTIFACTS/npm" "$RELEASE_VERSION" "$RELEASE_TAG" --verify-artifact
+      - name: Build the CLI
+        if: steps.previous.outputs.found != 'true'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SOURCE_SHA"
+          npm ci --ignore-scripts
+          npm run build
+          test -f dist/cli.js
+      - name: Pack, install and verify the CLI version outside the checkout
+        if: steps.previous.outputs.found != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RELEASE_ARTIFACTS"
+          npm run pack:cli -- "$RELEASE_VERSION" "$RELEASE_ARTIFACTS/npm"
+          bash scripts/release/verify-package.sh "$RELEASE_ARTIFACTS/npm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.previous.outputs.found != 'true'
+        with:
+          name: npm-${{ needs.bump.outputs.version }}
+          path: artifacts/release/npm/
+          if-no-files-found: error
+
+  publish:
+    needs: [bump, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm-release
+    env:
+      RELEASE_VERSION: ${{ needs.bump.outputs.version }}
+      RELEASE_SOURCE_SHA: ${{ needs.bump.outputs.source_sha }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-${{ needs.bump.outputs.version }}
+          path: artifacts/release/npm
+      - name: Publish and verify npm integrity
+        run: node scripts/release/npm-release.mjs "$RELEASE_ARTIFACTS/npm" "$RELEASE_VERSION" "$RELEASE_TAG" --publish
+
+  record:
+    needs: [bump, prepare, publish]
+    env:
+      RELEASE_SOURCE_SHA: ${{ needs.bump.outputs.source_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-${{ needs.bump.outputs.version }}
+          path: artifacts/release/npm
+      - name: Record the release in the GitHub repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/record-release.sh "$RELEASE_ARTIFACTS/npm" "$RELEASE_TAG"
+
+  release-video:
+    needs: [bump, prepare, publish, record]
+    if: ${{ inputs.publish_video_and_website }}
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/release-video.yml
+    with:
+      version: ${{ needs.bump.outputs.version }}
+    secrets: inherit
+
+  deploy-website:
+    needs: [bump, prepare, publish, record, release-video]
+    if: ${{ inputs.publish_video_and_website }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-website.yml
+    secrets: inherit

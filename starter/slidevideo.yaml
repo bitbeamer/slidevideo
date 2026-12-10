@@ -1,0 +1,18 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: edge-tts
+  voice: en-US-AriaNeural
+narration:
+  - id: greeting
+    text: "Welcome. This video was made from a slide deck."
+scenes:
+  - id: opening
+    slide: welcome
+    actions:
+      - id: say-greeting
+        type: speak
+        segment: greeting
+      - id: closing-pause
+        type: hold
+        duration_ms: 1000

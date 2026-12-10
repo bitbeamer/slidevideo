@@ -1,0 +1,165 @@
+<div align="center">
+
+<img src="website/assets/favicon.svg" alt="SlideVideo" width="64" height="64" />
+
+# SlideVideo
+
+**Turn slides, diagrams, and live web apps into word-synced narrated videos — locally.**
+
+[![npm version](https://img.shields.io/npm/v/@slidevideo/cli?color=4d7c0f&label=%40slidevideo%2Fcli)](https://www.npmjs.com/package/@slidevideo/cli)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.22.0-brightgreen.svg)](https://nodejs.org/)
+[![Website](https://img.shields.io/badge/docs-slidevideo.io-101820.svg)](https://slidevideo.io)
+
+[Website](https://slidevideo.io) · [Examples](https://slidevideo.io/examples.html) · [User Manual](https://slidevideo.io/guide.html) · [Changelog](CHANGELOG.md) · [llms.txt](https://slidevideo.io/llms.txt)
+
+<br />
+
+[![Watch the SlideVideo product overview (2:48)](https://slidevideo.io/media/slidevideo-overview-poster.jpg)](https://slidevideo.io/#demo)
+
+*Click to watch the 2:48 product overview rendered locally with SlideVideo (`1920x1080`, ElevenLabs narration, live Excalidraw camera walkthrough, word-synced effects).*
+
+</div>
+
+---
+
+## Why SlideVideo?
+
+Recording walkthroughs into a microphone is slow and goes out of date the moment a UI or number changes. SlideVideo treats video like source code:
+
+- **Edit a line, not a timeline** — change one sentence, slide, diagram, or UI step in plain text and rebuild in seconds with automatic speech caching (`.slidevideo/speech`).
+- **Narration synced to content** — reveals, marker highlights, underlines, spotlights, arrows, stamps, laser pointers, and vector-sharp camera pans lock to exact spoken words.
+- **Agent ready** — ships with [`SKILL.md`](skills/slidevideo/SKILL.md), [`llms.txt`](https://slidevideo.io/llms.txt), JSON Schema, and `slidevideo validate` so Claude Code, Codex, and Cursor produce frame-accurate videos on the first pass.
+- **100% local & Apache-2.0** — zero cloud uploads, zero watermarks, zero account wall. Internal `.pptx` decks and `localhost` or VPN web apps never leave your machine.
+
+## What it supports
+
+| Category | Supported |
+| --- | --- |
+| **Presentations** | Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native PowerPoint (`.pptx` on Windows desktop) |
+| **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
+| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`) + synced `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), standalone static web bundles (`slidevideo export --web`) |
+| **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
+| **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own **ElevenLabs** API key (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
+| **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
+
+## Install
+
+Requires **Node.js 22.22.0+** and `npm` (Linux, macOS, or Windows):
+
+```sh
+npm install --global @slidevideo/cli@latest
+slidevideo setup
+```
+
+`slidevideo setup` checks FFmpeg/ffprobe, Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; ElevenLabs stores your key in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
+
+> **Using a coding agent?** Paste this into Claude Code, Codex, or Cursor:
+> ```text
+> Install and verify SlideVideo by following https://slidevideo.io/llms.txt
+> ```
+
+## 60-second quickstart
+
+Scaffold the bundled starter Slidev deck and storyboard into an empty folder, preview in your browser, and render an MP4 (zero API keys required):
+
+```sh
+mkdir my-video && cd my-video
+slidevideo init
+npm install -D @slidev/cli @slidev/theme-default
+slidevideo validate --storyboard slidevideo.yaml
+slidevideo play --storyboard slidevideo.yaml
+slidevideo build --storyboard slidevideo.yaml
+```
+
+To export a standalone, embeddable interactive web player instead of an MP4:
+
+```sh
+slidevideo export --web --storyboard slidevideo.yaml --output dist-web
+```
+
+### Example `slidevideo.yaml`
+
+```yaml
+version: 1
+deck: ./slides.md
+voice:
+  provider: edge-tts
+  voice: en-US-AriaNeural
+narration:
+  - id: intro
+    text: "Welcome to SlideVideo. Edit a sentence in YAML and rebuild in seconds."
+scenes:
+  - id: opening
+    slide: welcome
+    actions:
+      - { id: say-intro, type: speak, segment: intro }
+      - { id: pause-end, type: hold, duration_ms: 800 }
+annotations:
+  - id: highlight-yaml
+    scene: opening
+    target: { type: text, text: "slidevideo.yaml" }
+    effect: highlight
+    follow: { segment: intro, phrase: "YAML", mode: phrase }
+```
+
+## Coding-agent skill
+
+Link the bundled authoring skill once so Claude Code, Codex, or Cursor can inspect your deck (`slidevideo inspect --deck slides.md --json`) and draft schema-valid storyboards automatically:
+
+```sh
+slidevideo skill --install
+```
+
+Then ask your agent:
+
+> *"Inspect `slides.md` and draft `slidevideo.yaml` with calm English narration, phrase-locked highlights, and a 1-second hold after each slide."*
+
+## Configuration
+
+### Executable paths
+
+Pass `--browser`, `--python`, `--ffmpeg`, or `--ffprobe` for one command, or with `slidevideo setup` to save paths across projects. Per-user config lives in `~/.config/slidevideo/config.json` (Linux/macOS, honoring `XDG_CONFIG_HOME`) or `%LOCALAPPDATA%\SlideVideo\config.json` (Windows), written with mode `600`. Managed tools install under `~/.local/share/slidevideo` (`XDG_DATA_HOME`) or `%LOCALAPPDATA%\SlideVideo`.
+
+### Speech providers & privacy
+
+- **Edge TTS:** Free, no API key, opt-in during `slidevideo setup`. Hard-block it across all commands via `SLIDEVIDEO_ALLOWED_PROVIDERS=elevenlabs` or `"allowed_providers": ["elevenlabs"]` in `config.json`.
+- **ElevenLabs:** Configure via `slidevideo setup --provider elevenlabs` or `ELEVENLABS_API_KEY` (and optional `ELEVENLABS_BASE_URL`, e.g. `https://api.eu.residency.elevenlabs.io` for EU residency). Keep `.env` files out of Git with `chmod 600 .env`.
+- **Update checks:** CLI commands check `https://slidevideo.io/release.json` at most once every 24 hours in the background (never auto-updating). Disable completely with `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1`.
+
+## Development (from source)
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm run test:fast
+```
+
+For Edge TTS from a source checkout:
+
+```sh
+uv venv .venv
+uv pip sync --python .venv/bin/python tools/edge-tts/requirements.lock
+```
+
+Install the local checkout globally into `~/.local`:
+
+```sh
+npm install --global --prefix "$HOME/.local" "$PWD" --ignore-scripts
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+On Windows PowerShell, use `npm.cmd` and `.venv/Scripts/python.exe`.
+
+## Documentation
+
+- [User Manual](https://slidevideo.io/guide.html) ([`website/guide.md`](website/guide.md)) — full CLI, setup, preview, export, and recording reference
+- [Storyboard Contract](skills/slidevideo/references/storyboard.md) — YAML fields, cues, camera moves, annotations, flows, and overlays
+- [Deck Compatibility](skills/slidevideo/references/decks.md) — Slidev and PowerPoint authoring rules
+- [Production & Architecture](docs/production.md) · [Contracts](docs/contracts.md) · [Effects Framework](docs/effects-framework.md)
+- [GitHub Action](action/README.md) — CI/CD video builds and PR comments
+- [Examples](examples/) — complete decks, diagrams, and storyboards
+
+## License
+
+SlideVideo is open source under the [Apache License 2.0](LICENSE) (`Apache-2.0`). All features and exports—including up to 4K MP4 and interactive web bundles—are free and watermark-free for personal, commercial, and CI/CD use. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for contribution and security policies.

@@ -1,0 +1,111 @@
+{
+  "id": "conclusion",
+  "audio": "b09025b2bab794210901df517a0faa3b77c9735740c6b72e60692dcce0eb594d.mp3",
+  "sha256": "3bfcb886318771a21f936ac067052ebcc0180c9c58c7ffd8265a86c1f23c56da",
+  "format": "mp3",
+  "duration_ms": 6216,
+  "transcript": {
+    "original": "The demonstration is complete. Measured timing keeps the picture and sound together.",
+    "normalized": "The demonstration is complete. Measured timing keeps the picture and sound together."
+  },
+  "alignment": {
+    "form": "original",
+    "granularity": "word",
+    "text": "The demonstration is complete. Measured timing keeps the picture and sound together.",
+    "units": [
+      {
+        "text": "The",
+        "start_ms": 100,
+        "end_ms": 262.5,
+        "start": 0,
+        "end": 3
+      },
+      {
+        "text": "demonstration",
+        "start_ms": 275,
+        "end_ms": 1037.5,
+        "start": 4,
+        "end": 17
+      },
+      {
+        "text": "is",
+        "start_ms": 1050,
+        "end_ms": 1175,
+        "start": 18,
+        "end": 20
+      },
+      {
+        "text": "complete",
+        "start_ms": 1187.5,
+        "end_ms": 1787.5,
+        "start": 21,
+        "end": 29
+      },
+      {
+        "text": "Measured",
+        "start_ms": 2650,
+        "end_ms": 3125,
+        "start": 31,
+        "end": 39
+      },
+      {
+        "text": "timing",
+        "start_ms": 3137.5,
+        "end_ms": 3537.5,
+        "start": 40,
+        "end": 46
+      },
+      {
+        "text": "keeps",
+        "start_ms": 3550,
+        "end_ms": 3837.5,
+        "start": 47,
+        "end": 52
+      },
+      {
+        "text": "the",
+        "start_ms": 3850,
+        "end_ms": 3950,
+        "start": 53,
+        "end": 56
+      },
+      {
+        "text": "picture",
+        "start_ms": 3962.5,
+        "end_ms": 4362.5,
+        "start": 57,
+        "end": 64
+      },
+      {
+        "text": "and",
+        "start_ms": 4375,
+        "end_ms": 4500,
+        "start": 65,
+        "end": 68
+      },
+      {
+        "text": "sound",
+        "start_ms": 4512.5,
+        "end_ms": 4787.5,
+        "start": 69,
+        "end": 74
+      },
+      {
+        "text": "together",
+        "start_ms": 4800,
+        "end_ms": 5325,
+        "start": 75,
+        "end": 83
+      }
+    ]
+  },
+  "provenance": {
+    "adapter": "edge-tts",
+    "version": "7.3.1-adapter-1",
+    "provider": "edge-tts",
+    "voice": "en-US-AriaNeural",
+    "options": {},
+    "generated_at": "2026-11-15T09:18:59.709Z"
+  },
+  "key": "b09025b2bab794210901df517a0faa3b77c9735740c6b72e60692dcce0eb594d"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "slidev-theme-slidevideo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SlideVideo 16:9 Slidev presentation theme with self-hosted OFL fonts, surface-adaptive wordmark, and broadcast layouts.",
+  "type": "module",
+  "keywords": [
+    "slidev-theme",
+    "slidev",
+    "slidevideo"
+  ],
+  "slidev": {
+    "defaults": {
+      "aspectRatio": "16/9",
+      "canvasWidth": 980,
+      "colorSchema": "light",
+      "fonts": {
+        "provider": "none"
+      }
+    }
+  }
+}
