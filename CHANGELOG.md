@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 1.0.0
+
 - Initial public Apache-2.0 open-source release of `@slidevideo/cli` with zero watermarks, local H.264 MP4 rendering up to 4K with `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), and standalone static web bundles (`slidevideo export --web`).
 - Support Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native desktop PowerPoint (`.pptx` on Windows), standalone Excalidraw/Mermaid/SVG diagrams, declarative and module Playwright live web app flows (`flows[]`), local MP4 clips, and deck-free title/section/outro cards from a single `slidevideo.yaml` storyboard.
 - Support word-locked reveals, marker highlights, animated underlines, spotlights, vector-sharp `type: camera` pan and zoom, arrows, stamps, laser pointers, frame-fixed overlays, declarative branding chrome, automatic speech caching in `.slidevideo/speech`, built-in Edge TTS and bring-your-own ElevenLabs (with EU residency and provider allowlists), bundled coding-agent `SKILL.md`, and the composite GitHub Action.
+
