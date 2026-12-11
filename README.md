@@ -40,7 +40,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 | **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
 | **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`) + synced `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), standalone static web bundles (`slidevideo export --web`) |
 | **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
-| **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own **ElevenLabs** API key (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
+| **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
 | **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
 
 ## Install
@@ -124,7 +124,7 @@ Pass `--browser`, `--python`, `--ffmpeg`, or `--ffprobe` for one command, or wit
 ### Speech providers & privacy
 
 - **Edge TTS:** Free, no API key, opt-in during `slidevideo setup`. Hard-block it across all commands via `SLIDEVIDEO_ALLOWED_PROVIDERS=elevenlabs` or `"allowed_providers": ["elevenlabs"]` in `config.json`.
-- **ElevenLabs:** Configure via `slidevideo setup --provider elevenlabs` or `ELEVENLABS_API_KEY` (and optional `ELEVENLABS_BASE_URL`, e.g. `https://api.eu.residency.elevenlabs.io` for EU residency). Keep `.env` files out of Git with `chmod 600 .env`.
+- **[ElevenLabs](https://try.elevenlabs.io/prlr87xpf9if) *(affiliate link — supports SlideVideo at no extra cost to you)*:** Configure via `slidevideo setup --provider elevenlabs` or `ELEVENLABS_API_KEY` (and optional `ELEVENLABS_BASE_URL`, e.g. `https://api.eu.residency.elevenlabs.io` for EU residency). Keep `.env` files out of Git with `chmod 600 .env`.
 - **Update checks:** CLI commands check `https://slidevideo.io/release.json` at most once every 24 hours in the background (never auto-updating). Disable completely with `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1`.
 
 ## Development (from source)
