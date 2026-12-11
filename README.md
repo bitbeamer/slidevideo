@@ -38,7 +38,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 | --- | --- |
 | **Presentations** | Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native PowerPoint (`.pptx` on Windows desktop) |
 | **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
-| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`) + synced `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), standalone static web bundles (`slidevideo export --web`) |
+| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), standalone static web bundles (`slidevideo export --web`) |
 | **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
 | **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
 | **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |

@@ -38,6 +38,15 @@ export type CompositorPlan =
     }
   | { kind: 'full'; activeFrames: number; selectedReadbackFrames: number; canvasLayers: FrameLayer[] };
 
+export type WatermarkLayout = {
+  text: string;
+  font: string;
+  textX: number;
+  textY: number;
+  maxTextWidth: number;
+  rectangle: Rectangle;
+};
+
 function brandingSceneSignature(scene: ResolvedBrandingScene): string {
   return JSON.stringify([
     scene.visible,
@@ -141,6 +150,70 @@ export async function frameLayers(output: VideoOutput, schedule: Schedule, hashe
     layers.push({ image, rectangle, opacity: overlay.opacity, opacityAt });
   }
   return layers;
+}
+
+export function watermarkLayout(output: VideoOutput): WatermarkLayout {
+  ensureStampFonts();
+  const text = 'slidevideo.io';
+  const fontSize = Math.max(1, Math.round(output.height * 0.0204));
+  const font = `700 ${fontSize}px SlideVideoSans`;
+  const measure = createCanvas(16, 16).getContext('2d');
+  measure.font = font;
+  const metrics = measure.measureText(text);
+  const ascent = Math.ceil(metrics.actualBoundingBoxAscent || fontSize * 0.78);
+  const descent = Math.ceil(metrics.actualBoundingBoxDescent || 0);
+  const pad = Math.max(1, Math.min(4, Math.floor(Math.min(output.width, output.height) * 0.05)));
+  const marginX = Math.max(
+    1,
+    Math.min(Math.max(1, Math.floor(output.width * 0.1)), Math.round(Math.min(output.width, output.height) * 0.0204)),
+  );
+  const marginY = Math.max(
+    1,
+    Math.min(Math.max(1, Math.floor(output.height * 0.1)), Math.round(Math.min(output.width, output.height) * 0.0185)),
+  );
+  const maxWidth = Math.max(1, output.width - marginX);
+  const maxHeight = Math.max(1, output.height - marginY);
+  const rawWidth = Math.min(Math.ceil(metrics.width) + pad * 2, maxWidth);
+  const rawHeight = Math.min(ascent + descent + pad * 2, maxHeight);
+  const width = rawWidth % 2 === 1 && rawWidth + 1 <= maxWidth ? rawWidth + 1 : rawWidth;
+  const height = rawHeight % 2 === 1 && rawHeight + 1 <= maxHeight ? rawHeight + 1 : rawHeight;
+  const rawX = Math.max(0, Math.min(output.width - width, output.width - marginX - width + pad));
+  const rawY = Math.max(0, Math.min(output.height - height, output.height - marginY - height + pad + descent));
+  const x = rawX % 2 === 1 && rawX > 0 ? rawX - 1 : rawX;
+  const y = rawY % 2 === 1 && rawY > 0 ? rawY - 1 : rawY;
+  const textX = Math.max(1, width - pad);
+  const textY = Math.max(1, height - pad - descent);
+  const maxTextWidth = Math.max(1, width - Math.min(pad * 2, width - 1));
+  return { text, font, textX, textY, maxTextWidth, rectangle: { x, y, width, height } };
+}
+
+export function renderWatermarkCanvas(output: VideoOutput, fillStyle = 'rgba(255, 255, 255, 0.28)') {
+  const layout = watermarkLayout(output);
+  const canvas = createCanvas(layout.rectangle.width, layout.rectangle.height);
+  const context = canvas.getContext('2d');
+  context.font = layout.font;
+  context.textAlign = 'right';
+  context.textBaseline = 'alphabetic';
+  context.fillStyle = fillStyle;
+  context.fillText(layout.text, layout.textX, layout.textY, layout.maxTextWidth);
+  return { canvas, layout };
+}
+
+export async function writeWatermarkMask(file: string, output: VideoOutput): Promise<Rectangle> {
+  const { canvas, layout } = renderWatermarkCanvas(output);
+  await writeFile(file, canvas.toBuffer('image/png'));
+  return layout.rectangle;
+}
+
+export function watermarkFilters(inputStream: string, maskInput: number, outputStream: string, rectangle: Rectangle): string[] {
+  const { x, y, width, height } = rectangle;
+  return [
+    `[${inputStream}]split[wm_bg][wm_probe]`,
+    `[wm_probe]crop=${width}:${height}:${x}:${y},format=gray,scale=1:1:flags=area,format=rgb24,lutrgb=r='if(gte(val,116),20,236)':g='if(gte(val,116),28,242)':b='if(gte(val,116),36,248)',scale=${width}:${height}:flags=neighbor[wm_ink]`,
+    `[${maskInput}:v]alphaextract[wm_alpha]`,
+    '[wm_ink][wm_alpha]alphamerge[wm_patch]',
+    `[wm_bg][wm_patch]overlay=x=${x}:y=${y}:eof_action=repeat,format=yuv420p[${outputStream}]`,
+  ];
 }
 
 function paintFrameLayers(context: SKRSContext2D, layers: FrameLayer[], time: number) {
