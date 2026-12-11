@@ -132,7 +132,7 @@ try {
     browser: { type: 'string' }, python: { type: 'string' }, ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     presentation: { type: 'string' }, provider: { type: 'string' }, 'voice-id': { type: 'string' }, voice: { type: 'string' }, force: { type: 'boolean' }, install: { type: 'boolean' }, project: { type: 'boolean' }, manual: { type: 'boolean' },
     web: { type: 'boolean' },
-    json: { type: 'boolean' }, quiet: { type: 'boolean' }, resume: { type: 'boolean' }, 'no-cache': { type: 'boolean' }, 'verify-timing': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
+    json: { type: 'boolean' }, quiet: { type: 'boolean' }, resume: { type: 'boolean' }, 'no-cache': { type: 'boolean' }, 'verify-timing': { type: 'boolean' }, watermark: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
   }, allowPositionals: true });
   command = positionals[0] ?? 'help';
   const skipUpdateCheck = Boolean(values.version || values.help)
@@ -164,6 +164,7 @@ try {
 --captions <vtt|srt|both|none>  Caption export (default: both for build/assemble with narration; optional for resolve).
 --resume              Reuse intact build stages with matching inputs and mode.
 --verify-timing       Opt in to decoded timing proof for build or record; assemble checks the recorded mode.
+--watermark           Add a subtle slidevideo.io corner watermark on assemble or build (disabled by default).
 --export <file>       Optional resolved schedule export.
 --timeout-minutes <min>  Stage timeout override in minutes; defaults scale with project duration.
 --browser/--python/--ffmpeg/--ffprobe <path>  Override a tool for this command.
@@ -316,6 +317,7 @@ impressum displays the provider's contact details.
     requireCondition(!(values['cache-dir'] !== undefined && values['no-cache']), 'OPTION', 'Cannot combine --cache-dir and --no-cache');
     requireCondition(!values.export || ['resolve', 'build'].includes(command), 'OPTION', '--export requires resolve or build');
     requireCondition(!values['verify-timing'] || ['record', 'assemble', 'build'].includes(command), 'OPTION', '--verify-timing requires record, assemble or build');
+    requireCondition(!values.watermark || ['assemble', 'build'].includes(command), 'OPTION', '--watermark requires assemble or build');
     requireCondition(values.port === undefined || command === 'play', 'OPTION', '--port requires play');
     requireCondition((values.width === undefined) === (values.height === undefined), 'OPTION', 'Pass --width and --height together');
     requireCondition((values.width === undefined && values.height === undefined) || ['inspect', 'validate', 'play', 'export', 'record', 'assemble', 'build'].includes(command), 'OPTION', '--width and --height require inspect, validate, play, export, record, assemble or build');
@@ -404,7 +406,7 @@ impressum displays the provider's contact details.
         progress?.(operation);
         const heartbeat = progress ? setInterval(() => process.stderr.write(`[slidevideo] ${operation} (${Math.floor((Date.now() - started) / 1000)}s elapsed)\n`), 5000) : undefined;
         try {
-          const result = await produce({ command, storyboard: values.storyboard, inspect: inspectInput, viewport, fps, run: values.run, cache, output: values.output, captions, export: values.export, resume: values.resume, verify_timing: values['verify-timing'], timeout_ms: timeout, progress, onRunResolved: directory => { runDirectory = directory; } });
+          const result = await produce({ command, storyboard: values.storyboard, inspect: inspectInput, viewport, fps, run: values.run, cache, output: values.output, captions, export: values.export, resume: values.resume, verify_timing: values['verify-timing'], watermark: values.watermark, timeout_ms: timeout, progress, onRunResolved: directory => { runDirectory = directory; } });
           progress?.(`${command} completed`);
           const captionFiles = [result.artifacts.captions_vtt, result.artifacts.captions_srt].filter(Boolean);
           const details = [

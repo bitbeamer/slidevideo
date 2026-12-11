@@ -467,7 +467,7 @@ export type VideoOutput = Viewport & { fps: FrameRate };
 export const defaultViewport: Viewport = { width: 1920, height: 1080 };
 export const defaultVideoOutput: VideoOutput = { width: 1920, height: 1080, fps: 30 };
 export type CaptureOrigin = { method: 'opening_markers' | 'decoded_markers'; uncertainty_ms: number; mapping: CaptureMapping };
-export type ProductionOptions = { verify_timing: boolean; output: VideoOutput };
+export type ProductionOptions = { verify_timing: boolean; output: VideoOutput; watermark?: boolean };
 export type FlowCapture = { file: string; mapping: CaptureMapping; annotation_geometry?: AnnotationGeometry[] };
 export type VisualArtifact = { version: 1; file: string; properties: MediaProperties; events: ObservedEvent[]; origin?: CaptureOrigin; timing: TimingEvidence; annotation_geometry?: AnnotationGeometry[]; camera_mode?: 'browser' | 'compositor'; flow_captures?: Record<string, FlowCapture>; diagram_captures?: Record<string, FlowCapture>; provenance: { adapter: string; version: string; dependencies?: Record<string, string> } };
 export interface TtsAdapter {

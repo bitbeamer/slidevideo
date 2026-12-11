@@ -614,15 +614,28 @@ test('assemble splices standalone MP4 scenes with source audio and region annota
       timing: { version: 1, status: 'not_evaluated', target_ms: 100, uncertainty_ms: 0, mapping, checks: [], coverage: [], gaps: [] },
       provenance: { adapter: 'standalone-media', version: '1' },
     };
-    await assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly'), outPath, {
+    const { report } = await assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly'), outPath, {
       verify_timing: false,
       output: { width: 640, height: 360, fps: 30 },
     });
+    assert.equal(report.watermark, false);
     const props = await probe(outPath);
     assert.equal(props.width, 640);
     assert.equal(props.height, 360);
     assert.equal(props.has_audio, true);
     assert.ok(Math.abs(props.duration_ms - 1000) <= 100);
+
+    const watermarkedPath = join(dir, 'final-watermarked.mp4');
+    const { report: wmReport } = await assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly-wm'), watermarkedPath, {
+      verify_timing: false,
+      output: { width: 640, height: 360, fps: 30 },
+      watermark: true,
+    });
+    assert.equal(wmReport.watermark, true);
+    const wmProps = await probe(watermarkedPath);
+    assert.equal(wmProps.width, 640);
+    assert.equal(wmProps.height, 360);
+    assert.equal(wmProps.has_audio, true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
