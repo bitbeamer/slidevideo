@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.1
+
 - Add an opt-in `--watermark` CLI flag on `build` and `assemble` (disabled by default) to render an adaptive translucent `slidevideo.io` corner watermark.
 
 ## 1.0.0
