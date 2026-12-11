@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an opt-in `--watermark` CLI flag on `build` and `assemble` (disabled by default) to render an adaptive translucent `slidevideo.io` corner watermark.
+
 ## 1.0.0
 
 - Initial public Apache-2.0 open-source release of `@slidevideo/cli` with zero watermarks, local H.264 MP4 rendering up to 4K with `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), and standalone static web bundles (`slidevideo export --web`).

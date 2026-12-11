@@ -366,8 +366,9 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
           }),
         }
       : rawVisual;
+    const watermark = options.watermark === true;
     const annotations = annotationApplications(video, schedule, effectiveVisual, audioOrigin);
-    const renderer = annotations.length || schedule.overlays?.length || schedule.branding ? await import('./compositor.js') : undefined;
+    const renderer = annotations.length || schedule.overlays?.length || schedule.branding || watermark ? await import('./compositor.js') : undefined;
     const layers = await renderer?.frameLayers(video, schedule, options.inputHashes) ?? [];
     const { canvasLayers, staticTopLayers } = renderer ? renderer.splitFrameLayers(layers) : { canvasLayers: [], staticTopLayers: [] };
     const plan = renderer ? renderer.planCompositor(frameCount, video.fps, audioOrigin, annotations, canvasLayers, schedule.branding) : { kind: 'none' as const };
@@ -376,7 +377,13 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
       layerImage = join(temporaryDirectory, 'overlays.png');
       await renderer!.writeStaticFrameLayers(layerImage, video, staticTopLayers);
     }
-    const stageOut = layerImage ? 'stage_v' : 'v';
+    let watermarkImage: string | undefined;
+    let watermarkRect: { x: number; y: number; width: number; height: number } | undefined;
+    if (watermark) {
+      watermarkImage = join(temporaryDirectory, 'watermark.png');
+      watermarkRect = await renderer!.writeWatermarkMask(watermarkImage, video);
+    }
+    const stageOut = layerImage || watermarkImage ? 'stage_v' : 'v';
     let input = 1;
     switch (plan.kind) {
       case 'none':
@@ -404,9 +411,17 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
         throw new Error(`Unhandled compositor plan: ${String(_exhaustive)}`);
       }
     }
+    let currentStream = stageOut;
     if (layerImage) {
       args.push('-i', layerImage);
-      filters.push(`[${stageOut}][${input}:v]overlay=eof_action=repeat,format=yuv420p[v]`);
+      const nextStream = watermarkImage ? 'topped_v' : 'v';
+      filters.push(`[${currentStream}][${input}:v]overlay=eof_action=repeat,format=yuv420p[${nextStream}]`);
+      currentStream = nextStream;
+      input++;
+    }
+    if (watermarkImage && watermarkRect) {
+      args.push('-i', watermarkImage);
+      filters.push(...renderer!.watermarkFilters(currentStream, input, 'v', watermarkRect));
       input++;
     }
     if (annotations.length) await saveJson(join(directory, 'annotations-applied.json'), { version: 1, annotations });
@@ -498,13 +513,16 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
       }
       try {
         annotationEvidence = await verifyAnnotations(temporary, baseVideoFile, baseFilter, annotations, video, directory, output,
-          frame => renderer!.visibleFrameLayerBounds(layers, frame, video.fps, audioOrigin), outputSha256, transformBaseFrame);
+          frame => [
+            ...renderer!.visibleFrameLayerBounds(layers, frame, video.fps, audioOrigin),
+            ...(watermarkRect ? [watermarkRect] : []),
+          ], outputSha256, transformBaseFrame);
       }
       catch (error) { await copyFile(temporary, join(directory, 'failed-composite.mp4')); throw error; }
     }
     try { await link(temporary, output); }
     catch (error) { requireCondition((error as NodeJS.ErrnoException).code !== 'EEXIST', 'OUTPUT_EXISTS', `Output already exists: ${output}`); throw error; }
-    const report = { version: 1, output, properties, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
+    const report = { version: 1, output, properties, watermark, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
     await saveJson(join(directory, 'report.json'), report); return { report, outputSha256 };
   } finally {
     try { if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true }); }
