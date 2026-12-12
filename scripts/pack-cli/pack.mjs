@@ -16,7 +16,6 @@ const checkout = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const files = [
   'CHANGELOG.md',
   'LICENSE',
-  'addons/slidevideo/PlayerBar.vue',
   'addons/slidevideo/geometry.ts',
   'addons/slidevideo/global-top.vue',
   'addons/slidevideo/package.json',
@@ -32,7 +31,6 @@ const files = [
   'addons/slidevideo/runtime/contracts.js',
   'addons/slidevideo/runtime/diagram-element.d.ts',
   'addons/slidevideo/runtime/diagram-element.js',
-  'addons/slidevideo/standalone-player.ts',
   'skills/slidevideo/SKILL.md',
   'skills/slidevideo/references/decks.md',
   'skills/slidevideo/references/production.md',

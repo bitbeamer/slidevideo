@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { toPosix } from './discover.mjs';
@@ -93,10 +93,14 @@ export async function stageArtifacts({ entries, artifactDir, reportPath }) {
     const files = [entry.mp4_path, entry.vtt_path, entry.srt_path].filter(
       (file) => typeof file === 'string' && file.length > 0 && existsSync(file),
     );
-    if (files.length === 0) continue;
+    const hasWebDir = typeof entry.web_dir === 'string' && entry.web_dir.length > 0 && existsSync(entry.web_dir);
+    if (files.length === 0 && !hasWebDir) continue;
     await mkdir(targetDir, { recursive: true });
     for (const file of files) {
       await copyFile(file, join(targetDir, basename(file)));
+    }
+    if (hasWebDir) {
+      await cp(entry.web_dir, join(targetDir, 'web'), { recursive: true });
     }
   }
 

@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- Extend `slidevideo export --web` to support Reveal.js, Marp, and standalone MP4 scenes with progressive scene prefetching, a hero play overlay, and timestamped deep-link sharing, and add image overlay rendering, live `CC` captions, and keyboard shortcuts to `slidevideo play`.
-- Add a docked Companion Panel (word-synced teleprompter, chapters, copyable CLI/code snippets, and clickable slide links) and segmented chapter timeline bar to `slidevideo play`, `slidevideo export --web`, `<slidevideo-player>`, and the Slidev player addon.
-- Recycle the deck preview session on `Reload` (`R`) in `slidevideo play` when slides or click bounds change in the presentation deck.
+- Split authoring preview and bundle playback into `slidevideo dev [path]` (live hot-reload authoring on `slidevideo.yaml` with `--tts` and an opt-in Browser Preview Voice toggle) and `slidevideo play [path|url]` (playing built local web bundles or deployed `https://` web bundle URLs with the CLI's current player).
+- Unify static web output and merge `export` into `slidevideo build [path] [--web | --format mp4|web|mp4,web] [--offline]` so every deck source (including Slidev inside `deck/`) emits one consistent web bundle structure with live `slidevideo.dev` player updates (plus automatic local `./player.js` fallback), cross-origin `?url=` viewer support, and single-pass MP4 + web builds.
+- Extend static web bundles (`slidevideo build --web`) to support Reveal.js, Marp, and standalone MP4 scenes alongside Slidev, diagrams, cards, and Playwright flows, with progressive scene prefetching, a hero play overlay, and timestamped deep-link sharing, and add image overlay rendering, live `CC` captions, and keyboard shortcuts to `slidevideo dev`.
+- Add a docked Companion Panel (word-synced teleprompter, chapters, copyable CLI/code snippets, and clickable slide links) and segmented chapter timeline bar to `slidevideo dev`, built web bundles (`slidevideo play`), and `<slidevideo-player>`.
+- Recycle the deck preview session on `Reload` (`R`) in `slidevideo dev` when slides or click bounds change in the presentation deck.
 
 ## 1.0.1
 

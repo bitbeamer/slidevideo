@@ -18,7 +18,6 @@ const output = resolve(destination);
 const addonManifest = JSON.parse(await readFile(join(addonRoot, 'package.json'), 'utf8'));
 
 const files = [
-  'PlayerBar.vue',
   'README.md',
   'geometry.ts',
   'global-top.vue',
@@ -28,13 +27,14 @@ const files = [
   'runtime/annotation-paint.js',
   'runtime/branding-paint.d.ts',
   'runtime/branding-paint.js',
+  'runtime/browser-stage.d.ts',
+  'runtime/browser-stage.js',
   'runtime/companion-ui.d.ts',
   'runtime/companion-ui.js',
   'runtime/contracts.d.ts',
   'runtime/contracts.js',
   'runtime/diagram-element.d.ts',
   'runtime/diagram-element.js',
-  'standalone-player.ts',
 ];
 
 const manifest = {

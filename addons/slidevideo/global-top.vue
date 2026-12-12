@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { useNav } from '@slidev/client'
-import type { Schedule, ObservedEvent, ScheduledAction, AnnotationGeometry, PresentationInspection, PlayerBundle, KeyframeFlowManifest } from './runtime/contracts.js'
+import type { Schedule, ObservedEvent, ScheduledAction, AnnotationGeometry, GeometryRequest, PresentationInspection } from './runtime/contracts.js'
 import { activeViewTransform, cameraEffects, geometryRequests, groupEffectsByBlend, hasActiveArrow, hasActiveLaser, hasActiveSpotlight, hasActiveStamp, paintArrows, paintLasers, paintPrimitives, paintSpotlightMask, paintStamps, type CameraEffect, type PaintableEffect, type ViewTransform } from './runtime/annotation-paint.js'
+import { measureHtmlDeckRequests } from './runtime/browser-stage.js'
 import { applySlidevCamera, geometryCollector, inspectAudienceTargets } from './geometry'
-import type { createPreview, PreviewStatus } from './preview'
+import type { createPreview } from './preview'
 import { playbackEntries } from './playback-entries'
-import { activeSceneAt, createAudioController, filterSlidevSchedule, resolveBundleAssetUrl, validateBundleDrift, type BundleDriftReport } from './standalone-player'
 import './runtime/diagram-element.js'
-import PlayerBar from './PlayerBar.vue'
 const nav = useNav()
 const marker = ref('')
 const enabled = new URLSearchParams(location.search).has('slidevideo')
@@ -19,82 +18,234 @@ let previewParentOrigin = ''
 let lastPostedView = ''
 let programmaticNavDepth = 0
 
-const standaloneBundle = ref<PlayerBundle | null>(null)
-const standaloneBundleBase = ref('')
-const standaloneFlowManifests = ref<Record<string, KeyframeFlowManifest>>({})
-const standaloneActive = ref(false)
-const standaloneStatus = ref<PreviewStatus>('ready')
-const standaloneElapsedMs = ref(0)
-const standaloneRate = ref(1)
-const standaloneMuted = ref(false)
-const standaloneError = ref('')
-const standaloneManualPaused = ref(false)
-const standaloneDrift = ref<BundleDriftReport>({ ok: true, missingSlides: [], clickMismatches: [], unsupportedScenes: [], messages: [] })
-const standaloneInitialCaptions = ref(true)
-const standaloneInitialTranscript = ref(false)
-const standaloneInitialTab = ref<'all' | 'chapters' | 'code' | 'links'>('all')
-let standaloneAudio: ReturnType<typeof createAudioController> | undefined
-let standaloneFontsLoaded = false
-let standaloneInitialized = false
-let standaloneSession = 0
-let lastEmbedPostedStatus = ''
-let lastEmbedPostedMs = -1
-
-function postEmbedEvent(eventName: 'chapter' | 'copy' | 'link', detail: Record<string, unknown>) {
-  if (window.parent === window) return
-  window.parent.postMessage({ type: 'slidevideo-embed-event', event: eventName, detail }, '*')
+type StaticDeckMediaItem = {
+  id: string
+  active: boolean
+  sourceSec: number
+  rate: number
+  muted: boolean
+  volume: number
 }
+let staticMediaAudioCtx: AudioContext | undefined
+const staticMediaGainNodes = new WeakMap<HTMLMediaElement, GainNode>()
+let lastStaticDeckMedia: { playing: boolean; items: StaticDeckMediaItem[] } | undefined
+let staticDeckPlaying = false
+const pausedStaticAnimations = new Set<Animation>()
 
-function postEmbedState(force = false) {
-  if (window.parent === window || !standaloneBundle.value) return
-  if (!force && standaloneStatus.value === lastEmbedPostedStatus && Math.abs(standaloneElapsedMs.value - lastEmbedPostedMs) < 150) return
-  lastEmbedPostedStatus = standaloneStatus.value
-  lastEmbedPostedMs = standaloneElapsedMs.value
-  const scene = activeSceneAt(standaloneBundle.value, standaloneElapsedMs.value)
-  window.parent.postMessage({
-    type: 'slidevideo-embed-state',
-    status: standaloneStatus.value,
-    elapsedMs: Math.round(standaloneElapsedMs.value),
-    durationMs: standaloneBundle.value.duration_ms,
-    sceneId: scene?.id ?? '',
-    playbackRate: standaloneRate.value,
-    muted: standaloneMuted.value,
-    ...(standaloneError.value ? { error: standaloneError.value } : {}),
-  }, '*')
-}
-
-function handleEmbedMessage(event: MessageEvent) {
-  const data = event.data as { type?: unknown; action?: unknown; ms?: unknown; rate?: unknown; muted?: unknown } | null
-  if (!data || typeof data !== 'object' || data.type !== 'slidevideo-embed-command') return
-  if (!standaloneBundle.value) return
-  if (data.action === 'play') {
-    if (!standaloneActive.value || !preview) void onStandaloneStart()
-    else if (standaloneStatus.value !== 'playing') onStandaloneTogglePlay()
-  } else if (data.action === 'pause') {
-    if (standaloneStatus.value === 'playing') onStandaloneTogglePlay()
-  } else if (data.action === 'restart') {
-    if (!standaloneActive.value || !preview) void onStandaloneStart()
-    else onStandaloneRestart()
-  } else if (data.action === 'seek') {
-    const targetMs = Math.max(0, Math.min(standaloneBundle.value.duration_ms, Number(data.ms) || 0))
-    if (!standaloneActive.value || !preview) {
-      standaloneActive.value = true
-      void ensureStandaloneReady().then(() => {
-        onStandaloneSeek(targetMs)
-        postEmbedState(true)
-      })
-    } else {
-      onStandaloneSeek(targetMs)
-      postEmbedState(true)
+function prunePausedStaticAnimations() {
+  for (const animation of pausedStaticAnimations) {
+    const target = (animation.effect as KeyframeEffect | null)?.target
+    if (
+      animation.playState === 'finished'
+      || animation.playState === 'idle'
+      || (target instanceof Node && !target.isConnected)
+    ) {
+      pausedStaticAnimations.delete(animation)
     }
-  } else if (data.action === 'setRate' && Number.isFinite(Number(data.rate))) {
-    onStandaloneSetRate(Number(data.rate))
-    postEmbedState(true)
-  } else if (data.action === 'setMuted') {
-    const nextMuted = Boolean(data.muted)
-    if (standaloneMuted.value !== nextMuted) onStandaloneToggleMute()
-    postEmbedState(true)
   }
+}
+
+function syncStaticDeckAnimations(playing: boolean) {
+  staticDeckPlaying = playing
+  prunePausedStaticAnimations()
+  if (playing) {
+    for (const animation of pausedStaticAnimations) {
+      try { animation.play() } catch {}
+    }
+    pausedStaticAnimations.clear()
+    return
+  }
+  if (typeof document.getAnimations !== 'function') return
+  for (const animation of document.getAnimations()) {
+    if (animation.playState === 'running' || animation.pending) {
+      try {
+        animation.pause()
+        pausedStaticAnimations.add(animation)
+      } catch {}
+    }
+  }
+}
+
+function reconstructStaticDeckAnimations(elapsedSinceVisualMs: number, shouldPlay: boolean) {
+  staticDeckPlaying = shouldPlay
+  prunePausedStaticAnimations()
+  if (typeof document.getAnimations !== 'function') return
+  const elapsed = Math.max(0, elapsedSinceVisualMs)
+  const seen = new Set<Animation>()
+  for (const animation of [...document.getAnimations(), ...pausedStaticAnimations]) {
+    if (seen.has(animation)) continue
+    seen.add(animation)
+    const target = (animation.effect as KeyframeEffect | null)?.target
+    if (target instanceof Node && !target.isConnected) {
+      pausedStaticAnimations.delete(animation)
+      continue
+    }
+    if (animation.playState === 'idle') {
+      pausedStaticAnimations.delete(animation)
+      continue
+    }
+    const timing = animation.effect?.getComputedTiming()
+    const endTime = typeof timing?.endTime === 'number' ? timing.endTime : Number.POSITIVE_INFINITY
+    if (Number.isFinite(endTime) && elapsed >= endTime) {
+      try { animation.finish() } catch {}
+      pausedStaticAnimations.delete(animation)
+    } else {
+      try { animation.currentTime = elapsed } catch {}
+      if (shouldPlay) {
+        try { animation.play() } catch {}
+        pausedStaticAnimations.delete(animation)
+      } else {
+        try {
+          animation.pause()
+          pausedStaticAnimations.add(animation)
+        } catch {}
+      }
+    }
+  }
+}
+
+function applyStaticMediaGain(el: HTMLMediaElement, shouldMute: boolean, volume: number) {
+  const wantAudio = !shouldMute && volume > 0
+  el.muted = !wantAudio
+  const existingGain = staticMediaGainNodes.get(el)
+  if (!wantAudio) {
+    if (existingGain) existingGain.gain.value = 0
+    return
+  }
+  if (volume > 1 || existingGain) {
+    let node = existingGain
+    if (!node && typeof AudioContext !== 'undefined') {
+      try {
+        staticMediaAudioCtx ??= new AudioContext()
+        const source = staticMediaAudioCtx.createMediaElementSource(el)
+        node = staticMediaAudioCtx.createGain()
+        source.connect(node)
+        node.connect(staticMediaAudioCtx.destination)
+        staticMediaGainNodes.set(el, node)
+      } catch {}
+    }
+    if (node) {
+      if (staticMediaAudioCtx?.state === 'suspended') void staticMediaAudioCtx.resume().catch(() => {})
+      el.volume = 1
+      node.gain.value = volume
+      return
+    }
+  }
+  el.volume = Math.max(0, Math.min(1, volume))
+}
+
+function applyStaticDeckMediaElements(playing: boolean, items: StaticDeckMediaItem[]) {
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string') continue
+    const el = document.getElementById(item.id)
+    if (!(el instanceof HTMLMediaElement)) continue
+    const targetRate = Number.isFinite(item.rate) && item.rate > 0 ? item.rate : 1
+    if (Math.abs(el.playbackRate - targetRate) > 0.01) el.playbackRate = targetRate
+    const wantPlay = Boolean(playing && item.active)
+    applyStaticMediaGain(el, Boolean(item.muted || !wantPlay), Number.isFinite(item.volume) ? item.volume : 1)
+    const targetSec = Math.max(0, Number(item.sourceSec) || 0)
+    const seekThreshold = wantPlay && !el.paused ? 0.3 : 0.05
+    if (el.readyState >= 1) {
+      if (Math.abs(el.currentTime - targetSec) > seekThreshold) {
+        try { el.currentTime = targetSec } catch {}
+      }
+    } else {
+      el.addEventListener('loadedmetadata', () => {
+        try { el.currentTime = targetSec } catch {}
+      }, { once: true })
+    }
+    if (wantPlay) {
+      if (el.paused) void el.play().catch(() => {})
+    } else if (!el.paused) {
+      el.pause()
+    }
+  }
+}
+
+function applyStaticDeckMedia(playing: boolean, items: StaticDeckMediaItem[]) {
+  lastStaticDeckMedia = { playing, items }
+  syncStaticDeckAnimations(playing)
+  applyStaticDeckMediaElements(playing, items)
+}
+
+type PendingStaticStep = { idx: number; clk: number; seek: boolean; elapsedMs: number }
+let pendingStaticStep: PendingStaticStep | undefined
+let staticStepLoop: Promise<void> | undefined
+
+function enqueueStaticDeckStep(idx: number, clk: number, seek = false, elapsedMs = 0) {
+  pendingStaticStep = { idx, clk, seek, elapsedMs }
+  if (staticStepLoop) return
+  staticStepLoop = (async () => {
+    while (pendingStaticStep) {
+      const target = pendingStaticStep
+      pendingStaticStep = undefined
+      try {
+        await navigate(target.idx, target.clk)
+      } catch {
+        // Keep draining newer steps if an intermediate slide times out
+      }
+      if (!pendingStaticStep) {
+        if (lastStaticDeckMedia) applyStaticDeckMediaElements(lastStaticDeckMedia.playing, lastStaticDeckMedia.items)
+        if (target.seek || target.elapsedMs >= 50) {
+          reconstructStaticDeckAnimations(target.elapsedMs, staticDeckPlaying)
+        } else {
+          syncStaticDeckAnimations(staticDeckPlaying)
+        }
+        if (window.parent && window.parent !== window) {
+          requestAnimationFrame(() => {
+            window.parent.postMessage({ type: 'slidevideo-html-deck-step-applied', index: target.idx, click: target.clk }, '*')
+          })
+        }
+      }
+    }
+  })().finally(() => {
+    staticStepLoop = undefined
+  })
+}
+
+function handleStaticDeckStep(event: MessageEvent) {
+  const data = event.data as Record<string, any> | null
+  if (!data || typeof data !== 'object') return
+  if (data.type === 'slidevideo-html-deck-step') {
+    const idx = Math.max(1, Number(data.index) || 1)
+    const clk = Math.max(0, Number(data.click) || 0)
+    const isSeek = Boolean(data.seek)
+    const elapsedMs = Math.max(0, Number(data.elapsedSinceVisualMs) || 0)
+    if (typeof data.playing === 'boolean') staticDeckPlaying = data.playing
+    enqueueStaticDeckStep(idx, clk, isSeek, elapsedMs)
+  } else if (data.type === 'slidevideo-html-deck-media') {
+    const items = Array.isArray(data.media) ? (data.media as StaticDeckMediaItem[]) : []
+    applyStaticDeckMedia(Boolean(data.playing), items)
+  } else if (data.type === 'slidevideo-html-deck-measure') {
+    if (!window.parent || window.parent === window) return
+    const reqKey = String(data.requestKey || '')
+    const gen = typeof data.generation === 'number' ? data.generation : undefined
+    const requestedIdx = Number(data.index)
+    const vp = data.viewport && Number(data.viewport.width) > 0 && Number(data.viewport.height) > 0
+      ? { width: Number(data.viewport.width), height: Number(data.viewport.height) }
+      : { width: 1920, height: 1080 }
+    const requests = Array.isArray(data.requests) ? (data.requests as GeometryRequest[]) : []
+    void (staticStepLoop ?? Promise.resolve()).then(() => {
+      if (!window.parent || window.parent === window) return
+      const idx = Math.max(1, requestedIdx || nav.currentSlideNo.value || 1)
+      const geometry = measureHtmlDeckRequests(document, 'slidev', idx, vp, requests)
+      window.parent.postMessage({
+        type: 'slidevideo-html-deck-geometry',
+        requestKey: reqKey,
+        ...(gen !== undefined ? { generation: gen } : {}),
+        geometry,
+      }, '*')
+    })
+  }
+}
+
+function handleStaticDiagramReady() {
+  if (!window.parent || window.parent === window) return
+  const idx = Math.max(1, nav.currentSlideNo.value || 1)
+  const clk = Math.max(0, nav.clicks.value || 0)
+  requestAnimationFrame(() => {
+    window.parent.postMessage({ type: 'slidevideo-html-deck-step-applied', index: idx, click: clk }, '*')
+  })
 }
 
 function renderPreview(effects: PaintableEffect[], timeMs: number) {
@@ -170,11 +321,29 @@ function renderPreview(effects: PaintableEffect[], timeMs: number) {
 function silence(event: Event) {
   if (event.target instanceof HTMLMediaElement && !event.target.muted) event.target.muted = true
 }
-function preventNavigation(event: Event) { event.preventDefault(); event.stopImmediatePropagation() }
+const managedByParent = !enabled && typeof window !== 'undefined' && window.parent !== window
+const navGuardEvents = ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel', 'touchstart'] as const
+function preventNavigation(event: Event) {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (
+    managedByParent
+    && event instanceof KeyboardEvent
+    && !event.metaKey
+    && !event.ctrlKey
+    && !event.altKey
+    && window.parent
+    && window.parent !== window
+  ) {
+    window.parent.postMessage({ type: 'slidevideo-html-deck-key', key: event.key, code: event.code }, '*')
+  }
+}
 if (previewEnabled) {
   document.addEventListener('play', silence, true)
   document.addEventListener('volumechange', silence, true)
-  for (const type of ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel']) document.addEventListener(type, preventNavigation, { capture: true, passive: false })
+}
+if (previewEnabled || managedByParent) {
+  for (const type of navGuardEvents) document.addEventListener(type, preventNavigation, { capture: true, passive: false })
 }
 type StaticSkip = { schedule_start_ms: number; schedule_end_ms: number; skip_ms: number }
 type AppliedSkip = { record_at_ms: number; skip_ms: number }
@@ -665,7 +834,8 @@ async function loadFontManifest(manifestUrl: string, fontsBaseUrl: string) {
     const specs = await fontResp.json() as { family: string; files: { file: string; style: string; unicodeRange: string }[] }[]
     const descriptors = specs.flatMap(spec => spec.files.map(entry => ({ family: spec.family, ...entry })))
     const loaded = await Promise.all(descriptors.map(async entry => {
-      const face = new FontFace(entry.family, `url(${resolveBundleAssetUrl(fontsBaseUrl, entry.file)}) format('woff2')`, {
+      const faceUrl = new URL(entry.file.replace(/^\/+/, ''), fontsBaseUrl).toString()
+      const face = new FontFace(entry.family, `url(${faceUrl}) format('woff2')`, {
         weight: '400 800',
         style: entry.style,
         unicodeRange: entry.unicodeRange,
@@ -676,207 +846,8 @@ async function loadFontManifest(manifestUrl: string, fontsBaseUrl: string) {
   } catch {}
 }
 
-function handleStandaloneKeydown(event: KeyboardEvent) {
-  if (!standaloneActive.value) return
-  const target = event.target as HTMLElement | null
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable || target.closest('[role="slider"], button, a, summary, [role="button"], [role="tab"]'))) return
-  if (event.code === 'Space') {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    onStandaloneTogglePlay()
-    return
-  }
-  if (standaloneStatus.value === 'playing' && ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.code)) {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-}
-
-watch([() => nav.currentSlideNo.value, () => nav.clicks.value], () => {
-  if (!standaloneActive.value || programmaticNavDepth > 0) return
-  if (standaloneStatus.value === 'playing') {
-    preview?.pause()
-    standaloneAudio?.pause()
-    standaloneManualPaused.value = true
-  }
-})
-
-async function prepareStandalone(value: Schedule) {
-  generation++; clearWaits()
-  geometry?.stop(); geometry = undefined; visit = ''
-  for (const element of monitors.keys()) stopMedia(element, false)
-  state.phase = 'preparing'; state.events = []; state.markers = []; state.failure = ''; state.annotation_geometry = []; state.applied_skips = []; marker.value = ''
-  schedule = value
-  await document.fonts.ready
-  let selected = nav.slides.value[0]
-  for (const item of schedule.actions) {
-    if (item.action.type === 'slide') selected = nav.slides.value[slideIndex(item.action.target) - 1]
-    if (item.action.type === 'reveal' && selected && item.action.click > nav.getPrimaryClicks(selected).total) {
-      throw new Error(`Unsupported reveal ${item.id}`)
-    }
-  }
-  state.phase = 'ready'
-}
-
-async function ensureStandaloneReady() {
-  const bundle = standaloneBundle.value
-  if (!bundle) return
-  if (!standaloneFontsLoaded && bundle.fonts) {
-    standaloneFontsLoaded = true
-    const manifestUrl = resolveBundleAssetUrl(standaloneBundleBase.value, bundle.fonts)
-    const fontsBase = manifestUrl.slice(0, manifestUrl.lastIndexOf('/') + 1)
-    await loadFontManifest(manifestUrl, fontsBase)
-  }
-  const flowManifestPaths = [...new Set(
-    bundle.scenes
-      .filter((scene): scene is Extract<PlayerBundle['scenes'][number], { kind: 'webapp-keyframes' }> => scene.kind === 'webapp-keyframes')
-      .map(scene => scene.manifest),
-  )]
-  if (flowManifestPaths.length) {
-    const loaded: Record<string, KeyframeFlowManifest> = { ...standaloneFlowManifests.value }
-    await Promise.all(flowManifestPaths.map(async manifestPath => {
-      if (loaded[manifestPath]) return
-      const resp = await fetch(resolveBundleAssetUrl(standaloneBundleBase.value, manifestPath))
-      if (!resp.ok) throw new Error(`Flow keyframe manifest unavailable: ${manifestPath}`)
-      const manifest = await resp.json() as KeyframeFlowManifest
-      loaded[manifestPath] = manifest
-      const seen = new Set<string>()
-      const imageLoads: Promise<void>[] = []
-      for (const frame of manifest.frames) {
-        if (seen.has(frame.src)) continue
-        seen.add(frame.src)
-        const src = resolveBundleAssetUrl(standaloneBundleBase.value, frame.src)
-        imageLoads.push(new Promise<void>((resolveImg, rejectImg) => {
-          const img = new Image()
-          img.onload = () => {
-            if (typeof img.decode === 'function') void img.decode().catch(() => {}).finally(resolveImg)
-            else resolveImg()
-          }
-          img.onerror = () => rejectImg(new Error(`Keyframe image unavailable: ${frame.src}`))
-          img.src = src
-        }))
-      }
-      await Promise.all(imageLoads)
-    }))
-    standaloneFlowManifests.value = loaded
-  }
-  if (!standaloneAudio) {
-    standaloneAudio = createAudioController(bundle.audio, standaloneBundleBase.value)
-    standaloneAudio.setMuted(standaloneMuted.value)
-  }
-  await standaloneAudio.preload()
-  if (!preview) {
-    const { createPreview } = await import('./preview')
-    preview = createPreview(
-      filterSlidevSchedule(bundle),
-      {},
-      '',
-      prepareStandalone,
-      apply,
-      async (slideTarget, visitId, click) => { visit = visitId; await navigate(slideIndex(slideTarget), click) },
-      () => ({ slide: String(nav.currentSlideRoute.value.meta.slide.frontmatter.name ?? `slide-${nav.currentSlideNo.value}`), visit, click: nav.clicks.value, index: nav.currentSlideNo.value }),
-      renderPreview,
-      next => {
-        standaloneStatus.value = next.status
-        standaloneElapsedMs.value = next.elapsedMs
-        standaloneRate.value = next.playbackRate
-        standaloneError.value = next.message ?? ''
-        standaloneAudio?.sync(next.elapsedMs, next.status === 'playing', next.playbackRate)
-        postEmbedState(next.status !== 'playing')
-      },
-    )
-    preview.setMuted(standaloneMuted.value)
-  }
-  if (!standaloneInitialized) {
-    const desiredRate = standaloneRate.value
-    standaloneInitialized = true
-    await preview.initialize()
-    if (desiredRate !== 1) preview.setRate(desiredRate)
-  }
-}
-
-async function onStandaloneStart() {
-  const session = ++standaloneSession
-  const bundle = standaloneBundle.value
-  if (bundle && !standaloneAudio) {
-    standaloneAudio = createAudioController(bundle.audio, standaloneBundleBase.value)
-    standaloneAudio.setMuted(standaloneMuted.value)
-  }
-  standaloneAudio?.unlock()
-  standaloneActive.value = true
-  standaloneManualPaused.value = false
-  standaloneError.value = ''
-  try {
-    await ensureStandaloneReady()
-    if (!standaloneActive.value || session !== standaloneSession) return
-    await preview?.play()
-  } catch (error) {
-    if (session === standaloneSession) {
-      standaloneError.value = error instanceof Error ? error.message : String(error)
-    }
-  }
-}
-
-function onStandaloneTogglePlay() {
-  standaloneAudio?.unlock()
-  if (!preview) { void onStandaloneStart(); return }
-  if (standaloneStatus.value === 'playing') {
-    standaloneSession++
-    preview.pause()
-    standaloneAudio?.pause()
-  } else {
-    const session = ++standaloneSession
-    standaloneManualPaused.value = false
-    standaloneAudio?.pause()
-    void preview.seek(standaloneElapsedMs.value).then(() => {
-      if (standaloneActive.value && session === standaloneSession) void preview?.play()
-    })
-  }
-}
-
-function onStandaloneRestart() {
-  if (!preview) return
-  const session = ++standaloneSession
-  standaloneManualPaused.value = false
-  standaloneAudio?.pause()
-  void preview.restart().then(() => {
-    if (standaloneActive.value && session === standaloneSession) void preview?.play()
-  })
-}
-
-function onStandaloneSeek(ms: number) {
-  if (!preview) return
-  standaloneManualPaused.value = false
-  standaloneElapsedMs.value = ms
-  standaloneAudio?.pause()
-  void preview.seek(ms)
-}
-
-function onStandaloneSetRate(rate: number) {
-  standaloneRate.value = rate
-  preview?.setRate(rate)
-  standaloneAudio?.sync(standaloneElapsedMs.value, standaloneStatus.value === 'playing', rate)
-}
-
-function onStandaloneToggleMute() {
-  standaloneMuted.value = !standaloneMuted.value
-  standaloneAudio?.setMuted(standaloneMuted.value)
-  preview?.setMuted(standaloneMuted.value)
-}
-
-function onStandaloneClose() {
-  standaloneSession++
-  preview?.pause()
-  standaloneAudio?.pause()
-  applySlidevCamera(nav.currentSlideNo.value, undefined)
-  previewCanvases.splice(0).forEach(canvas => canvas.remove())
-  standaloneActive.value = false
-  standaloneManualPaused.value = false
-}
-
 onUnmounted(() => {
   generation++; clearWaits(); geometry?.stop(); preview?.dispose()
-  standaloneAudio?.dispose()
   applySlidevCamera(nav.currentSlideNo.value, undefined)
   if (previewParentOrigin && lastPostedView !== '') {
     lastPostedView = ''
@@ -885,9 +856,11 @@ onUnmounted(() => {
   previewCanvases.splice(0).forEach(canvas => canvas.remove())
   for (const element of monitors.keys()) stopMedia(element, false)
   document.removeEventListener('play', silence, true); document.removeEventListener('volumechange', silence, true)
-  for (const type of ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel']) document.removeEventListener(type, preventNavigation, true)
-  document.removeEventListener('keydown', handleStandaloneKeydown, true)
-  window.removeEventListener('message', handleEmbedMessage)
+  for (const type of navGuardEvents) document.removeEventListener(type, preventNavigation, true)
+  pendingStaticStep = undefined
+  pausedStaticAnimations.clear()
+  window.removeEventListener('message', handleStaticDeckStep)
+  window.removeEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
   document.body.classList.remove('slidevideo-preview')
 })
 onMounted(async () => {
@@ -930,88 +903,11 @@ onMounted(async () => {
     }
     return
   }
-  if (!enabled) {
-    document.addEventListener('keydown', handleStandaloneKeydown, true)
-    window.addEventListener('message', handleEmbedMessage)
-    try {
-      const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/')
-      const fm = (nav.slides.value[0]?.meta?.slide?.frontmatter as Record<string, unknown> | undefined)?.slidevideo
-      const configuredBundle = typeof fm === 'string'
-        ? fm.trim()
-        : fm && typeof fm === 'object' && typeof (fm as { bundle?: unknown }).bundle === 'string'
-          ? (fm as { bundle: string }).bundle.trim()
-          : ''
-      const relativeBundle = configuredBundle
-        ? (configuredBundle.endsWith('.json') ? configuredBundle : `${configuredBundle.replace(/\/+$/, '')}/bundle.json`)
-        : 'slidevideo/bundle.json'
-      const baseUrl = new URL(base, location.href)
-      const bundleUrl = new URL(relativeBundle.replace(/^\/+/, ''), baseUrl)
-      const response = await fetch(bundleUrl.toString())
-      if (!response.ok) return
-      const parsed = await response.json() as Partial<PlayerBundle>
-      if (!parsed || parsed.version !== 1 || !parsed.schedule || !Array.isArray(parsed.scenes)) return
-      const bundle = parsed as PlayerBundle
-      const query = new URLSearchParams(location.search)
-      const captionsParam = query.get('captions')
-      if (captionsParam === '0' || captionsParam === 'false' || captionsParam === 'off') {
-        standaloneInitialCaptions.value = false
-      }
-      const panelParam = query.get('panel') ?? query.get('transcript')
-      if (panelParam === '1' || panelParam === 'true' || panelParam === 'open') {
-        standaloneInitialTranscript.value = true
-      } else if (panelParam === '0' || panelParam === 'false' || panelParam === 'closed') {
-        standaloneInitialTranscript.value = false
-      }
-      const tabParam = (query.get('tab') ?? '').trim().toLowerCase()
-      if (tabParam === 'chapters' || tabParam === 'code' || tabParam === 'links') {
-        standaloneInitialTab.value = tabParam
-      }
-      if (query.get('muted') === '1' || query.get('muted') === 'true') {
-        standaloneMuted.value = true
-      }
-      const rateParam = Number(query.get('rate'))
-      if (Number.isFinite(rateParam) && rateParam >= 0.5 && rateParam <= 2) {
-        standaloneRate.value = rateParam
-      }
-      standaloneBundleBase.value = new URL('./', bundleUrl).toString()
-      standaloneBundle.value = bundle
-      const liveSlides = nav.slides.value.map(slide => ({
-        id: String(slide.meta.slide.frontmatter.name ?? `slide-${slide.no}`),
-        clicks: nav.getPrimaryClicks(slide).total,
-      }))
-      standaloneDrift.value = validateBundleDrift(bundle, liveSlides)
-      const requestedRate = standaloneRate.value
-      const embedMode = query.get('embed') === '1' || query.get('embed') === 'true' || window.parent !== window
-      const autoplayMode = query.get('autoplay') === '1' || query.get('autoplay') === 'true'
-      const sceneParam = query.get('scene')
-      const sceneTarget = sceneParam
-        ? (bundle.chapters?.find(c => c.id === sceneParam) ?? bundle.scenes.find(s => s.id === sceneParam))
-        : undefined
-      const startRaw = query.get('t')
-      const startSec = startRaw !== null && startRaw.trim() !== '' ? Number(startRaw) : NaN
-      const initialSeekMs = Number.isFinite(startSec) && startSec >= 0
-        ? Math.max(0, Math.min(bundle.duration_ms, startSec * 1000))
-        : (sceneTarget ? sceneTarget.start_ms : 0)
-      if (embedMode || autoplayMode || initialSeekMs > 0 || Boolean(sceneTarget)) {
-        standaloneActive.value = true
-        try {
-          await ensureStandaloneReady()
-          if (requestedRate !== 1) onStandaloneSetRate(requestedRate)
-          if (initialSeekMs > 0) {
-            standaloneElapsedMs.value = initialSeekMs
-            await preview?.seek(initialSeekMs)
-          }
-          postEmbedState(true)
-          if (autoplayMode) {
-            await preview?.play()
-          }
-        } catch (error) {
-          standaloneStatus.value = 'error'
-          standaloneError.value = error instanceof Error ? error.message : String(error)
-          postEmbedState(true)
-        }
-      }
-    } catch {}
+  if (!enabled && window.parent !== window) {
+    document.body.classList.add('slidevideo-preview')
+    window.addEventListener('message', handleStaticDeckStep)
+    window.addEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
+    if (!pendingStaticStep && !staticStepLoop) enqueueStaticDeckStep(1, 0)
   }
 })
 </script>
@@ -1020,34 +916,6 @@ onMounted(async () => {
   <Teleport to="body">
     <div v-if="enabled && marker" :style="{ position: 'fixed', inset: '0', zIndex: 999999, background: marker, pointerEvents: 'none' }" />
   </Teleport>
-  <PlayerBar
-    v-if="!enabled && standaloneBundle"
-    :bundle="standaloneBundle"
-    :bundle-base-url="standaloneBundleBase"
-    :flow-manifests="standaloneFlowManifests"
-    :active="standaloneActive"
-    :status="standaloneStatus"
-    :elapsed-ms="standaloneElapsedMs"
-    :playback-rate="standaloneRate"
-    :muted="standaloneMuted"
-    :drift="standaloneDrift"
-    :error-message="standaloneError"
-    :manual-paused="standaloneManualPaused"
-    :initial-captions-on="standaloneInitialCaptions"
-    :initial-transcript-open="standaloneInitialTranscript"
-    :initial-tab="standaloneInitialTab"
-    @start="onStandaloneStart"
-    @toggle-play="onStandaloneTogglePlay"
-    @pause="() => { if (standaloneStatus === 'playing') onStandaloneTogglePlay() }"
-    @restart="onStandaloneRestart"
-    @seek="onStandaloneSeek"
-    @set-rate="onStandaloneSetRate"
-    @toggle-mute="onStandaloneToggleMute"
-    @chapter="detail => postEmbedEvent('chapter', detail)"
-    @copy="detail => postEmbedEvent('copy', detail)"
-    @link="detail => postEmbedEvent('link', detail)"
-    @close="onStandaloneClose"
-  />
 </template>
 
 <style>

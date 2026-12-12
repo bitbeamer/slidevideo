@@ -2,7 +2,7 @@ import { activeViewTransform, annotationPaint, arrowPaint, arrowVisible, cameraE
 import { brandingAtTime, computeStageLayout, paintBrandingChrome, paintCard } from '../branding-paint.js';
 import { activeChapterAt, createCompanionPanel, createSegmentedScrubber, type CompanionPanelController, type CompanionTab, type SegmentedScrubberController } from '../companion-ui.js';
 import type { KeyframeFlowManifest, PlayerChapter, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedBrandingScene, ResolvedCamera } from '../contracts.js';
-import type { NativeFrame, PlayerConfig, PreviewAudioCue, PreviewMediaSlice, PreviewScene } from './contracts.js';
+import type { NativeFrame, PlayerConfig, PreviewAudioCue, PreviewBrowserVoiceCue, PreviewMediaSlice, PreviewScene } from './contracts.js';
 
 type Command = 'play' | 'pause' | 'restart' | 'seek';
 type Status = 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
@@ -50,7 +50,9 @@ let brandingSync: ((elapsedMs: number) => void) | undefined;
 let overlaysSync: ((elapsedMs: number) => void) | undefined;
 let captionsSync: ((elapsedMs: number) => void) | undefined;
 let captionsOn = false;
+let previewVoiceEnabled = false;
 const ccToggle = document.getElementById('cc-toggle') as HTMLButtonElement | null;
+const previewVoiceBtn = document.getElementById('preview-voice') as HTMLButtonElement | null;
 let brandingLogoImage: HTMLImageElement | undefined;
 
 function time(ms: number) {
@@ -103,10 +105,11 @@ function updateScrubber(elapsed: number) {
   captionsSync?.(clamped);
 }
 
-function createAudioSync(cues: PreviewAudioCue[]) {
+function createAudioSync(cues: PreviewAudioCue[], browserVoiceCues: PreviewBrowserVoiceCue[] = []) {
   let isMuted = false;
   let activeCue: PreviewAudioCue | undefined;
   let activeEl: HTMLAudioElement | undefined;
+  let activeBrowserCue: PreviewBrowserVoiceCue | undefined;
   let lastSeekAt = 0;
   const elements = new Map<string, HTMLAudioElement>();
   const playPending = new WeakSet<HTMLAudioElement>();
@@ -122,21 +125,46 @@ function createAudioSync(cues: PreviewAudioCue[]) {
     return el;
   }
 
+  function cancelBrowserVoice() {
+    if (activeBrowserCue && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    activeBrowserCue = undefined;
+  }
+
   function pauseActive() {
     if (activeEl) activeEl.pause();
     activeCue = undefined;
+    cancelBrowserVoice();
   }
 
   function sync(state: Status, elapsedMs: number, forceSeek = false) {
-    if (!cues.length || state !== 'playing' || isMuted || seekPending()) {
+    if ((!cues.length && !browserVoiceCues.length) || state !== 'playing' || isMuted || seekPending()) {
       pauseActive();
       return;
     }
     const cue = cues.find(item => item.start_ms <= elapsedMs && elapsedMs < item.end_ms);
     if (!cue) {
-      pauseActive();
+      if (activeEl) activeEl.pause();
+      activeCue = undefined;
+      if (previewVoiceEnabled && browserVoiceCues.length && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const bv = browserVoiceCues.find(item => item.start_ms <= elapsedMs && elapsedMs < item.end_ms);
+        if (!bv) {
+          cancelBrowserVoice();
+        } else if (activeBrowserCue !== bv || forceSeek) {
+          cancelBrowserVoice();
+          activeBrowserCue = bv;
+          try {
+            const utter = new SpeechSynthesisUtterance(bv.text);
+            window.speechSynthesis.speak(utter);
+          } catch {}
+        }
+      } else {
+        cancelBrowserVoice();
+      }
       return;
     }
+    cancelBrowserVoice();
     const el = elementFor(cue.url);
     if (activeEl && activeEl !== el) activeEl.pause();
     const cueChanged = activeCue !== cue;
@@ -183,7 +211,7 @@ function createAudioSync(cues: PreviewAudioCue[]) {
 
   return {
     get muted() { return isMuted; },
-    get available() { return cues.length > 0; },
+    get available() { return cues.length > 0 || (previewVoiceEnabled && browserVoiceCues.length > 0); },
     sync,
     setMuted,
     pause: pauseActive,
@@ -1458,7 +1486,24 @@ try {
       if (saved.tab === 'all' || saved.tab === 'chapters' || saved.tab === 'code' || saved.tab === 'links') restoredTab = saved.tab;
     }
   } catch {}
-  audioSync = createAudioSync(config.audio ?? []);
+  audioSync = createAudioSync(config.audio ?? [], config.browser_voice_cues ?? []);
+  if (previewVoiceBtn) {
+    const canBrowserVoice = Boolean(config.browser_voice_cues?.length) && typeof window !== 'undefined' && 'speechSynthesis' in window;
+    previewVoiceBtn.hidden = !canBrowserVoice;
+    previewVoiceBtn.setAttribute('aria-pressed', String(previewVoiceEnabled));
+    previewVoiceBtn.classList.toggle('sv-btn-on', previewVoiceEnabled);
+    previewVoiceBtn.onclick = () => {
+      previewVoiceEnabled = !previewVoiceEnabled;
+      previewVoiceBtn.setAttribute('aria-pressed', String(previewVoiceEnabled));
+      previewVoiceBtn.classList.toggle('sv-btn-on', previewVoiceEnabled);
+      if (previewVoiceEnabled && audioSync?.muted) {
+        audioSync.setMuted(false);
+      }
+      updateMuteButton();
+      audioSync?.sync(currentState, liveElapsedMs(), true);
+    };
+  }
+  window.addEventListener('beforeunload', () => { audioSync?.pause(); }, { once: true });
   if (restoredMute) audioSync.setMuted(true);
   const stampAnnotations = [
     ...('annotations' in config.stage ? config.stage.annotations : []),

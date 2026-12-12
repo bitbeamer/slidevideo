@@ -41,6 +41,13 @@ export type PreviewMediaSlice = {
   volume?: number;
 };
 
+export type PreviewBrowserVoiceCue = {
+  segment: string;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+};
+
 export type PlayerConfig = {
   deck: string;
   duration: number;
@@ -51,6 +58,7 @@ export type PlayerConfig = {
   scenes: PreviewScene[];
   chapters?: PlayerChapter[];
   audio: PreviewAudioCue[];
+  browser_voice_cues?: PreviewBrowserVoiceCue[];
   media?: PreviewMediaSlice[];
   flows?: Record<string, KeyframeFlowManifest>;
   standalone_annotations?: ResolvedAnnotation[];

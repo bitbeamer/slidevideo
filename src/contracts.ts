@@ -560,8 +560,7 @@ export type RunManifest = {
   output?: string;
 };
 export type PlayerBundleScene =
-  | { id: string; kind: 'slidev'; slide: string; start_ms: number; end_ms: number; title?: string }
-  | { id: string; kind: 'html-deck'; adapter: 'reveal' | 'marp'; src: string; slide: string; start_ms: number; end_ms: number; title?: string }
+  | { id: string; kind: 'html-deck'; adapter: 'slidev' | 'reveal' | 'marp'; src: string; slide: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'media'; media: string; src: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'webapp-keyframes'; flow: string; beat: string; manifest: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'card'; card: CardSpec; start_ms: number; end_ms: number; title?: string }
@@ -588,7 +587,7 @@ export type PlayerBundleDeckSlide = {
 };
 export type PlayerBundle = {
   version: 1;
-  format: 'slidev' | 'web';
+  format: 'web';
   generated_at: string;
   viewport: Viewport;
   duration_ms: number;

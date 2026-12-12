@@ -60,7 +60,7 @@ function parentElementOrHost(element: Element): Element | null {
   return root instanceof ShadowRoot ? root.host : null;
 }
 
-function queryAllDeep(root: Element, selector: string): Element[] {
+export function queryAllDeep(root: Element, selector: string): Element[] {
   const results: Element[] = [];
   const seen = new Set<Element>();
   const collect = (scope: ParentNode) => {
@@ -741,4 +741,155 @@ export function inspectStageTargets(host: StageHost, index: number) {
     }
   }
   return [...targets].map(([identity, description]) => ({ identity, description }));
+}
+
+export function measureHtmlDeckRequests(
+  doc: Document,
+  adapter: 'slidev' | 'reveal' | 'marp',
+  index: number,
+  bundleViewport: { width: number; height: number },
+  requests: GeometryRequest[],
+): AnnotationGeometry[] {
+  const win = doc.defaultView;
+  const vw = win?.innerWidth || doc.documentElement?.clientWidth || bundleViewport.width;
+  const vh = win?.innerHeight || doc.documentElement?.clientHeight || bundleViewport.height;
+  if (vw <= 0 || vh <= 0 || !doc.body) return [];
+
+  let activeSlide: Element = doc.body;
+  let frameLeft = 0;
+  let frameTop = 0;
+  let frameWidth = vw;
+  let frameHeight = vh;
+
+  if (adapter === 'slidev') {
+    const slidevContent = doc.querySelector<HTMLElement>('#slide-container > #slide-content');
+    activeSlide =
+      slidevContent?.querySelector<HTMLElement>(`#slideshow > .slidev-page[data-slidev-no="${index}"]`)
+      ?? doc.querySelector<HTMLElement>(`.slidev-page-${index}.slidev-layout, .slidev-page-${index} .slidev-layout, .slidev-page-${index}`)
+      ?? doc.body;
+    if (slidevContent) {
+      const cr = slidevContent.getBoundingClientRect();
+      if (cr.width > 0 && cr.height > 0) {
+        frameLeft = cr.left;
+        frameTop = cr.top;
+        frameWidth = cr.width;
+        frameHeight = cr.height;
+      }
+    }
+  } else if (adapter === 'marp') {
+    activeSlide = doc.querySelector('.marpit > svg[data-marpit-svg].sv-active, .marpit > section.sv-active') ?? doc.body;
+  } else {
+    activeSlide = doc.querySelector('.reveal .slides section.present:not(.stack)') ?? doc.body;
+  }
+
+  const contentRect: Rectangle = {
+    x: (frameLeft / vw) * bundleViewport.width,
+    y: (frameTop / vh) * bundleViewport.height,
+    width: (frameWidth / vw) * bundleViewport.width,
+    height: (frameHeight / vh) * bundleViewport.height,
+  };
+  const toNorm = (rect: DOMRect): Rectangle => ({
+    x: (rect.left - frameLeft) / frameWidth,
+    y: (rect.top - frameTop) / frameHeight,
+    width: rect.width / frameWidth,
+    height: rect.height / frameHeight,
+  });
+
+  const results: AnnotationGeometry[] = [];
+  for (const req of requests) {
+    const t = req.target as Record<string, any>;
+    const fragments: Rectangle[] = [];
+    if (t.type === 'slide') {
+      fragments.push({ x: 0, y: 0, width: 1, height: 1 });
+    } else if (t.type === 'region') {
+      fragments.push({ x: t.x, y: t.y, width: t.width, height: t.height });
+    } else if (t.type === 'element') {
+      try {
+        const matches = queryAllDeep(activeSlide, t.selector);
+        const el = matches[(t.occurrence ?? 1) - 1] ?? matches[0];
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
+        }
+      } catch {}
+    } else if (t.type === 'text') {
+      const containerSelector = typeof t.container === 'string'
+        ? t.container
+        : (t.container?.type === 'element' ? t.container.selector : '');
+      const containerOccurrence = typeof t.container === 'object' && t.container?.type === 'element'
+        ? (t.container.occurrence ?? 1)
+        : 1;
+      let root: Element = activeSlide;
+      if (containerSelector) {
+        try {
+          const containerMatches = queryAllDeep(activeSlide, containerSelector);
+          root = containerMatches[containerOccurrence - 1] ?? containerMatches[0] ?? activeSlide;
+        } catch {
+          root = activeSlide;
+        }
+      }
+      const needle = String(t.text || '').trim().replace(/\s+/g, ' ');
+      if (needle) {
+        const { text: norm, map } = extractNormalizedText(root);
+        const matches: number[] = [];
+        let pos = norm.indexOf(needle);
+        while (pos >= 0) {
+          matches.push(pos);
+          pos = norm.indexOf(needle, pos + 1);
+        }
+        const matchPos = matches[(t.occurrence ?? 1) - 1];
+        if (matchPos !== undefined) {
+          let startIdx = matchPos + (t.slice?.start ?? 0);
+          let endIdx = matchPos + (t.slice?.end ?? needle.length);
+          while (startIdx < endIdx && norm[startIdx] === ' ') startIdx++;
+          while (endIdx > startIdx && norm[endIdx - 1] === ' ') endIdx--;
+          if (startIdx < endIdx && endIdx <= map.length) {
+            const runs: Array<{ node: Text; start: number; end: number }> = [];
+            const addNodeSlice = (node: Text, start: number, end: number) => {
+              if (start >= end) return;
+              const prev = runs[runs.length - 1];
+              if (prev && prev.node === node && end >= prev.end) prev.end = Math.max(prev.end, end);
+              else runs.push({ node, start, end });
+            };
+            for (let i = startIdx; i < endIdx; i++) {
+              const span = map[i];
+              if (span.startNode === span.endNode) {
+                addNodeSlice(span.startNode, span.startOffset, span.endOffset);
+              } else if (norm[i] !== ' ') {
+                addNodeSlice(span.startNode, span.startOffset, span.startNode.data.length);
+                addNodeSlice(span.endNode, 0, span.endOffset);
+              }
+            }
+            const range = doc.createRange();
+            for (const run of runs) {
+              range.setStart(run.node, run.start);
+              range.setEnd(run.node, run.end);
+              for (const r of Array.from(range.getClientRects())) {
+                if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
+              }
+            }
+          }
+        }
+      }
+    }
+    if (fragments.length) {
+      results.push({
+        key: req.key,
+        target: req.target,
+        scene: req.scene,
+        slide: req.slide,
+        visit: req.visit,
+        click: req.click,
+        start_ms: req.start_ms,
+        end_ms: req.end_ms,
+        observed_start_ms: req.start_ms,
+        observed_end_ms: req.end_ms,
+        viewport: bundleViewport,
+        content: contentRect,
+        fragments,
+        samples: 1,
+      });
+    }
+  }
+  return results;
 }

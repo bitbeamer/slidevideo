@@ -250,7 +250,7 @@ The YAML has no fields for output dimensions, frame rate, output filenames, run 
 
 ## Branding and deck-free title cards
 
-Optional top-level `branding` configures frame-fixed logo, typography, and stage chrome across `build`, `play`, and `export`:
+Optional top-level `branding` configures frame-fixed logo, typography, and stage chrome across `build` (`mp4` and `web`), `dev`, and `play`:
 
 ```yaml
 branding:
@@ -538,7 +538,7 @@ Camera action fields:
 - Optional `padding` has `{ x, y }` with `x` and `y` in `[0, 0.5]`, defaulting to `0.04` on each axis.
 - Optional `transition_ms` (nonnegative, default `400`) sets the glide duration; `easing` accepts `ease-in-out` (default) or `linear`. Overlapping camera transitions on the same slide visit fail resolution with `CAMERA_OVERLAP`.
 
-In browser adapters (Slidev and future web presentation engines), the live camera transforms the DOM/SVG directly inside Chromium during MP4 capture, `play`, and `export`—keeping inline SVG, Mermaid, and Excalidraw diagrams vector-sharp at any zoom level (no pixel upscaling) and allowing targets on oversized canvases extending beyond the 16:9 viewport. Slide-attached annotations (`spotlight`, `highlight`, `underline`, `arrow`, `stamp`, `laser`) map through the exact same camera transform while frame-fixed `overlays` stay untransformed above it. In PowerPoint and standalone media scenes, the same `camera` schedule runs in the post-capture compositor clamped to the captured slide frame.
+In browser adapters (Slidev and web presentation engines), the live camera transforms the DOM/SVG directly inside Chromium during MP4 capture, `dev`, and `build --web`—keeping inline SVG, Mermaid, and Excalidraw diagrams vector-sharp at any zoom level (no pixel upscaling) and allowing targets on oversized canvases extending beyond the 16:9 viewport. Slide-attached annotations (`spotlight`, `highlight`, `underline`, `arrow`, `stamp`, `laser`) map through the exact same camera transform while frame-fixed `overlays` stay untransformed above it. In PowerPoint and standalone media scenes, the same `camera` schedule runs in the post-capture compositor clamped to the captured slide frame.
 
 ## Laser pointer
 
