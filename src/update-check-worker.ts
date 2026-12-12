@@ -13,8 +13,8 @@ async function fetchReleaseVersion(targetChannel: UpdateChannel): Promise<string
   let siteVersion: string | undefined;
   try {
     const url = targetChannel === 'alpha'
-      ? 'https://slidevideo.io/release.json?channel=alpha'
-      : 'https://slidevideo.io/release.json';
+      ? 'https://slidevideo.dev/release.json?channel=alpha'
+      : 'https://slidevideo.dev/release.json';
     const response = await fetch(url, {
       headers: { 'user-agent': userAgent, accept: 'application/json' },
       signal: AbortSignal.timeout(3000),

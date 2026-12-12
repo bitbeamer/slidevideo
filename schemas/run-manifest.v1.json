@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://slidevideo.io/schemas/run-manifest.v1.json",
+  "$id": "https://slidevideo.dev/schemas/run-manifest.v1.json",
   "type": "object",
   "properties": {
     "version": {

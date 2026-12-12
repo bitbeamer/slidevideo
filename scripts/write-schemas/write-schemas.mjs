@@ -425,7 +425,7 @@ await writeFile(
   'schemas/storyboard.v1.json',
   JSON.stringify({
     $schema: 'http://json-schema.org/draft-07/schema#',
-    $id: 'https://slidevideo.io/schemas/storyboard.v1.json',
+    $id: 'https://slidevideo.dev/schemas/storyboard.v1.json',
     definitions,
     ...storyboard,
   }, null, 2) + '\n',

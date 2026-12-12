@@ -9,13 +9,13 @@
 [![npm version](https://img.shields.io/npm/v/@slidevideo/cli?color=4d7c0f&label=%40slidevideo%2Fcli)](https://www.npmjs.com/package/@slidevideo/cli)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.22.0-brightgreen.svg)](https://nodejs.org/)
-[![Website](https://img.shields.io/badge/docs-slidevideo.io-101820.svg)](https://slidevideo.io)
+[![Website](https://img.shields.io/badge/docs-slidevideo.dev-101820.svg)](https://slidevideo.dev)
 
-[Website](https://slidevideo.io) · [Examples](https://slidevideo.io/examples.html) · [User Manual](https://slidevideo.io/guide.html) · [Changelog](CHANGELOG.md) · [llms.txt](https://slidevideo.io/llms.txt)
+[Website](https://slidevideo.dev) · [Examples](https://slidevideo.dev/examples.html) · [User Manual](https://slidevideo.dev/guide.html) · [Changelog](CHANGELOG.md) · [llms.txt](https://slidevideo.dev/llms.txt)
 
 <br />
 
-[![Watch the SlideVideo product overview (2:48)](https://slidevideo.io/media/slidevideo-overview-poster.jpg)](https://slidevideo.io/#demo)
+[![Watch the SlideVideo product overview (2:48)](https://slidevideo.dev/media/slidevideo-overview-poster.jpg)](https://slidevideo.dev/#demo)
 
 *Click to watch the 2:48 product overview rendered locally with SlideVideo (`1920x1080`, ElevenLabs narration, live Excalidraw camera walkthrough, word-synced effects).*
 
@@ -29,7 +29,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 
 - **Edit a line, not a timeline** — change one sentence, slide, diagram, or UI step in plain text and rebuild in seconds with automatic speech caching (`.slidevideo/speech`).
 - **Narration synced to content** — reveals, marker highlights, underlines, spotlights, arrows, stamps, laser pointers, and vector-sharp camera pans lock to exact spoken words.
-- **Agent ready** — ships with [`SKILL.md`](skills/slidevideo/SKILL.md), [`llms.txt`](https://slidevideo.io/llms.txt), JSON Schema, and `slidevideo validate` so Claude Code, Codex, and Cursor produce frame-accurate videos on the first pass.
+- **Agent ready** — ships with [`SKILL.md`](skills/slidevideo/SKILL.md), [`llms.txt`](https://slidevideo.dev/llms.txt), JSON Schema, and `slidevideo validate` so Claude Code, Codex, and Cursor produce frame-accurate videos on the first pass.
 - **100% local & Apache-2.0** — zero cloud uploads, zero watermarks, zero account wall. Internal `.pptx` decks and `localhost` or VPN web apps never leave your machine.
 
 ## What it supports
@@ -56,7 +56,7 @@ slidevideo setup
 
 > **Using a coding agent?** Paste this into Claude Code, Codex, or Cursor:
 > ```text
-> Install and verify SlideVideo by following https://slidevideo.io/llms.txt
+> Install and verify SlideVideo by following https://slidevideo.dev/llms.txt
 > ```
 
 ## 60-second quickstart
@@ -125,7 +125,7 @@ Pass `--browser`, `--python`, `--ffmpeg`, or `--ffprobe` for one command, or wit
 
 - **Edge TTS:** Free, no API key, opt-in during `slidevideo setup`. Hard-block it across all commands via `SLIDEVIDEO_ALLOWED_PROVIDERS=elevenlabs` or `"allowed_providers": ["elevenlabs"]` in `config.json`.
 - **[ElevenLabs](https://try.elevenlabs.io/prlr87xpf9if) *(affiliate link — supports SlideVideo at no extra cost to you)*:** Configure via `slidevideo setup --provider elevenlabs` or `ELEVENLABS_API_KEY` (and optional `ELEVENLABS_BASE_URL`, e.g. `https://api.eu.residency.elevenlabs.io` for EU residency). Keep `.env` files out of Git with `chmod 600 .env`.
-- **Update checks:** CLI commands check `https://slidevideo.io/release.json` at most once every 24 hours in the background (never auto-updating). Disable completely with `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1`.
+- **Update checks:** CLI commands check `https://slidevideo.dev/release.json` at most once every 24 hours in the background (never auto-updating). Disable completely with `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1`.
 
 ## Development (from source)
 
@@ -153,7 +153,7 @@ On Windows PowerShell, use `npm.cmd` and `.venv/Scripts/python.exe`.
 
 ## Documentation
 
-- [User Manual](https://slidevideo.io/guide.html) ([`website/guide.md`](website/guide.md)) — full CLI, setup, preview, export, and recording reference
+- [User Manual](https://slidevideo.dev/guide.html) ([`website/guide.md`](website/guide.md)) — full CLI, setup, preview, export, and recording reference
 - [Storyboard Contract](skills/slidevideo/references/storyboard.md) — YAML fields, cues, camera moves, annotations, flows, and overlays
 - [Deck Compatibility](skills/slidevideo/references/decks.md) — Slidev and PowerPoint authoring rules
 - [Production & Architecture](docs/production.md) · [Contracts](docs/contracts.md) · [Effects Framework](docs/effects-framework.md)
