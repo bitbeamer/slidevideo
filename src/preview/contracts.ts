@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { AnnotationGeometry, CardSpec, DiagramTheme, KeyframeFlowManifest, PlayerChapter, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedCamera } from '../contracts.js';
+import type { AnnotationGeometry, CardSpec, DiagramTheme, KeyframeFlowManifest, PlayerBundleCaptionCue, PlayerChapter, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedCamera, ResolvedOverlay } from '../contracts.js';
 
 export interface NativePreview { request(req: IncomingMessage, res: ServerResponse): Promise<void> }
 export type PreviewSession = { url: string } | NativePreview;
@@ -56,6 +56,8 @@ export type PlayerConfig = {
   standalone_annotations?: ResolvedAnnotation[];
   camera?: ResolvedCamera[];
   branding?: ResolvedBranding;
+  overlays?: ResolvedOverlay[];
+  captions?: PlayerBundleCaptionCue[];
   stage: { url: string } | { annotations: ResolvedAnnotation[]; camera?: ResolvedCamera[] } | { standalone: true };
 };
 

@@ -9,7 +9,7 @@ import { WebAppAdapter } from '../adapters/webapp.js';
 import { ProductionError, requireCondition } from '../errors.js';
 import { executionScope } from '../media.js';
 import { loadStoryboard } from '../storyboard.js';
-import { buildPlayerChapters } from '../captions.js';
+import { buildCaptionCues, buildPlayerChapters } from '../captions.js';
 import { loadOverlayImage } from '../overlay-assets.js';
 import { resolvePreviewTiming } from '../timing.js';
 import { resolveSpeechCache, type VerifiedSpeechAudio } from '../speech.js';
@@ -108,6 +108,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
   let mediaFiles = new Map<string, string>();
   let flowFrameFiles = new Map<string, string>();
   let diagramSvgs = new Map<string, string>();
+  let overlayFiles = new Map<string, string>();
   let brandingLogoFile: string | undefined;
   let activeFlowsRoot: string | undefined;
   let revision = 1;
@@ -119,7 +120,11 @@ export async function servePreview(storyboard: string, cache: string | false | u
 
   async function prepareState(nextRevision: number) {
     const story = await loadStoryboard(source);
-    requireCondition(!story.overlays?.length, 'PREVIEW_CAPABILITY', 'Image overlays require an exported video. Use slidevideo build to review them.', 3);
+    const nextOverlayFiles = new Map<string, string>();
+    for (const overlay of story.overlays ?? []) {
+      await loadOverlayImage(overlay);
+      nextOverlayFiles.set(overlay.id, overlay.src);
+    }
     if (story.branding?.logo) {
       await loadOverlayImage({ id: 'branding.logo', src: story.branding.logo });
     }
@@ -271,6 +276,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
     const nonDeckSceneIds = new Set((schedule.scenes ?? []).filter(scene => scene.kind === 'media' || scene.kind === 'flow' || scene.kind === 'card' || scene.kind === 'diagram').map(scene => scene.id));
     const standaloneAnnotations = schedule.annotations.filter(ann => nonDeckSceneIds.has(ann.scene));
     const chapters = buildPlayerChapters(story, schedule, previewSpeech, { inspection, approximate });
+    const captions = buildCaptionCues(schedule, { assets: previewSpeech }, 0);
     return {
       story,
       schedule,
@@ -278,6 +284,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       approximateCues,
       verifiedAudio,
       nextMediaFiles,
+      nextOverlayFiles,
       needsDeck,
       nextAdapter,
       slideSignature: inspection?.slides.map(slide => `${slide.id}:${slide.clicks}:${slide.clicks_known ?? true}`).join('\0'),
@@ -287,6 +294,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       diagramScenes,
       scenes,
       chapters,
+      captions,
       audio,
       media,
       standaloneAnnotations,
@@ -405,6 +413,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
     mediaFiles = prepared.nextMediaFiles;
     flowFrameFiles = nextFlowFrameFiles;
     diagramSvgs = nextDiagramSvgs;
+    overlayFiles = prepared.nextOverlayFiles;
     brandingLogoFile = prepared.story.branding?.logo;
     activeFlowsRoot = prepared.flowIds.length ? nextFlowsRoot : undefined;
     revision = nextRevision;
@@ -413,6 +422,12 @@ export async function servePreview(storyboard: string, cache: string | false | u
           ...prepared.schedule.branding,
           ...(brandingLogoFile ? { logo: `/branding-logo?v=${nextRevision}` } : {}),
         }
+      : undefined;
+    const previewOverlays = prepared.schedule.overlays?.length
+      ? prepared.schedule.overlays.map(ov => ({
+          ...ov,
+          src: `/overlay/${encodeURIComponent(ov.id)}?v=${nextRevision}`,
+        }))
       : undefined;
     config = {
       deck: prepared.story.deck ? basename(prepared.story.deck) : basename(source),
@@ -429,6 +444,8 @@ export async function servePreview(storyboard: string, cache: string | false | u
       ...(prepared.standaloneAnnotations.length ? { standalone_annotations: prepared.standaloneAnnotations } : {}),
       ...(prepared.schedule.camera?.length ? { camera: prepared.schedule.camera } : {}),
       ...(previewBranding ? { branding: previewBranding } : {}),
+      ...(previewOverlays ? { overlays: previewOverlays } : {}),
+      ...(prepared.captions.length ? { captions: prepared.captions } : {}),
       stage: !session
         ? { standalone: true }
         : 'url' in session
@@ -540,6 +557,17 @@ export async function servePreview(storyboard: string, cache: string | false | u
       const contentType = extname(brandingLogoFile).toLowerCase() === '.svg' ? 'image/svg+xml' : 'image/png';
       res.setHeader('Cache-Control', 'private, max-age=3600');
       return send(res, 200, contentType, await readFile(brandingLogoFile));
+    }
+    if (pathname.startsWith('/overlay/')) {
+      let overlayId: string;
+      try { overlayId = decodeURIComponent(pathname.slice('/overlay/'.length)); }
+      catch { return send(res, 400, 'text/plain', 'Invalid overlay id'); }
+      const filePath = overlayFiles.get(overlayId);
+      if (!filePath) return send(res, 404, 'text/plain', 'Not found');
+      const ext = extname(filePath).toLowerCase();
+      const contentType = ext === '.svg' ? 'image/svg+xml' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : 'image/png';
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      return send(res, 200, contentType, await readFile(filePath));
     }
     if (pathname === '/fonts/manifest.json') {
       res.setHeader('Access-Control-Allow-Origin', '*');

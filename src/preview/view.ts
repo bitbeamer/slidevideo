@@ -45,7 +45,8 @@ button:hover:not(:disabled) { background: #333c47 }
 #play { background: #adedd6; border-color: transparent; color: #112a22 }
 #play:hover:not(:disabled) { background: #c1f3e1 }
 #mute[aria-pressed="true"] { color: #9aa5b1 }
-#panel-toggle[aria-pressed="true"], #fullscreen[aria-pressed="true"], #fullscreen-stage[aria-pressed="true"] { background: rgba(173, 237, 214, 0.16); border-color: #adedd6; color: #ffffff }
+#panel-toggle[aria-pressed="true"], #fullscreen[aria-pressed="true"], #fullscreen-stage[aria-pressed="true"], #cc-toggle[aria-pressed="true"] { background: rgba(173, 237, 214, 0.16); border-color: #adedd6; color: #ffffff }
+#preview-captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 25 }
 #chapter-pill { max-width: 19rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
 button:disabled { opacity: .42; cursor: default }
 button:focus-visible, .svc-scrub:focus-visible { outline: 2px solid #adedd6; outline-offset: 3px }
@@ -64,6 +65,6 @@ button:focus-visible, .svc-scrub:focus-visible { outline: 2px solid #adedd6; out
 <footer>
 <div id="timeline-host"></div>
 <div class="controls"><div class="transport">
-<button id="play" disabled>Play</button><button id="pause" disabled>Pause</button><button id="restart" disabled>Replay</button><button id="prev-chapter" type="button" title="Previous chapter ([)" disabled>⏮</button><button id="chapter-pill" type="button" title="Open chapters" disabled>Chapters</button><button id="next-chapter" type="button" title="Next chapter (])" disabled>⏭</button><button id="mute" type="button" aria-pressed="false" disabled>Audio</button><button id="reload" type="button" title="Reload storyboard (R)">Reload</button>
+<button id="play" disabled>Play</button><button id="pause" disabled>Pause</button><button id="restart" disabled>Replay</button><button id="prev-chapter" type="button" title="Previous chapter ([)" disabled>⏮</button><button id="chapter-pill" type="button" title="Open chapters" disabled>Chapters</button><button id="next-chapter" type="button" title="Next chapter (])" disabled>⏭</button><button id="mute" type="button" aria-pressed="false" disabled>Audio</button><button id="cc-toggle" type="button" aria-pressed="false" title="Toggle captions (C)" hidden>CC</button><button id="reload" type="button" title="Reload storyboard (R)">Reload</button>
 </div><span id="status" role="status">Loading presentation…</span><span id="clock"></span></div><p id="pacing" hidden></p></footer>
 <script type="module" src="/preview/player.js"></script></body></html>`;

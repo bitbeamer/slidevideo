@@ -1016,6 +1016,87 @@
                 "type": "string"
               },
               "kind": {
+                "const": "html-deck"
+              },
+              "adapter": {
+                "enum": [
+                  "reveal",
+                  "marp"
+                ]
+              },
+              "src": {
+                "type": "string"
+              },
+              "slide": {
+                "type": "string"
+              },
+              "start_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "adapter",
+              "src",
+              "slide",
+              "start_ms",
+              "end_ms"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "media"
+              },
+              "media": {
+                "type": "string"
+              },
+              "src": {
+                "type": "string"
+              },
+              "start_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "media",
+              "src",
+              "start_ms",
+              "end_ms"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
                 "const": "webapp-keyframes"
               },
               "flow": {

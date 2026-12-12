@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Extend `slidevideo export --web` to support Reveal.js, Marp, and standalone MP4 scenes with progressive scene prefetching, a hero play overlay, and timestamped deep-link sharing, and add image overlay rendering, live `CC` captions, and keyboard shortcuts to `slidevideo play`.
 - Add a docked Companion Panel (word-synced teleprompter, chapters, copyable CLI/code snippets, and clickable slide links) and segmented chapter timeline bar to `slidevideo play`, `slidevideo export --web`, `<slidevideo-player>`, and the Slidev player addon.
 - Recycle the deck preview session on `Reload` (`R`) in `slidevideo play` when slides or click bounds change in the presentation deck.
 

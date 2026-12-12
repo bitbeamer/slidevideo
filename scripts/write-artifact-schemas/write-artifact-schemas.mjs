@@ -226,6 +226,8 @@ const bundleViewport = object({
 const bundleScene = {
   oneOf: [
     object({id: string, kind: {const: 'slidev'}, slide: string, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'slide', 'start_ms', 'end_ms']),
+    object({id: string, kind: {const: 'html-deck'}, adapter: {enum: ['reveal', 'marp']}, src: string, slide: string, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'adapter', 'src', 'slide', 'start_ms', 'end_ms']),
+    object({id: string, kind: {const: 'media'}, media: string, src: string, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'media', 'src', 'start_ms', 'end_ms']),
     object({id: string, kind: {const: 'webapp-keyframes'}, flow: string, beat: string, manifest: string, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'flow', 'beat', 'manifest', 'start_ms', 'end_ms']),
     object({id: string, kind: {const: 'card'}, card: cardSpec, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'card', 'start_ms', 'end_ms']),
     object({id: string, kind: {const: 'diagram'}, diagram: string, svg: string, theme: diagramTheme, annotation_geometry: {type: 'array', items: {type: 'object'}}, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'diagram', 'svg', 'start_ms', 'end_ms']),

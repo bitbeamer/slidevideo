@@ -987,10 +987,11 @@ onMounted(async () => {
       const sceneTarget = sceneParam
         ? (bundle.chapters?.find(c => c.id === sceneParam) ?? bundle.scenes.find(s => s.id === sceneParam))
         : undefined
-      const startSec = Number(query.get('t'))
-      const initialSeekMs = sceneTarget
-        ? sceneTarget.start_ms
-        : (Number.isFinite(startSec) && startSec > 0 ? Math.max(0, Math.min(bundle.duration_ms, startSec * 1000)) : 0)
+      const startRaw = query.get('t')
+      const startSec = startRaw !== null && startRaw.trim() !== '' ? Number(startRaw) : NaN
+      const initialSeekMs = Number.isFinite(startSec) && startSec >= 0
+        ? Math.max(0, Math.min(bundle.duration_ms, startSec * 1000))
+        : (sceneTarget ? sceneTarget.start_ms : 0)
       if (embedMode || autoplayMode || initialSeekMs > 0 || Boolean(sceneTarget)) {
         standaloneActive.value = true
         try {

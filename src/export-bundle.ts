@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { copyFile, cp, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   defaultViewport,
   type PlayerBundle,
@@ -16,6 +16,14 @@ import {
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
 import { WebAppAdapter } from './adapters/webapp.js';
 import { renderDiagramSvgAndGeometry, validateDiagramFile } from './adapters/diagram.js';
+import {
+  discoverDeckAssetFiles,
+  injectStaticHtmlDeckBridge,
+  rebaseRootRelativeDeckUrls,
+  type StaticHtmlDeckDiagramRuntime,
+} from './adapters/html-deck.js';
+import { compileMarpHtml } from './adapters/marp.js';
+import { resolveExcalidrawBundle, resolveMermaidBundle } from './diagram-renderer.js';
 import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { requireProviderAllowed } from './executables.js';
@@ -30,7 +38,6 @@ import {
   hasFlowScenes,
   hasSlideScenes,
   hasStandaloneMedia,
-  hasStandaloneMediaSchedule,
   isDiagramScene,
   projectDeckSchedule,
   projectFlowSchedule,
@@ -84,6 +91,8 @@ function buildBundleScenes(
   schedule: Schedule,
   flowManifests: Map<string, string>,
   diagramExports: Map<string, { svg: string; annotation_geometry?: import('./contracts.js').AnnotationGeometry[] }> = new Map(),
+  mediaExports: Map<string, string> = new Map(),
+  htmlDeckAdapter?: 'reveal' | 'marp',
 ): PlayerBundleScene[] {
   if (schedule.scenes?.length) {
     return schedule.scenes.map(scene => {
@@ -124,7 +133,34 @@ function buildBundleScenes(
           ...titleField,
         };
       }
+      if (scene.kind === 'media') {
+        const src = mediaExports.get(scene.media);
+        if (!src) {
+          throw new ProductionError('EXPORT_CAPABILITY', `Exported media asset missing for ${scene.media}.`, 3);
+        }
+        return {
+          id: scene.id,
+          kind: 'media' as const,
+          media: scene.media,
+          src,
+          start_ms: scene.start_ms,
+          end_ms: scene.end_ms,
+          ...titleField,
+        };
+      }
       if (scene.kind === 'slide') {
+        if (htmlDeckAdapter) {
+          return {
+            id: scene.id,
+            kind: 'html-deck' as const,
+            adapter: htmlDeckAdapter,
+            src: 'deck/index.html',
+            slide: scene.slide,
+            start_ms: scene.start_ms,
+            end_ms: scene.end_ms,
+            ...titleField,
+          };
+        }
         return {
           id: scene.id,
           kind: 'slidev' as const,
@@ -134,13 +170,24 @@ function buildBundleScenes(
           ...titleField,
         };
       }
-      throw new ProductionError('EXPORT_CAPABILITY', 'Standalone MP4 scenes are not supported in static export.', 3);
+      throw new ProductionError('EXPORT_CAPABILITY', 'Unsupported scene kind in static export.', 3);
     });
   }
   const slideActions = schedule.actions.filter(item => item.action.type === 'slide');
   return slideActions.map((item, index) => {
     const target = item.action.type === 'slide' ? item.action.target : '';
     const isSceneStart = item.id === `${item.scene}:slide`;
+    if (htmlDeckAdapter) {
+      return {
+        id: isSceneStart ? item.scene : `${item.scene} · ${target}`,
+        kind: 'html-deck' as const,
+        adapter: htmlDeckAdapter,
+        src: 'deck/index.html',
+        slide: target,
+        start_ms: item.start_ms,
+        end_ms: slideActions[index + 1]?.start_ms ?? schedule.duration_ms,
+      };
+    }
     return {
       id: isSceneStart ? item.scene : `${item.scene} · ${target}`,
       kind: 'slidev' as const,
@@ -196,18 +243,20 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
   options.progress?.(format === 'web' ? 'Validating storyboard for static web export' : 'Validating storyboard and Slidev deck');
   const story = await loadStoryboard(source);
 
-  requireCondition(
-    !hasStandaloneMedia(story),
-    'EXPORT_CAPABILITY',
-    'Standalone MP4 scenes are not supported in static export. Use slidevideo build for MP4 output.',
-    3,
-  );
-
   const deckAdapter = story.deck ? presentationAdapter(story.deck) : undefined;
   const isSlidevDeck = deckAdapter?.id === 'slidev';
   const isWebAppDeck = deckAdapter?.id === 'webapp';
+  const htmlDeckAdapter: 'reveal' | 'marp' | undefined =
+    deckAdapter?.id === 'reveal' || deckAdapter?.id === 'marp' ? deckAdapter.id : undefined;
+  const isHtmlDeck = Boolean(htmlDeckAdapter);
 
   if (format === 'slidev') {
+    requireCondition(
+      !hasStandaloneMedia(story),
+      'EXPORT_CAPABILITY',
+      'Standalone MP4 scenes are not supported in Slidev export. Use slidevideo export --web or slidevideo build.',
+      3,
+    );
     requireCondition(
       Boolean(story.deck) && (hasSlideScenes(story) || hasFlowScenes(story)),
       'EXPORT_CAPABILITY',
@@ -217,22 +266,35 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
     requireCondition(
       isSlidevDeck,
       'EXPORT_CAPABILITY',
-      `Adapter ${deckAdapter?.id ?? 'unknown'} is not supported by Slidev static export. Use slidevideo build for MP4 output.`,
+      `Adapter ${deckAdapter?.id ?? 'unknown'} is not supported by Slidev static export. Use slidevideo export --web or slidevideo build.`,
       3,
     );
   } else {
     if (deckAdapter) {
       requireCondition(
-        isSlidevDeck || isWebAppDeck,
+        isSlidevDeck || isWebAppDeck || isHtmlDeck,
         'EXPORT_CAPABILITY',
         `Adapter ${deckAdapter.id} is not supported by static web export. Use slidevideo build for MP4 output.`,
         3,
       );
     }
+    if (isSlidevDeck) {
+      requireCondition(
+        !hasStandaloneMedia(story),
+        'EXPORT_CAPABILITY',
+        'Standalone MP4 scenes combined with a Slidev deck are not yet supported in static web export. Use slidevideo build for MP4 output.',
+        3,
+      );
+    }
     requireCondition(
-      (isSlidevDeck && hasSlideScenes(story)) || hasFlowScenes(story) || hasCardScenes(story) || hasDiagramScenes(story) || isWebAppDeck,
+      ((isSlidevDeck || isHtmlDeck) && hasSlideScenes(story))
+        || hasFlowScenes(story)
+        || hasCardScenes(story)
+        || hasDiagramScenes(story)
+        || hasStandaloneMedia(story)
+        || isWebAppDeck,
       'EXPORT_CAPABILITY',
-      'Static web export requires a Slidev (.md) deck, Playwright flow scenes, card scenes, or diagram scenes.',
+      'Static web export requires a Slidev, Reveal.js, or Marp deck, Playwright flow scenes, card scenes, diagram scenes, or standalone media scenes.',
       3,
     );
   }
@@ -248,7 +310,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
   }
 
   let inspection: PresentationInspection | undefined;
-  if (isSlidevDeck && deckAdapter) {
+  if ((isSlidevDeck || isHtmlDeck) && deckAdapter) {
     inspection = await deckAdapter.inspect(story.deck!);
     if (hasSlideScenes(story)) {
       await deckAdapter.validate(story, inspection, { viewport });
@@ -316,14 +378,8 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
         }
       : undefined;
     const schedule = await resolveTiming(story, speech, verifiedSpeech, timingOptions);
-    requireCondition(
-      !hasStandaloneMediaSchedule(schedule),
-      'EXPORT_CAPABILITY',
-      'Standalone MP4 scenes are not supported in static export.',
-      3,
-    );
 
-    if (isSlidevDeck && deckAdapter && inspection && hasSlideScenes(story)) {
+    if ((isSlidevDeck || isHtmlDeck) && deckAdapter && inspection && hasSlideScenes(story)) {
       const deckProjection = flowIds.length ? projectDeckSchedule(story, schedule) : undefined;
       if (deckProjection) {
         await deckAdapter.validate(deckProjection.storyboard, inspection, { viewport, schedule: deckProjection.schedule });
@@ -378,7 +434,74 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
         await mkdir(join(stageDir, 'runtime'), { recursive: true });
         await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
         await copyFile(packagePath('dist', 'branding-paint.js'), join(stageDir, 'runtime', 'branding-paint.js'));
+        await copyFile(packagePath('dist', 'browser-stage.js'), join(stageDir, 'runtime', 'browser-stage.js'));
         await copyFile(packagePath('dist', 'companion-ui.js'), join(stageDir, 'runtime', 'companion-ui.js'));
+        if (isHtmlDeck && htmlDeckAdapter && story.deck) {
+          options.progress?.(`Bundling static ${htmlDeckAdapter} deck`);
+          const deckOutDir = join(stageDir, 'deck');
+          await mkdir(deckOutDir, { recursive: true });
+          const rawDeckPath = resolve(story.deck);
+          const rawDeckDir = dirname(rawDeckPath);
+          const rawSource = await readFile(rawDeckPath, 'utf8');
+          const renderedHtml = htmlDeckAdapter === 'marp'
+            ? await compileMarpHtml(rawDeckPath)
+            : rawSource;
+          const usesDiagrams = renderedHtml.includes('<slidevideo-diagram');
+          let diagramRuntime: StaticHtmlDeckDiagramRuntime | undefined;
+          if (usesDiagrams) {
+            await copyFile(packagePath('dist', 'diagram-element.js'), join(stageDir, 'runtime', 'diagram-element.js'));
+            let mermaidPath: string | undefined;
+            let excalidrawBundle: { path: string; isModule: boolean } | undefined;
+            try { mermaidPath = resolveMermaidBundle(rawDeckDir); } catch {}
+            try { excalidrawBundle = resolveExcalidrawBundle(rawDeckDir); } catch {}
+            if (mermaidPath || excalidrawBundle) {
+              await mkdir(join(stageDir, 'runtime', 'vendor'), { recursive: true });
+            }
+            if (mermaidPath) {
+              await copyFile(mermaidPath, join(stageDir, 'runtime', 'vendor', 'mermaid.js'));
+            }
+            if (excalidrawBundle) {
+              await copyFile(excalidrawBundle.path, join(stageDir, 'runtime', 'vendor', 'excalidraw.js'));
+            }
+            diagramRuntime = {
+              hasMermaid: Boolean(mermaidPath),
+              mermaidIsModule: Boolean(mermaidPath?.endsWith('.mjs')),
+              hasExcalidraw: Boolean(excalidrawBundle),
+              excalidrawIsModule: Boolean(excalidrawBundle?.isModule),
+            };
+          }
+          const canonicalDeckDir = await realpath(rawDeckDir);
+          const bridgedHtml = rebaseRootRelativeDeckUrls(
+            injectStaticHtmlDeckBridge(renderedHtml, htmlDeckAdapter, diagramRuntime),
+            'index.html',
+            canonicalDeckDir,
+          );
+          await writeFile(join(deckOutDir, 'index.html'), bridgedHtml, 'utf8');
+          const textAssetExts = new Set(['.css', '.js', '.mjs', '.html', '.htm', '.svg']);
+          const discovered = discoverDeckAssetFiles(rawDeckPath, rawSource);
+          for (const assetPath of discovered.slice(1)) {
+            const rel = relative(rawDeckDir, assetPath);
+            if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue;
+            const normalizedRel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+            if (normalizedRel.toLowerCase() === 'index.html') continue;
+            let canonicalAsset: string;
+            try {
+              canonicalAsset = await realpath(assetPath);
+            } catch {
+              continue;
+            }
+            const canonicalRel = relative(canonicalDeckDir, canonicalAsset);
+            if (!canonicalRel || canonicalRel.startsWith('..') || isAbsolute(canonicalRel)) continue;
+            const dest = join(deckOutDir, rel);
+            await mkdir(dirname(dest), { recursive: true });
+            if (textAssetExts.has(extname(canonicalAsset).toLowerCase())) {
+              const assetText = await readFile(canonicalAsset, 'utf8');
+              await writeFile(dest, rebaseRootRelativeDeckUrls(assetText, rel, canonicalDeckDir), 'utf8');
+            } else {
+              await copyFile(canonicalAsset, dest);
+            }
+          }
+        }
       }
       bundleDir = join(stageDir, 'slidevideo');
       await mkdir(bundleDir, { recursive: true });
@@ -469,6 +592,22 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
           svg: `diagrams/${filename}`,
           ...(rendered.annotation_geometry.length ? { annotation_geometry: rendered.annotation_geometry } : {}),
         });
+      }
+    }
+
+    const mediaExports = new Map<string, string>();
+    if (hasStandaloneMedia(story)) {
+      const mediaDir = join(bundleDir, 'media');
+      const mediaById = new Map(story.media.map(item => [item.id, item]));
+      for (const scene of schedule.scenes ?? []) {
+        if (scene.kind !== 'media' || mediaExports.has(scene.media)) continue;
+        const decl = mediaById.get(scene.media);
+        if (!decl) continue;
+        await mkdir(mediaDir, { recursive: true });
+        const ext = extname(decl.src).toLowerCase() || '.mp4';
+        const filename = `${safeFileSegment(decl.id)}${ext}`;
+        await copyFile(decl.src, join(mediaDir, filename));
+        mediaExports.set(decl.id, `media/${filename}`);
       }
     }
 
@@ -616,10 +755,25 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
                   ...titleField,
                 };
               }
-              throw new ProductionError('EXPORT_CAPABILITY', 'Standalone MP4 scenes are not supported in static export.', 3);
+              if (scene.kind === 'media') {
+                const src = mediaExports.get(scene.media);
+                if (!src) {
+                  throw new ProductionError('EXPORT_CAPABILITY', `Exported media asset missing for ${scene.media}.`, 3);
+                }
+                return {
+                  id: scene.id,
+                  kind: 'media' as const,
+                  media: scene.media,
+                  src,
+                  start_ms: scene.start_ms,
+                  end_ms: scene.end_ms,
+                  ...titleField,
+                };
+              }
+              throw new ProductionError('EXPORT_CAPABILITY', 'Unsupported scene kind in static export.', 3);
             })
-          : buildBundleScenes(bundleSchedule, flowManifests, diagramExports).map(scene => {
-              if (scene.kind === 'webapp-keyframes' || scene.kind === 'card' || scene.kind === 'diagram') return scene;
+          : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, htmlDeckAdapter).map(scene => {
+              if (scene.kind === 'webapp-keyframes' || scene.kind === 'card' || scene.kind === 'diagram' || scene.kind === 'media' || scene.kind === 'html-deck') return scene;
               return {
                 id: scene.id,
                 kind: 'webapp-keyframes' as const,
@@ -630,7 +784,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
                 end_ms: scene.end_ms,
               };
             }))
-      : buildBundleScenes(bundleSchedule, flowManifests, diagramExports);
+      : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, htmlDeckAdapter);
 
     const chapters = buildPlayerChapters(story, bundleSchedule, speech.assets, { inspection });
     const bundle: PlayerBundle = {
@@ -639,7 +793,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
       generated_at: new Date().toISOString(),
       viewport,
       duration_ms: bundleSchedule.duration_ms,
-      ...(isSlidevDeck && inspection ? {
+      ...((isSlidevDeck || isHtmlDeck) && inspection ? {
         deck: {
           file: basename(story.deck!),
           slides: inspection.slides.map(slide => ({
@@ -665,7 +819,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
 
     await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
 
-    const managedEntries = new Set(['audio', 'overlays', 'branding', 'fonts', 'flows', 'diagrams', 'captions.vtt', 'bundle.json']);
+    const managedEntries = new Set(['audio', 'media', 'overlays', 'branding', 'fonts', 'flows', 'diagrams', 'captions.vtt', 'bundle.json']);
     const outputExists = await stat(outputDir).then(() => true, () => false);
     if (outputExists) {
       if (format === 'slidev') {

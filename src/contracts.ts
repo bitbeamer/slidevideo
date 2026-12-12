@@ -561,6 +561,8 @@ export type RunManifest = {
 };
 export type PlayerBundleScene =
   | { id: string; kind: 'slidev'; slide: string; start_ms: number; end_ms: number; title?: string }
+  | { id: string; kind: 'html-deck'; adapter: 'reveal' | 'marp'; src: string; slide: string; start_ms: number; end_ms: number; title?: string }
+  | { id: string; kind: 'media'; media: string; src: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'webapp-keyframes'; flow: string; beat: string; manifest: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'card'; card: CardSpec; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'diagram'; diagram: string; svg: string; theme?: DiagramTheme; annotation_geometry?: AnnotationGeometry[]; start_ms: number; end_ms: number; title?: string };

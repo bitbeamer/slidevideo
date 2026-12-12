@@ -223,9 +223,21 @@ body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 #stage-content { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 #zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
 #frame-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+#media-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#deck-frame { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
 #card-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+#hero-play { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 0; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 70%); color: #f8fafc; cursor: pointer; padding: 24px; transition: background 0.16s ease; }
+#hero-play:hover { background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%); }
+#hero-play .hero-circle { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #2563eb; color: #ffffff; font-size: 28px; padding-left: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.14s ease; }
+#hero-play:hover .hero-circle { transform: scale(1.06); }
+#hero-play .hero-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
+#hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+#hero-dur { font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
 #diagram-container { display: none; position: absolute; inset: 0; box-sizing: border-box; align-items: center; justify-content: center; }
 #diagram-container svg { width: 100%; height: 100%; display: block; }
+#overlay-spotlight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay-blend-layers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay-blend-layers canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #overlay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #cursor-wrap { position: absolute; pointer-events: none; z-index: 3; display: none; }
 #cursor-ripple { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 999px; border: 3px solid #785cbe; pointer-events: none; display: none; }
@@ -260,8 +272,12 @@ body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
       <div id="stage-content">
         <div id="zoom-layer">
           <img id="frame-img" alt="">
+          <video id="media-video" playsinline preload="metadata"></video>
+          <iframe id="deck-frame" title="Presentation slides"></iframe>
           <canvas id="card-canvas"></canvas>
           <div id="diagram-container"></div>
+          <canvas id="overlay-spotlight-canvas"></canvas>
+          <div id="overlay-blend-layers"></div>
           <canvas id="overlay-canvas"></canvas>
           <div id="cursor-wrap" aria-hidden="true">
             <span id="cursor-ripple"></span>
@@ -273,6 +289,7 @@ body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
       </div>
       <canvas id="branding-canvas" aria-hidden="true"></canvas>
       <div id="overlays-layer" aria-hidden="true"></div>
+      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">▶</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
     </div>
     <div id="banner" role="status"></div>
     <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
@@ -298,7 +315,8 @@ body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
     </select>
     <button id="cc-btn" type="button" class="sv-btn sv-btn-on" aria-pressed="true" title="Toggle captions">CC</button>
     <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle companion panel (T)">Companion</button>
-    <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute">🔊</button>
+    <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute (M)">🔊</button>
+    <button id="share-btn" type="button" class="sv-btn" aria-label="Copy timestamped link" title="Copy timestamped link">🔗</button>
     <button id="fs-stage-btn" type="button" class="sv-btn" aria-label="Slides-only fullscreen" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button>
     <button id="fs-btn" type="button" class="sv-btn" aria-label="Fullscreen player and companion" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Full</button>
   </div>
@@ -318,6 +336,7 @@ export function buildFlowWebPlayerScript(): string {
   cameraEffects,
   cameraPaint,
   findTargetGeometry,
+  geometryRequests,
   groupEffectsByBlend,
   hasActiveArrow,
   hasActiveLaser,
@@ -341,6 +360,7 @@ import {
   paintBrandingChrome,
   paintCard,
 } from './runtime/branding-paint.js';
+import { extractNormalizedText } from './runtime/browser-stage.js';
 import {
   activeChapterAt,
   createCompanionPanel,
@@ -354,7 +374,209 @@ const bundleBase = new URL('./', bundleUrl).toString();
 const stageEl = document.getElementById('stage');
 const stageContent = document.getElementById('stage-content');
 const frameImg = document.getElementById('frame-img');
+const mediaVideo = document.getElementById('media-video');
+const deckFrame = document.getElementById('deck-frame');
+const heroPlayBtn = document.getElementById('hero-play');
+const heroTitleEl = document.getElementById('hero-title');
+const heroDurEl = document.getElementById('hero-dur');
+const shareBtn = document.getElementById('share-btn');
 const cardCanvas = document.getElementById('card-canvas');
+let activeMediaSrc = '';
+let pendingMediaSeekSec = null;
+let bufferingMedia = false;
+let mediaLoadFailed = false;
+let mediaAudioCtx = null;
+let mediaGainNode = null;
+let activeDeckSrc = '';
+let lastDeckStepKey = '';
+let deckFrameLoaded = false;
+let hasInteracted = false;
+const audioPromises = new Map();
+const prefetchedFrames = new Set();
+let lastPrefetchSceneId = '';
+
+function resumeFromMediaBuffer() {
+  if (bufferingMedia && (mediaLoadFailed || (mediaVideo.readyState >= 3 && !mediaVideo.seeking))) {
+    bufferingMedia = false;
+    lastTick = performance.now();
+    if (status === 'playing') syncAudio(true);
+  }
+  if (bundle) render();
+}
+
+mediaVideo.addEventListener('loadedmetadata', () => {
+  if (pendingMediaSeekSec !== null && mediaVideo.readyState >= 1) {
+    mediaVideo.currentTime = pendingMediaSeekSec;
+    pendingMediaSeekSec = null;
+  }
+  resumeFromMediaBuffer();
+});
+mediaVideo.addEventListener('loadeddata', resumeFromMediaBuffer);
+mediaVideo.addEventListener('canplay', resumeFromMediaBuffer);
+mediaVideo.addEventListener('playing', resumeFromMediaBuffer);
+mediaVideo.addEventListener('seeked', resumeFromMediaBuffer);
+mediaVideo.addEventListener('waiting', () => {
+  if (status !== 'playing' || mediaLoadFailed || !bundle) return;
+  const sc = activeSceneAt(elapsedMs);
+  if (sc?.kind !== 'media') return;
+  const ps = mediaPlayAt(sc.id, elapsedMs);
+  if (ps && !ps.frozen) {
+    bufferingMedia = true;
+    syncAudio(true);
+  }
+});
+mediaVideo.addEventListener('error', () => {
+  mediaLoadFailed = true;
+  resumeFromMediaBuffer();
+});
+
+function setMediaAudioGain(shouldMute, vol) {
+  const targetGain = shouldMute ? 0 : Math.max(0, vol);
+  if (targetGain > 1 && !mediaGainNode) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      try {
+        mediaAudioCtx = new AudioCtx();
+        const source = mediaAudioCtx.createMediaElementSource(mediaVideo);
+        mediaGainNode = mediaAudioCtx.createGain();
+        source.connect(mediaGainNode);
+        mediaGainNode.connect(mediaAudioCtx.destination);
+      } catch {
+        mediaAudioCtx = null;
+        mediaGainNode = null;
+      }
+    }
+  }
+  if (mediaGainNode) {
+    if (mediaAudioCtx?.state === 'suspended' && !shouldMute) mediaAudioCtx.resume().catch(() => {});
+    mediaVideo.muted = shouldMute;
+    mediaVideo.volume = 1;
+    mediaGainNode.gain.value = targetGain;
+  } else {
+    mediaVideo.muted = shouldMute;
+    mediaVideo.volume = Math.max(0, Math.min(1, targetGain));
+  }
+}
+
+function measureHtmlDeckGeometry(scene, ms) {
+  const doc = deckFrame.contentDocument;
+  const win = deckFrame.contentWindow;
+  if (!doc || !win || !bundle) return [];
+  const vw = win.innerWidth || deckFrame.clientWidth || bundle.viewport.width;
+  const vh = win.innerHeight || deckFrame.clientHeight || bundle.viewport.height;
+  if (vw <= 0 || vh <= 0) return [];
+  const toNorm = rect => ({
+    x: rect.left / vw,
+    y: rect.top / vh,
+    width: rect.width / vw,
+    height: rect.height / vh,
+  });
+  const activeSlide = scene.adapter === 'marp'
+    ? (doc.querySelector('.marpit > svg[data-marpit-svg].sv-active, .marpit > section.sv-active') || doc.body)
+    : (doc.querySelector('.reveal .slides section.present:not(.stack)') || doc.body);
+  const contentRect = { x: 0, y: 0, width: bundle.viewport.width, height: bundle.viewport.height };
+  const requests = geometryRequests({
+    annotations: (bundle.schedule?.annotations ?? []).filter(a => a.scene === scene.id),
+    camera: (bundle.schedule?.camera ?? []).filter(c => c.scene === scene.id),
+  });
+  const results = [];
+  for (const req of requests) {
+    const t = req.target;
+    const fragments = [];
+    if (t.type === 'slide') {
+      fragments.push({ x: 0, y: 0, width: 1, height: 1 });
+    } else if (t.type === 'region') {
+      fragments.push({ x: t.x, y: t.y, width: t.width, height: t.height });
+    } else if (t.type === 'element') {
+      try {
+        const matches = Array.from(activeSlide.querySelectorAll(t.selector));
+        const el = matches[(t.occurrence ?? 1) - 1] || matches[0];
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
+        }
+      } catch {}
+    } else if (t.type === 'text') {
+      const containerSelector = typeof t.container === 'string'
+        ? t.container
+        : (t.container?.type === 'element' ? t.container.selector : '');
+      const containerOccurrence = typeof t.container === 'object' && t.container?.type === 'element'
+        ? (t.container.occurrence ?? 1)
+        : 1;
+      let root = activeSlide;
+      if (containerSelector) {
+        try {
+          const containerMatches = Array.from(activeSlide.querySelectorAll(containerSelector));
+          root = containerMatches[containerOccurrence - 1] || containerMatches[0] || activeSlide;
+        } catch {
+          root = activeSlide;
+        }
+      }
+      const needle = (t.text || '').trim().replace(/\\s+/g, ' ');
+      if (needle) {
+        const { text: norm, map } = extractNormalizedText(root);
+        const matches = [];
+        let pos = norm.indexOf(needle);
+        while (pos >= 0) {
+          matches.push(pos);
+          pos = norm.indexOf(needle, pos + 1);
+        }
+        const matchPos = matches[(t.occurrence ?? 1) - 1];
+        if (matchPos !== undefined) {
+          let startIdx = matchPos + (t.slice?.start ?? 0);
+          let endIdx = matchPos + (t.slice?.end ?? needle.length);
+          while (startIdx < endIdx && norm[startIdx] === ' ') startIdx++;
+          while (endIdx > startIdx && norm[endIdx - 1] === ' ') endIdx--;
+          if (startIdx < endIdx && endIdx <= map.length) {
+            const runs = [];
+            const addNodeSlice = (node, start, end) => {
+              if (start >= end) return;
+              const prev = runs[runs.length - 1];
+              if (prev && prev.node === node && end >= prev.end) {
+                prev.end = Math.max(prev.end, end);
+              } else {
+                runs.push({ node, start, end });
+              }
+            };
+            for (let i = startIdx; i < endIdx; i++) {
+              const span = map[i];
+              if (span.startNode === span.endNode) {
+                addNodeSlice(span.startNode, span.startOffset, span.endOffset);
+              } else if (norm[i] !== ' ') {
+                addNodeSlice(span.startNode, span.startOffset, span.startNode.data.length);
+                addNodeSlice(span.endNode, 0, span.endOffset);
+              }
+            }
+            const range = doc.createRange();
+            for (const run of runs) {
+              range.setStart(run.node, run.start);
+              range.setEnd(run.node, run.end);
+              for (const r of Array.from(range.getClientRects())) {
+                if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
+              }
+            }
+          }
+        }
+      }
+    }
+    if (fragments.length) {
+      results.push({
+        key: req.key,
+        target: t,
+        scene: req.scene,
+        slide: req.slide,
+        visit: req.visit,
+        click: req.click,
+        start_ms: req.start_ms,
+        end_ms: req.end_ms,
+        viewport: bundle.viewport,
+        content: contentRect,
+        fragments,
+      });
+    }
+  }
+  return results;
+}
 const cardCtx = cardCanvas.getContext('2d');
 const diagramContainer = document.getElementById('diagram-container');
 const diagramSvgCache = new Map();
@@ -376,8 +598,50 @@ function ensureCardSpotlightScratch(w, h) {
 const brandingCanvas = document.getElementById('branding-canvas');
 const brandingCtx = brandingCanvas.getContext('2d');
 const zoomLayer = document.getElementById('zoom-layer');
+const spotlightCanvas = document.getElementById('overlay-spotlight-canvas');
+const spotlightCtx = spotlightCanvas.getContext('2d');
+const blendLayersHost = document.getElementById('overlay-blend-layers');
+const blendLayerPool = [];
 const canvas = document.getElementById('overlay-canvas');
 const ctx = canvas.getContext('2d');
+function resetOverlayCanvases(w, h) {
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+  if (spotlightCanvas.width !== w) spotlightCanvas.width = w;
+  if (spotlightCanvas.height !== h) spotlightCanvas.height = h;
+  spotlightCtx.clearRect(0, 0, w, h);
+  for (const layer of blendLayerPool) {
+    layer.canvas.style.display = 'none';
+  }
+}
+function paintOverlayEffects(effects, ms) {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (hasActiveSpotlight(effects, ms)) paintSpotlightMask(spotlightCtx, effects, ms);
+  const groups = groupEffectsByBlend(effects, ms);
+  for (let i = 0; i < groups.length; i++) {
+    const group = groups[i];
+    let layer = blendLayerPool[i];
+    if (!layer) {
+      const layerCanvas = document.createElement('canvas');
+      blendLayersHost.appendChild(layerCanvas);
+      layer = { canvas: layerCanvas, ctx: layerCanvas.getContext('2d') };
+      blendLayerPool.push(layer);
+    }
+    if (layer.canvas.width !== w) layer.canvas.width = w;
+    if (layer.canvas.height !== h) layer.canvas.height = h;
+    layer.ctx.clearRect(0, 0, w, h);
+    layer.canvas.style.mixBlendMode = group.blend === 'darken' ? 'darken' : 'normal';
+    layer.canvas.style.display = 'block';
+    layer.ctx.save();
+    paintPrimitives(layer.ctx, group.primitives, { backdrop: false });
+    layer.ctx.restore();
+  }
+  if (hasActiveArrow(effects, ms)) paintArrows(ctx, effects, ms);
+  if (hasActiveStamp(effects, ms)) paintStamps(ctx, effects, ms);
+  if (hasActiveLaser(effects, ms)) paintLasers(ctx, effects, ms);
+}
 const cursorWrap = document.getElementById('cursor-wrap');
 const cursorRipple = document.getElementById('cursor-ripple');
 const cursorPath = document.getElementById('cursor-path');
@@ -409,8 +673,10 @@ let brandingLogo = undefined;
 let lastBrandingScene = undefined;
 const flowManifests = new Map();
 const audioElements = new Map();
+const failedAudio = new Set();
 const overlayNodes = new Map();
 let status = 'loading';
+let bufferingAudio = false;
 let elapsedMs = 0;
 function applyPlaybackRate(raw) {
   const parsed = Number(raw);
@@ -659,11 +925,59 @@ function cardEffectsAt(sceneId, ms) {
 }
 
 function syncAudio(playing) {
-  if (!bundle) return;
+  if (!bundle) return false;
+  if (!playing) {
+    bufferingAudio = false;
+    for (const cue of bundle.audio) {
+      const el = audioElements.get(cue.src);
+      if (el && !el.paused) el.pause();
+    }
+    return false;
+  }
+  if (bufferingMedia) {
+    for (const cue of bundle.audio) {
+      const el = audioElements.get(cue.src);
+      if (el && !el.paused) el.pause();
+    }
+    return true;
+  }
+  let needsBuffer = false;
   for (const cue of bundle.audio) {
+    const active = elapsedMs >= cue.start_ms && elapsedMs < cue.end_ms;
+    if (active && !audioElements.has(cue.src) && !failedAudio.has(cue.src)) {
+      needsBuffer = true;
+      ensureAudioCue(cue.src)
+        .then(() => {
+          if (status === 'playing') {
+            syncAudio(true);
+            render();
+          }
+        })
+        .catch(() => {
+          failedAudio.add(cue.src);
+          if (status === 'playing') {
+            syncAudio(true);
+            render();
+          }
+        });
+    }
+  }
+  if (needsBuffer) {
+    bufferingAudio = true;
+    for (const cue of bundle.audio) {
+      const el = audioElements.get(cue.src);
+      if (el && !el.paused) el.pause();
+    }
+    return true;
+  }
+  if (bufferingAudio) {
+    bufferingAudio = false;
+    lastTick = performance.now();
+  }
+  for (const cue of bundle.audio) {
+    const active = elapsedMs >= cue.start_ms && elapsedMs < cue.end_ms;
     const el = audioElements.get(cue.src);
     if (!el) continue;
-    const active = playing && elapsedMs >= cue.start_ms && elapsedMs < cue.end_ms;
     el.muted = muted;
     el.playbackRate = playbackRate;
     if (active) {
@@ -678,6 +992,119 @@ function syncAudio(playing) {
       el.pause();
     }
   }
+  return false;
+}
+
+function ensureAudioCue(src) {
+  if (audioElements.has(src)) return Promise.resolve(audioElements.get(src));
+  let pending = audioPromises.get(src);
+  if (!pending) {
+    pending = fetch(assetUrl(src))
+      .then(res => {
+        if (!res.ok) throw new Error(\`Narration audio unavailable: \${src}\`);
+        return res.blob();
+      })
+      .then(blob => {
+        const blobUrl = URL.createObjectURL(blob);
+        const audio = new Audio(blobUrl);
+        audio.preload = 'auto';
+        audioElements.set(src, audio);
+        return audio;
+      })
+      .catch(err => {
+        audioPromises.delete(src);
+        throw err;
+      });
+    audioPromises.set(src, pending);
+  }
+  return pending;
+}
+
+function ensureFrameImage(src) {
+  if (prefetchedFrames.has(src)) return Promise.resolve();
+  prefetchedFrames.add(src);
+  return new Promise(resolveImg => {
+    const img = new Image();
+    img.onload = () => {
+      if (typeof img.decode === 'function') img.decode().catch(() => {}).finally(resolveImg);
+      else resolveImg();
+    };
+    img.onerror = () => resolveImg();
+    img.src = assetUrl(src);
+  });
+}
+
+function prefetchAround(ms) {
+  if (!bundle?.scenes?.length) return;
+  const active = activeSceneAt(ms);
+  const activeIdx = active ? bundle.scenes.findIndex(s => s.id === active.id) : 0;
+  const startIdx = Math.max(0, activeIdx);
+  const endIdx = Math.min(bundle.scenes.length - 1, startIdx + 2);
+  const windowStart = bundle.scenes[startIdx].start_ms;
+  const windowEnd = bundle.scenes[endIdx].end_ms;
+  for (const cue of bundle.audio ?? []) {
+    if (cue.end_ms >= windowStart && cue.start_ms <= windowEnd) {
+      ensureAudioCue(cue.src).catch(() => {});
+    }
+  }
+  for (let i = startIdx; i <= endIdx; i++) {
+    const sc = bundle.scenes[i];
+    if (sc.kind === 'webapp-keyframes') {
+      const manifest = flowManifests.get(sc.manifest);
+      if (manifest) {
+        for (const frame of manifest.frames ?? []) {
+          if (frame.at_ms >= sc.start_ms && frame.at_ms <= sc.end_ms) {
+            void ensureFrameImage(frame.src);
+          }
+        }
+      }
+    }
+  }
+}
+
+function deckStateAt(ms) {
+  const slides = bundle?.deck?.slides ?? [];
+  const slideIndexById = new Map(slides.map(s => [s.id, s.index]));
+  let slideIdx = 1;
+  let click = 0;
+  for (const item of bundle?.schedule?.actions ?? []) {
+    if (item.start_ms > ms) break;
+    if (item.action.type === 'slide') {
+      const target = item.action.target;
+      slideIdx = slideIndexById.get(target) ?? (Number(target.replace(/^slide-/, '')) || slideIdx);
+      click = 0;
+    } else if (item.action.type === 'reveal') {
+      click = item.action.click;
+    }
+  }
+  return { index: slideIdx, click };
+}
+
+function mediaPlayAt(sceneId, ms) {
+  let active = null;
+  let first = null;
+  for (const item of bundle?.schedule?.actions ?? []) {
+    if (item.scene !== sceneId || item.action.type !== 'play') continue;
+    if (!first) first = item;
+    if (ms >= item.start_ms && ms <= item.end_ms) {
+      active = item;
+      break;
+    }
+    if (item.start_ms <= ms) active = item;
+  }
+  const chosen = active ?? first;
+  if (!chosen) return null;
+  const rate = chosen.action.rate ?? 1;
+  const trimStart = chosen.action.trim_start_ms ?? 0;
+  const offset = Math.max(0, Math.min(ms, chosen.end_ms) - chosen.start_ms);
+  const frozen = ms < chosen.start_ms || ms > chosen.end_ms;
+  return {
+    sourceSec: (trimStart + offset * rate) / 1000,
+    rate,
+    audio: chosen.action.audio ?? 'source',
+    volume: chosen.action.volume ?? 1,
+    frozen,
+  };
 }
 
 function postState(force = false) {
@@ -702,11 +1129,26 @@ function postEvent(eventName, detail) {
   window.parent.postMessage({ type: 'slidevideo-embed-event', event: eventName, detail }, '*');
 }
 
+let resizeRenderRaf = 0;
+function scheduleLayoutRender() {
+  if (!bundle) return;
+  if (resizeRenderRaf) cancelAnimationFrame(resizeRenderRaf);
+  resizeRenderRaf = requestAnimationFrame(() => {
+    resizeRenderRaf = 0;
+    if (bundle) render();
+  });
+}
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(scheduleLayoutRender).observe(stageEl);
+}
+window.addEventListener('resize', scheduleLayoutRender);
+
 function setPanelOpen(next) {
   panelOpen = Boolean(next);
   workspaceEl.classList.toggle('panel-open', panelOpen);
   trBtn.classList.toggle('sv-btn-on', panelOpen);
   trBtn.setAttribute('aria-pressed', String(panelOpen));
+  scheduleLayoutRender();
 }
 
 function jumpChapter(delta) {
@@ -731,6 +1173,24 @@ function render() {
   trBtn.setAttribute('aria-pressed', String(panelOpen));
 
   const scene = activeSceneAt(elapsedMs);
+  if (scene && scene.id !== lastPrefetchSceneId) {
+    lastPrefetchSceneId = scene.id;
+    prefetchAround(elapsedMs);
+  }
+  const showHero = status === 'ready' && !hasInteracted && elapsedMs === 0;
+  if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
+  if (!scene || scene.kind !== 'media') {
+    mediaVideo.style.display = 'none';
+    if (!mediaVideo.paused) mediaVideo.pause();
+    if (bufferingMedia) {
+      bufferingMedia = false;
+      lastTick = performance.now();
+      if (status === 'playing') syncAudio(true);
+    }
+  }
+  if (!scene || scene.kind !== 'html-deck') {
+    deckFrame.style.display = 'none';
+  }
   const activeCh = activeChapterAt(chapters, elapsedMs);
   if (activeCh) {
     const idx = chapters.findIndex(c => c.id === activeCh.id);
@@ -798,11 +1258,9 @@ function render() {
     const h = bundle.viewport.height;
     if (cardCanvas.width !== w) cardCanvas.width = w;
     if (cardCanvas.height !== h) cardCanvas.height = h;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
+    resetOverlayCanvases(w, h);
     cardCtx.clearRect(0, 0, w, h);
     paintCard(cardCtx, bundle.viewport, scene.card, bundle.branding, brandingLogo, measureText);
-    ctx.clearRect(0, 0, w, h);
     const effects = cardEffectsAt(scene.id, elapsedMs);
     const view = activeViewTransform(effects, elapsedMs);
     if (view) {
@@ -823,6 +1281,134 @@ function render() {
       if (hasActiveStamp(effects, elapsedMs)) paintStamps(cardCtx, effects, elapsedMs);
       if (hasActiveLaser(effects, elapsedMs)) paintLasers(cardCtx, effects, elapsedMs);
     }
+  } else if (scene && scene.kind === 'media') {
+    frameImg.style.display = 'none';
+    cardCanvas.style.display = 'none';
+    diagramContainer.style.display = 'none';
+    cursorWrap.style.display = 'none';
+    mediaVideo.style.display = 'block';
+    const mediaUrl = assetUrl(scene.src);
+    if (activeMediaSrc !== mediaUrl) {
+      activeMediaSrc = mediaUrl;
+      mediaLoadFailed = false;
+      bufferingMedia = false;
+      mediaVideo.src = mediaUrl;
+    }
+    const playState = mediaPlayAt(scene.id, elapsedMs);
+    if (playState) {
+      const targetRate = Math.max(0.25, Math.min(4, playState.rate * playbackRate));
+      if (Math.abs(mediaVideo.playbackRate - targetRate) > 0.01) mediaVideo.playbackRate = targetRate;
+      const shouldMute = muted || playState.audio === 'muted' || playState.frozen;
+      setMediaAudioGain(shouldMute, playState.volume);
+      if (mediaVideo.readyState >= 1) {
+        pendingMediaSeekSec = null;
+        if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (status === 'playing' && !playState.frozen ? 0.3 : 0.06)) {
+          mediaVideo.currentTime = playState.sourceSec;
+        }
+      } else {
+        pendingMediaSeekSec = playState.sourceSec;
+      }
+      const needVideoBuffer = status === 'playing' && !playState.frozen && !mediaLoadFailed && (mediaVideo.readyState < 3 || mediaVideo.seeking);
+      if (needVideoBuffer) {
+        if (!bufferingMedia) {
+          bufferingMedia = true;
+          syncAudio(true);
+        }
+        if (!mediaVideo.paused) mediaVideo.pause();
+      } else {
+        if (bufferingMedia) {
+          bufferingMedia = false;
+          lastTick = performance.now();
+          if (status === 'playing') syncAudio(true);
+        }
+        if (status === 'playing' && !bufferingAudio && !playState.frozen) {
+          if (mediaVideo.paused) mediaVideo.play().catch(() => {});
+        } else if (!mediaVideo.paused) {
+          mediaVideo.pause();
+        }
+      }
+    } else {
+      bufferingMedia = false;
+      if (!mediaVideo.paused) mediaVideo.pause();
+    }
+    const w = bundle.viewport.width;
+    const h = bundle.viewport.height;
+    resetOverlayCanvases(w, h);
+    const effects = cardEffectsAt(scene.id, elapsedMs);
+    const view = activeViewTransform(effects, elapsedMs);
+    if (view) {
+      const { content: c, source: s, scale } = view;
+      zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
+    } else {
+      zoomLayer.style.transform = '';
+    }
+    if (effects.length) {
+      const needsDarkenBackdrop = effects.some(
+        eff => (eff.effect === 'highlight' || eff.effect === 'underline') && eff.appearance?.blend === 'darken',
+      );
+      let hasBackdrop = false;
+      if (needsDarkenBackdrop && mediaVideo.readyState >= 2 && mediaVideo.videoWidth > 0 && mediaVideo.videoHeight > 0) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+        const fitScale = Math.min(w / mediaVideo.videoWidth, h / mediaVideo.videoHeight);
+        const dw = mediaVideo.videoWidth * fitScale;
+        const dh = mediaVideo.videoHeight * fitScale;
+        ctx.drawImage(mediaVideo, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        hasBackdrop = true;
+      }
+      if (hasActiveSpotlight(effects, elapsedMs)) paintSpotlightMask(ctx, effects, elapsedMs);
+      for (const group of groupEffectsByBlend(effects, elapsedMs)) {
+        ctx.save();
+        ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over';
+        paintPrimitives(ctx, group.primitives, { backdrop: hasBackdrop });
+        ctx.restore();
+      }
+      if (hasActiveArrow(effects, elapsedMs)) paintArrows(ctx, effects, elapsedMs);
+      if (hasActiveStamp(effects, elapsedMs)) paintStamps(ctx, effects, elapsedMs);
+      if (hasActiveLaser(effects, elapsedMs)) paintLasers(ctx, effects, elapsedMs);
+    }
+  } else if (scene && scene.kind === 'html-deck') {
+    frameImg.style.display = 'none';
+    cardCanvas.style.display = 'none';
+    diagramContainer.style.display = 'none';
+    cursorWrap.style.display = 'none';
+    deckFrame.style.display = 'block';
+    const deckUrl = new URL(scene.src, location.href).toString();
+    if (activeDeckSrc !== deckUrl) {
+      activeDeckSrc = deckUrl;
+      deckFrameLoaded = false;
+      lastDeckStepKey = '';
+      deckFrame.onload = () => {
+        deckFrameLoaded = true;
+        const st = deckStateAt(elapsedMs);
+        lastDeckStepKey = \`\${st.index}:\${st.click}\`;
+        deckFrame.contentWindow?.postMessage({ type: 'slidevideo-html-deck-step', index: st.index, click: st.click }, '*');
+        render();
+      };
+      deckFrame.src = deckUrl;
+    } else if (deckFrameLoaded) {
+      const st = deckStateAt(elapsedMs);
+      const key = \`\${st.index}:\${st.click}\`;
+      if (key !== lastDeckStepKey) {
+        lastDeckStepKey = key;
+        deckFrame.contentWindow?.postMessage({ type: 'slidevideo-html-deck-step', index: st.index, click: st.click }, '*');
+      }
+    }
+    const w = bundle.viewport.width;
+    const h = bundle.viewport.height;
+    resetOverlayCanvases(w, h);
+    const htmlGeometry = deckFrameLoaded ? measureHtmlDeckGeometry(scene, elapsedMs) : [];
+    const effects = htmlGeometry.length
+      ? flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: htmlGeometry }, scene.id, elapsedMs)
+      : cardEffectsAt(scene.id, elapsedMs);
+    const view = activeViewTransform(effects, elapsedMs);
+    if (view) {
+      const { content: c, source: s, scale } = view;
+      zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
+    } else {
+      zoomLayer.style.transform = '';
+    }
+    if (effects.length) paintOverlayEffects(effects, elapsedMs);
   } else if (scene && scene.kind === 'diagram') {
     frameImg.style.display = 'none';
     cardCanvas.style.display = 'none';
@@ -854,9 +1440,7 @@ function render() {
     }
     const w = bundle.viewport.width;
     const h = bundle.viewport.height;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
-    ctx.clearRect(0, 0, w, h);
+    resetOverlayCanvases(w, h);
     const geometry = scene.annotation_geometry || [];
     const effects = flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: geometry }, scene.id, elapsedMs);
     const view = activeViewTransform(effects, elapsedMs);
@@ -866,18 +1450,7 @@ function render() {
     } else {
       zoomLayer.style.transform = '';
     }
-    if (effects.length) {
-      if (hasActiveSpotlight(effects, elapsedMs)) paintSpotlightMask(ctx, effects, elapsedMs);
-      for (const group of groupEffectsByBlend(effects, elapsedMs)) {
-        ctx.save();
-        ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over';
-        paintPrimitives(ctx, group.primitives, { backdrop: false });
-        ctx.restore();
-      }
-      if (hasActiveArrow(effects, elapsedMs)) paintArrows(ctx, effects, elapsedMs);
-      if (hasActiveStamp(effects, elapsedMs)) paintStamps(ctx, effects, elapsedMs);
-      if (hasActiveLaser(effects, elapsedMs)) paintLasers(ctx, effects, elapsedMs);
-    }
+    if (effects.length) paintOverlayEffects(effects, elapsedMs);
   } else if (scene && scene.kind === 'webapp-keyframes') {
     frameImg.style.display = 'block';
     cardCanvas.style.display = 'none';
@@ -891,9 +1464,7 @@ function render() {
       }
       const w = manifest.viewport.width;
       const h = manifest.viewport.height;
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-      ctx.clearRect(0, 0, w, h);
+      resetOverlayCanvases(w, h);
       const effects = flowEffectsAt(manifest, scene.id, elapsedMs);
       const view = activeViewTransform(effects, elapsedMs);
       if (view) {
@@ -902,18 +1473,7 @@ function render() {
       } else {
         zoomLayer.style.transform = '';
       }
-      if (effects.length) {
-        if (hasActiveSpotlight(effects, elapsedMs)) paintSpotlightMask(ctx, effects, elapsedMs);
-        for (const group of groupEffectsByBlend(effects, elapsedMs)) {
-          ctx.save();
-          ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over';
-          paintPrimitives(ctx, group.primitives, { backdrop: false });
-          ctx.restore();
-        }
-        if (hasActiveArrow(effects, elapsedMs)) paintArrows(ctx, effects, elapsedMs);
-        if (hasActiveStamp(effects, elapsedMs)) paintStamps(ctx, effects, elapsedMs);
-        if (hasActiveLaser(effects, elapsedMs)) paintLasers(ctx, effects, elapsedMs);
-      }
+      if (effects.length) paintOverlayEffects(effects, elapsedMs);
       const cursor = cursorStateAt(manifest, elapsedMs);
       if (cursor) {
         cursorWrap.style.display = 'block';
@@ -938,11 +1498,18 @@ function render() {
 
 function tick(now) {
   if (status !== 'playing') return;
+  if (bufferingAudio || bufferingMedia) {
+    lastTick = now;
+    rafId = requestAnimationFrame(tick);
+    return;
+  }
   const delta = Math.max(0, now - lastTick) * playbackRate;
   lastTick = now;
   elapsedMs = Math.min(bundle.duration_ms, elapsedMs + delta);
   if (elapsedMs >= bundle.duration_ms) {
     status = 'ended';
+    bufferingAudio = false;
+    bufferingMedia = false;
     syncAudio(false);
     render();
     postState(true);
@@ -955,9 +1522,11 @@ function tick(now) {
 
 function play() {
   if (!bundle) return;
+  hasInteracted = true;
   if (status === 'ended' || elapsedMs >= bundle.duration_ms) elapsedMs = 0;
   status = 'playing';
   lastTick = performance.now();
+  prefetchAround(elapsedMs);
   syncAudio(true);
   render();
   postState(true);
@@ -968,6 +1537,7 @@ function play() {
 function pause() {
   if (status !== 'playing') return;
   status = 'paused';
+  bufferingMedia = false;
   cancelAnimationFrame(rafId);
   syncAudio(false);
   render();
@@ -976,8 +1546,10 @@ function pause() {
 
 function seek(ms) {
   if (!bundle) return;
+  hasInteracted = true;
   elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(ms) || 0));
   if (status === 'ended' && elapsedMs < bundle.duration_ms) status = 'paused';
+  prefetchAround(elapsedMs);
   syncAudio(status === 'playing');
   render();
   postState(true);
@@ -1050,6 +1622,30 @@ fsBtn?.addEventListener('click', () => { void toggleFullscreenTarget(document.do
 fsStageBtn?.addEventListener('click', () => { void toggleFullscreenTarget(stageEl); });
 document.addEventListener('fullscreenchange', syncFsBtn);
 document.addEventListener('webkitfullscreenchange', syncFsBtn);
+heroPlayBtn?.addEventListener('click', () => play());
+shareBtn?.addEventListener('click', async () => {
+  const url = new URL(location.href);
+  const activeCh = activeChapterAt(chapters, elapsedMs);
+  if (activeCh) url.searchParams.set('scene', activeCh.id);
+  url.searchParams.set('t', String(Math.floor(elapsedMs / 1000)));
+  const text = url.toString();
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    const prev = shareBtn.textContent;
+    shareBtn.textContent = '✓';
+    setTimeout(() => { shareBtn.textContent = prev || '🔗'; }, 1400);
+  } catch {}
+});
 window.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target;
@@ -1059,6 +1655,10 @@ window.addEventListener('keydown', event => {
     event.preventDefault();
     status === 'playing' ? pause() : play();
   }
+  else if (event.key === 'ArrowLeft') { event.preventDefault(); seek(elapsedMs - 5000); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); seek(elapsedMs + 5000); }
+  else if (event.key === 'c' || event.key === 'C') { event.preventDefault(); captionsOn = !captionsOn; render(); }
+  else if (event.key === 'm' || event.key === 'M') { event.preventDefault(); muted = !muted; syncAudio(status === 'playing'); render(); postState(true); }
   else if (event.key === 'f' || event.key === 'F') { event.preventDefault(); void toggleFullscreenTarget(document.documentElement); }
   else if (event.key === 's' || event.key === 'S') { event.preventDefault(); void toggleFullscreenTarget(stageEl); }
   else if (event.key === 't' || event.key === 'T') { event.preventDefault(); setPanelOpen(!panelOpen); }
@@ -1069,7 +1669,12 @@ window.addEventListener('keydown', event => {
 
 window.addEventListener('message', event => {
   const data = event.data;
-  if (!data || typeof data !== 'object' || data.type !== 'slidevideo-embed-command') return;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'slidevideo-html-deck-step-applied' && event.source === deckFrame.contentWindow) {
+    if (bundle) render();
+    return;
+  }
+  if (data.type !== 'slidevideo-embed-command') return;
   if (data.action === 'play') play();
   else if (data.action === 'pause') pause();
   else if (data.action === 'restart') restart();
@@ -1144,40 +1749,14 @@ async function init() {
       await logoImg.decode().catch(() => {});
       if (logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) brandingLogo = logoImg;
     }
-    const preloadedFrames = new Set();
-    const framePreloads = [];
     for (const scene of bundle.scenes) {
       if (scene.kind === 'webapp-keyframes' && !flowManifests.has(scene.manifest)) {
         const mRes = await fetch(assetUrl(scene.manifest));
         if (!mRes.ok) throw new Error(\`Failed to load flow manifest \${scene.manifest}\`);
         const manifest = await mRes.json();
         flowManifests.set(scene.manifest, manifest);
-        for (const frame of manifest.frames ?? []) {
-          if (preloadedFrames.has(frame.src)) continue;
-          preloadedFrames.add(frame.src);
-          const src = assetUrl(frame.src);
-          framePreloads.push(new Promise((resolveImg, rejectImg) => {
-            const img = new Image();
-            img.onload = () => {
-              if (typeof img.decode === 'function') img.decode().catch(() => {}).finally(resolveImg);
-              else resolveImg();
-            };
-            img.onerror = () => rejectImg(new Error(\`Keyframe image unavailable: \${frame.src}\`));
-            img.src = src;
-          }));
-        }
       }
     }
-    await Promise.all(framePreloads);
-    const uniqueAudioSrcs = [...new Set((bundle.audio ?? []).map(cue => cue.src))];
-    await Promise.all(uniqueAudioSrcs.map(async src => {
-      const res = await fetch(assetUrl(src));
-      if (!res.ok) throw new Error(\`Narration audio unavailable: \${src}\`);
-      const blobUrl = URL.createObjectURL(await res.blob());
-      const audio = new Audio(blobUrl);
-      audio.preload = 'auto';
-      audioElements.set(src, audio);
-    }));
     const overlayPreloads = [];
     for (const overlay of bundle.overlays ?? []) {
       const img = document.createElement('img');
@@ -1202,14 +1781,27 @@ async function init() {
     await Promise.all(overlayPreloads);
     const sceneParam = params.get('scene');
     const startParam = params.get('t');
-    if (sceneParam) {
+    if (startParam !== null && startParam.trim() !== '' && Number.isFinite(Number(startParam))) {
+      elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
+    } else if (sceneParam) {
       const targetCh = chapters.find(c => c.id === sceneParam);
       if (targetCh) elapsedMs = targetCh.start_ms;
-    } else if (startParam && Number.isFinite(Number(startParam))) {
-      elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
     }
+    const initialScene = activeSceneAt(elapsedMs);
+    const startupTasks = [];
+    if (initialScene?.kind === 'webapp-keyframes') {
+      const manifest = flowManifests.get(initialScene.manifest);
+      const firstFrame = manifest ? activeKeyframeAt(manifest, elapsedMs) : null;
+      if (firstFrame) startupTasks.push(ensureFrameImage(firstFrame.src));
+    }
+    const firstAudio = (bundle.audio ?? []).find(cue => cue.end_ms >= elapsedMs);
+    if (firstAudio) startupTasks.push(ensureAudioCue(firstAudio.src).catch(() => {}));
+    await Promise.all(startupTasks);
+    if (heroTitleEl) heroTitleEl.textContent = document.title || chapters[0]?.title || 'SlideVideo';
+    if (heroDurEl) heroDurEl.textContent = formatTime(bundle.duration_ms);
     status = 'ready';
     stageEl.dataset.loading = 'false';
+    prefetchAround(elapsedMs);
     render();
     postState(true);
     if (params.get('autoplay') === '1' || params.get('autoplay') === 'true') {
