@@ -29,7 +29,7 @@ The build must exit zero and produce the homepage, examples page, manual, change
 
 ## Deploy the artifact
 
-The canonical URL is `https://slidevideo.io`. Provision the [Ansible infrastructure](../ansible/iaac/README.md) and activate the domain before using the workflow.
+The canonical URL is `https://slidevideo.dev`. Provision the [Ansible infrastructure](../ansible/iaac/README.md) and activate the domain before using the workflow.
 
 The repository owner creates the GitHub Actions environment `website-release` and sets its deployment branch policy to allow only the `main` branch. Add these environment variables from the website stack outputs.
 

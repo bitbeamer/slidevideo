@@ -13,7 +13,7 @@ The presentation covers eight slides and holds each slide for `2.5` to `3.0` sec
 5. `ai-ready-workflow` uses the `grid` layout to cover authoring slides, running `slidevideo skill`, and translating decks with coding agents.
 6. `tts-providers` uses the `two-cols` layout to compare free Edge TTS and bring-your-own-key ElevenLabs voices, opening with a target-anchored `laser` glide between the two cards.
 7. `conclusion` uses the `fact` layout to summarize repeatable, zero-retake `1080p` video publishing from plain text.
-8. `next-steps` uses the `default` layout (`surface: dark`) to spotlight manual CLI setup and coding-agent prompt installation sequentially and simultaneously alongside the `slidevideo.io` CTA.
+8. `next-steps` uses the `default` layout (`surface: dark`) to spotlight manual CLI setup and coding-agent prompt installation sequentially and simultaneously alongside the `slidevideo.dev` CTA.
 
 ## Preview and build
 

@@ -89,7 +89,7 @@ narration:
     text: "Pre-rendered MP4 bumpers or screen recordings splice straight into the same timeline in FFmpeg, complete with overlays and frame-fixed branding."
 
   - id: n-outro
-    text: "One storyboard, every content source, zero format lock-in. Start building at slidevideo.io."
+    text: "One storyboard, every content source, zero format lock-in. Start building at slidevideo.dev."
 
 scenes:
   - id: intro
@@ -253,7 +253,7 @@ scenes:
     card:
       layout: outro
       title: Mix Any Source. Ship Everywhere.
-      subtitle: slidevideo.io
+      subtitle: slidevideo.dev
       badge: Ready to Build
     actions:
       - id: speak-outro

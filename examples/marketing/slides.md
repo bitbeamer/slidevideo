@@ -232,7 +232,7 @@ $ slidevideo build --storyboard slidevideo.yaml --run runs/hello-001
 
 ```text
 > Install and verify SlideVideo by following
-  https://slidevideo.io/llms.txt
+  https://slidevideo.dev/llms.txt
 ```
 
 <p style="margin: 10px 0 0; font-size: 14.5px; line-height: 1.4;">Explains each step before making changes, asks for approval, and verifies your setup.</p>
@@ -242,6 +242,6 @@ $ slidevideo build --storyboard slidevideo.yaml --run runs/hello-001
 </div>
 
 <div class="sv-cta-row" style="margin-top: 18px;">
-  <a class="sv-btn-lime" href="https://slidevideo.io">Visit slidevideo.io</a>
+  <a class="sv-btn-lime" href="https://slidevideo.dev">Visit slidevideo.dev</a>
   <span style="color: var(--sv-slate-muted); font-size: 15px;">Open source under Apache-2.0 · Zero watermarks · Runs locally</span>
 </div>

@@ -1,4 +1,4 @@
-# SlideVideo Show HN Showreel (`slidevideo.io`)
+# SlideVideo Show HN Showreel (`slidevideo.dev`)
 
 An **80.8-second** multi-engine launch showreel (*"You're Watching a YAML File Compile"*) combining **Slidev Shiki Magic Move**, a **2900×1600 dark-mode Excalidraw vector camera flight**, and a **live Playwright browser app (`flows[]`)** inside one declarative `slidevideo.yaml`.
 
@@ -9,7 +9,7 @@ An **80.8-second** multi-engine launch showreel (*"You're Watching a YAML File C
 3. **Act II — Excalidraw 4× Vector Camera Flight (`scenes[].diagram`):** Cuts directly into `assets/pipeline.excalidraw` (`theme: dark`) and flies a live vector camera across `#zone-content-sources` → `#zone-speech-timing` → `#zone-outputs` with a `VECTOR 4X` `stamp` pop.
 4. **Act III — Live Playwright Browser Flow (`flows[]`):** Launches `demo-app.html` (*PulseDB Edge Console*) on a managed local server, glides the cursor to click `EU-Frankfurt`, types `p99 < 15ms && cache:warm`, clicks `Verify SLA`, and applies a live DOM `spotlight` + `highlight` onto `#p99-card`.
 5. **Act IV — `git diff` + AI Agents + `2.3 s` Rebuild (`git-diff`):** Shows `SKILL.md` + JSON Schema agent workflows and incremental SHA-256 cached-speech rebuilds.
-6. **Finale — Kinetic Sign-Off (`finale`):** *"Edit a line. Not a timeline."* + `npx @slidevideo/cli init` · `slidevideo.io`.
+6. **Finale — Kinetic Sign-Off (`finale`):** *"Edit a line. Not a timeline."* + `npx @slidevideo/cli init` · `slidevideo.dev`.
 
 ## Commands
 

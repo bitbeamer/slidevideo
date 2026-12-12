@@ -144,7 +144,7 @@ section: 04 · Licensing
 
 Individuals and companies of any size can build and share narrated pre-reads, tutorials, and review videos locally without upload quotas, watermarks, or locked features.
 
-- **Free (`€0`):** Every CLI feature with a visible `slidevideo.io` corner mark
+- **Free (`€0`):** Every CLI feature with a visible `slidevideo.dev` corner mark
 - **Watermark-Free (`€4.99 / month`):** Individuals and small teams up to 10 people for own-brand and internal videos
 - **Corporate & Agency (`From €29 / month`):** Companies over 10 people, client deliverables, platforms, and batch pipelines
 
@@ -167,7 +167,7 @@ layout: closing
 kicker: Ready in two commands
 section: Get started
 ctaText: Read the manual
-ctaHref: https://slidevideo.io/guide.html
+ctaHref: https://slidevideo.dev/guide.html
 command: npm install --global @slidevideo/cli@latest
 ---
 

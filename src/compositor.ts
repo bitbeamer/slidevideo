@@ -154,7 +154,7 @@ export async function frameLayers(output: VideoOutput, schedule: Schedule, hashe
 
 export function watermarkLayout(output: VideoOutput): WatermarkLayout {
   ensureStampFonts();
-  const text = 'slidevideo.io';
+  const text = 'slidevideo.dev';
   const fontSize = Math.max(1, Math.round(output.height * 0.0204));
   const font = `700 ${fontSize}px SlideVideoSans`;
   const measure = createCanvas(16, 16).getContext('2d');

@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://slidevideo.io/schemas/annotation-geometry.v1.json",
+  "$id": "https://slidevideo.dev/schemas/annotation-geometry.v1.json",
   "type": "array",
   "items": {
     "type": "object",

@@ -72,13 +72,13 @@ jobs:
             : "${PREVIEW_PASSWORD:?Set SLIDEVIDEO_SITE_PREVIEW_PASSWORD}"
             curl_args+=(--basic --user "$PREVIEW_USERNAME:$PREVIEW_PASSWORD")
           fi
-          status=$(curl "${curl_args[@]}" --output /dev/null --write-out '%{http_code}' https://slidevideo.io/guide.html)
+          status=$(curl "${curl_args[@]}" --output /dev/null --write-out '%{http_code}' https://slidevideo.dev/guide.html)
           if [[ $status == 401 ]]; then
             echo "The website preview requires valid preview credentials." >&2
             exit 1
           fi
           if [[ $PROTECTED_PREVIEW == true ]]; then
-            anonymous_status=$(curl --silent --show-error --proto '=https' --output /dev/null --write-out '%{http_code}' https://slidevideo.io/)
+            anonymous_status=$(curl --silent --show-error --proto '=https' --output /dev/null --write-out '%{http_code}' https://slidevideo.dev/)
             if [[ -z $PREVIEW_USERNAME || -z $PREVIEW_PASSWORD || $status != 200 || $anonymous_status != 401 ]]; then
               echo "Preview content requires a working website login and HTTP 401 for anonymous visitors." >&2
               exit 1
@@ -107,14 +107,19 @@ jobs:
           invalidation=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
           aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$invalidation"
 
-          curl --fail "${curl_args[@]}" https://slidevideo.io/ -o "$RUNNER_TEMP/index.html"
-          curl --fail "${curl_args[@]}" https://slidevideo.io/examples.html -o "$RUNNER_TEMP/examples.html"
-          curl --fail "${curl_args[@]}" https://slidevideo.io/guide.html -o "$RUNNER_TEMP/guide.html"
-          curl --fail "${curl_args[@]}" https://slidevideo.io/changelog.html -o "$RUNNER_TEMP/changelog.html"
-          curl --fail "${curl_args[@]}" https://slidevideo.io/llms.txt -o "$RUNNER_TEMP/llms.txt"
+          curl --fail "${curl_args[@]}" https://slidevideo.dev/ -o "$RUNNER_TEMP/index.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.dev/examples.html -o "$RUNNER_TEMP/examples.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.dev/guide.html -o "$RUNNER_TEMP/guide.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.dev/changelog.html -o "$RUNNER_TEMP/changelog.html"
+          curl --fail "${curl_args[@]}" https://slidevideo.dev/llms.txt -o "$RUNNER_TEMP/llms.txt"
+          io_redirect=$(curl "${curl_args[@]}" --output /dev/null --write-out '%{http_code} %{redirect_url}' https://slidevideo.io/)
+          if [[ $io_redirect != "302 https://slidevideo.dev/" ]]; then
+            echo "Expected 302 redirect from https://slidevideo.io/ to https://slidevideo.dev/, found: $io_redirect" >&2
+            exit 1
+          fi
           while IFS= read -r media_path; do
             [[ -n $media_path ]] || continue
-            curl --fail --head "${curl_args[@]}" "https://slidevideo.io$media_path" > /dev/null
+            curl --fail --head "${curl_args[@]}" "https://slidevideo.dev$media_path" > /dev/null
           done < <(node -e 'for (const m of require("./dist/website/release.json").media ?? []) console.log(m);')
           install="npm install --global @slidevideo/cli@$RELEASE_TAG"
           grep -Fq "<code>$install</code>" "$RUNNER_TEMP/index.html"

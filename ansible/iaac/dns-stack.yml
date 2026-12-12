@@ -7,8 +7,18 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       Name: slidevideo.io
+  DevZone:
+    Type: AWS::Route53::HostedZone
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: slidevideo.dev
 Outputs:
   HostedZoneId:
     Value: !Ref SiteZone
   NameServers:
     Value: !Join [', ', !GetAtt SiteZone.NameServers]
+  DevHostedZoneId:
+    Value: !Ref DevZone
+  DevNameServers:
+    Value: !Join [', ', !GetAtt DevZone.NameServers]

@@ -46,7 +46,7 @@ narration:
     text: "Pulling back to the full whiteboard, one declarative storyboard connects every content source to every output with deterministic timing and crisp vector framing."
 
   - id: n-outro
-    text: "Thanks for watching. Explore the full reference at slidevideo.io."
+    text: "Thanks for watching. Explore the full reference at slidevideo.dev."
 
 scenes:
   - id: intro
@@ -143,7 +143,7 @@ scenes:
     card:
       layout: outro
       title: One Storyboard. Every Output.
-      subtitle: slidevideo.io
+      subtitle: slidevideo.dev
       badge: Ready to Build
     actions:
       - id: speak-outro
