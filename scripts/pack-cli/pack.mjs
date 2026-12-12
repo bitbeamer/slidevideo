@@ -44,8 +44,8 @@ const files = [
   'tools/powerpoint/powerpoint.ps1',
   'tools/powerpoint/preview.ps1',
   'tools/powerpoint/requirements.json',
-  'website/starter/slides.md',
-  'website/starter/slidevideo.yaml',
+  'starter/slides.md',
+  'starter/slidevideo.yaml',
 ];
 for await (const font of glob('assets/fonts/*', { cwd: root })) files.push(font.replaceAll('\\', '/'));
 for await (const schema of glob('schemas/*.json', { cwd: root })) files.push(schema.replaceAll('\\', '/'));

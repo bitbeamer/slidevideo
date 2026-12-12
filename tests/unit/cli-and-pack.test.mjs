@@ -119,8 +119,8 @@ test('pack:cli builds a complete tarball with all required runtime assets', asyn
       'addons/slidevideo/global-top.vue',
       'tools/edge-tts/edge-tts.py',
       'tools/powerpoint/powerpoint.ps1',
-      'website/starter/slides.md',
-      'website/starter/slidevideo.yaml',
+      'starter/slides.md',
+      'starter/slidevideo.yaml',
       'README.md',
       'package.json',
     ]) {

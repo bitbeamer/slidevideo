@@ -14,11 +14,6 @@ on:
         required: false
         type: string
         default: ''
-      publish_video_and_website:
-        description: Also publish release video and website
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -186,23 +181,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release/record-release.sh "$RELEASE_ARTIFACTS/npm" "$RELEASE_TAG"
-
-  release-video:
-    needs: [bump, prepare, publish, record]
-    if: ${{ inputs.publish_video_and_website }}
-    permissions:
-      contents: write
-      id-token: write
-    uses: ./.github/workflows/release-video.yml
-    with:
-      version: ${{ needs.bump.outputs.version }}
-    secrets: inherit
-
-  deploy-website:
-    needs: [bump, prepare, publish, record, release-video]
-    if: ${{ inputs.publish_video_and_website }}
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/deploy-website.yml
-    secrets: inherit

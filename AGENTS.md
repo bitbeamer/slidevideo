@@ -66,8 +66,8 @@ node --test --test-name-pattern='<exact existing scenario name>' tests/fixtures/
 
 ## Files and artifacts
 
-- Keep credentials, `.env` files, dependencies, local settings, `.worktrees/`, `website/media/`, and `runs/` out of Git. Never print credentials or `.env` values. Set credential files to mode `600`.
-- Track fast unit, CLI, and packaging tests under `tests/unit/`, regression fixtures and E2E tests under `tests/fixtures/`, the starter deck and storyboard under `website/starter/`, and user-facing presentations and themes under `examples/`.
+- Keep credentials, `.env` files, dependencies, local settings, `.worktrees/`, `private/`, and `runs/` out of Git. Never print credentials or `.env` values. Set credential files to mode `600`.
+- Track fast unit, CLI, and packaging tests under `tests/unit/`, regression fixtures and E2E tests under `tests/fixtures/`, the starter deck and storyboard under `starter/`, and public user-facing presentations and themes under `examples/`. Private website, Ansible IaC, and internal marketing decks live in `bitbeamer/slidevideo-dev` (mounted locally under `.gitignore`d `private/`).
 - Give each addon under `addons/` a `package.json` and `README.md`, each runtime tool under `tools/` dependency files and a `README.md`, and each script under `scripts/`, presentation or theme under `examples/`, and fixture under `tests/fixtures/` its own `README.md`.
 - Keep canonical project skills under `skills/` with relative symlinks in `.agents/skills/`, and workspace custom subagents under `.agents/agents/<name>/agent.md` and `.codex/agents/<name>.toml`. On Windows, if a symlink materializes as text, use a local directory junction marked with `git update-index --skip-worktree` and clear that flag before changing the tracked link.
 

@@ -13,4 +13,4 @@ artifacts/
 .venv/
 .jj/
 /.worktrees/
-/website/media/
+/private/

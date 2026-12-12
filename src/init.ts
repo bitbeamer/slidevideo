@@ -212,8 +212,8 @@ async function initStarterProject(options: InitOptions): Promise<InitResult> {
   }
 
   const voice = resolveInitVoice(options.provider, options.voice);
-  const starterDeck = await readFile(packagePath('website', 'starter', 'slides.md'), 'utf8');
-  const rawStarterYaml = await readFile(packagePath('website', 'starter', 'slidevideo.yaml'), 'utf8');
+  const starterDeck = await readFile(packagePath('starter', 'slides.md'), 'utf8');
+  const rawStarterYaml = await readFile(packagePath('starter', 'slidevideo.yaml'), 'utf8');
   const parsedStarter = parse(rawStarterYaml) as Record<string, unknown>;
   const voiceMatchesStarter =
     voice.provider === defaultProvider && voice.voice === defaultEdgeVoice && !voice.options;
