@@ -1,0 +1,358 @@
+version: 1
+deck: ./slides.md
+
+voice:
+  provider: elevenlabs
+  voice: TkBXFhNSp04NiWhhR7jP
+  options:
+    model_id: eleven_multilingual_v2
+    stability: 0.54
+    similarity_boost: 0.78
+    speed: 1.04
+
+branding:
+  logo: ./assets/slidevideo-mark.svg
+  title: SlideVideo
+  mode: split
+  accent: "#D8FF69"
+  background: "#0F1823"
+  text: "#F4F7FB"
+  font: mono
+  opacity: 0.92
+
+flows:
+  - id: live-console
+    url: http://127.0.0.1:4299/demo-app.html
+    cursor:
+      color: "#D8FF69"
+    server:
+      command: node -e "const http=require('http'),fs=require('fs'),path=require('path');http.createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(fs.readFileSync(path.join(process.cwd(),'demo-app.html')));}).listen(4299,'127.0.0.1');"
+      cwd: .
+      ready_url: http://127.0.0.1:4299/demo-app.html
+      inputs:
+        - ./demo-app.html
+    beats:
+      - id: triage
+        ops:
+          - { op: wait_for, selector: "#p99-card" }
+        steps:
+          - id: switch-eu
+            ops:
+              - { op: click, role: tab, name: "EU-Frankfurt" }
+          - id: assert-sla
+            ops:
+              - { op: fill, selector: "#rule-input", value: "p99 < 15ms && cache:warm" }
+              - { op: click, role: button, name: "Verify SLA" }
+
+narration:
+  - id: n-open
+    text: "Turn your code, docs, diagrams, slide decks, and live localhost apps into word-synced narrated videos up to 4K — compiled locally from Git. Everything you're watching right now comes from one YAML file."
+
+  - id: n-code-morph
+    text: "Explain code without static screenshots. Shiki Magic Move morphs your refactor line by line, while every reveal, arrow, and callout locks straight onto the exact word you speak."
+
+  - id: n-diagram
+    text: "Need architecture? Drop a raw Excalidraw file straight into your storyboard. SlideVideo flies a live vector camera across massive canvases in Chromium — gliding across subsystems and landing razor-sharp, with zero pixel upscaling."
+
+  - id: n-flow
+    text: "For product demos, skip fragile screen recordings. Declarative Playwright flows launch your real web app, click real buttons, type into inputs, and spotlight live DOM elements — reproducibly on every build."
+
+  - id: n-diff
+    text: "Because everything is plain text with a strict schema, coding agents can draft slides, wire cues, validate geometry, or localise a release in one git diff. Change one line, reuse cached speech, and recompile in two seconds."
+
+  - id: n-finale
+    text: "Edit a line, not a timeline. Run SlideVideo locally today — at slidevideo dot io."
+
+scenes:
+  - id: scene-open
+    slide: cold-open
+    branding: false
+    actions:
+      - id: hold-open-start
+        type: hold
+        duration_ms: 250
+      - id: say-open
+        type: speak
+        segment: n-open
+      - id: hold-open-end
+        type: hold
+        duration_ms: 450
+
+  - id: scene-code-morph
+    slide: magic-move
+    title: "01 · SHIKI MAGIC MOVE"
+    actions:
+      - id: say-code-morph
+        type: speak
+        segment: n-code-morph
+      - id: hold-code-end
+        type: hold
+        duration_ms: 500
+
+  - id: scene-diagram
+    diagram: ./assets/pipeline.excalidraw
+    theme: dark
+    title: "02 · EXCALIDRAW 4X VECTOR"
+    actions:
+      - id: say-diagram
+        type: speak
+        segment: n-diagram
+      - id: hold-diagram-end
+        type: hold
+        duration_ms: 500
+
+  - id: scene-flow
+    flow: live-console
+    beat: triage
+    title: "03 · LIVE PLAYWRIGHT DOM"
+    actions:
+      - id: say-flow
+        type: speak
+        segment: n-flow
+      - id: hold-flow-end
+        type: hold
+        duration_ms: 600
+
+  - id: scene-diff
+    slide: git-diff
+    title: "04 · GIT DIFF · 2.3S REBUILD"
+    actions:
+      - id: say-diff
+        type: speak
+        segment: n-diff
+      - id: hold-diff-end
+        type: hold
+        duration_ms: 550
+
+  - id: scene-finale
+    slide: finale
+    branding: false
+    actions:
+      - id: say-finale
+        type: speak
+        segment: n-finale
+      - id: hold-finale-end
+        type: hold
+        duration_ms: 1500
+
+cues:
+  # Beat 1: Output card spring fly-in + Live YAML Magic Move
+  - id: rev-open-output
+    at: { segment: n-open, phrase: "narrated videos", boundary: start, offset_ms: -150 }
+    action: { type: reveal, click: 1, duration_ms: 450 }
+  - id: rev-open-yaml
+    at: { segment: n-open, phrase: "Everything you're watching", boundary: start, offset_ms: -120 }
+    action: { type: reveal, click: 2, duration_ms: 850 }
+
+  # Beat 2: TypeScript Magic Move refactor + 16x benchmark spring fly-in
+  - id: rev-ts-morph
+    at: { segment: n-code-morph, phrase: "morphs your refactor", boundary: start, offset_ms: -150 }
+    action: { type: reveal, click: 1, duration_ms: 850 }
+  - id: rev-ts-bench
+    at: { segment: n-code-morph, phrase: "every reveal", boundary: start, offset_ms: -120 }
+    action: { type: reveal, click: 2, duration_ms: 450 }
+
+  # Beat 3: Sweeping vector camera flight across the 2900x1600 Excalidraw canvas
+  - id: cam-ex-sources
+    at: { segment: n-diagram, phrase: "flies a live vector camera", boundary: start, offset_ms: -150 }
+    action:
+      type: camera
+      target: { type: element, selector: "#zone-content-sources" }
+      padding: { x: 0.03, y: 0.03 }
+      transition_ms: 850
+      easing: ease-in-out
+  - id: cam-ex-timing
+    at: { segment: n-diagram, phrase: "gliding across subsystems", boundary: start, offset_ms: -100 }
+    action:
+      type: camera
+      target: { type: element, selector: "#zone-speech-timing" }
+      padding: { x: 0.03, y: 0.03 }
+      transition_ms: 850
+      easing: ease-in-out
+  - id: cam-ex-outputs
+    at: { segment: n-diagram, phrase: "landing razor-sharp", boundary: start, offset_ms: -100 }
+    action:
+      type: camera
+      target: { type: element, selector: "#zone-outputs" }
+      padding: { x: 0.03, y: 0.03 }
+      transition_ms: 850
+      easing: ease-in-out
+
+  # Beat 4: Real Playwright cursor clicks & typing inside the live web console
+  - id: rev-flow-eu
+    at: { segment: n-flow, phrase: "click real buttons", boundary: start, offset_ms: -200 }
+    action: { type: reveal, click: 1, duration_ms: 700 }
+  - id: rev-flow-sla
+    at: { segment: n-flow, phrase: "type into inputs", boundary: start, offset_ms: -200 }
+    action: { type: reveal, click: 2, duration_ms: 1100 }
+
+  # Beat 5: AI Agent card + 2.3s cached rebuild slam
+  - id: rev-diff-agent
+    at: { segment: n-diff, phrase: "coding agents", boundary: start, offset_ms: -120 }
+    action: { type: reveal, click: 1, duration_ms: 450 }
+  - id: rev-diff-rebuild
+    at: { segment: n-diff, phrase: "reuse cached speech", boundary: start, offset_ms: -100 }
+    action: { type: reveal, click: 2, duration_ms: 450 }
+
+  # Beat 6: CLI command fly-in
+  - id: rev-finale-cli
+    at: { segment: n-finale, phrase: "Run SlideVideo", boundary: start, offset_ms: -120 }
+    action: { type: reveal, click: 1, duration_ms: 450 }
+
+annotations:
+  # Beat 1: Elliptical glowing laser loop around the compiled slidevideo.yaml window
+  - id: laser-open-yaml
+    scene: scene-open
+    effect: laser
+    target:
+      type: path
+      points:
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: top-left }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: top }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: top-right }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: right }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: bottom-right }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: bottom }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: bottom-left }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: left }
+        - { target: { type: element, selector: "#mm-yaml" }, anchor: top-left }
+    follow:
+      segment: n-open
+      phrase: "one YAML file"
+      mode: phrase
+      linger_ms: 350
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.96
+      radius: 0.0065
+      glow: 0.02
+      trail_ms: 420
+      interpolation: smooth
+    motion: { type: fade, in_ms: 120, out_ms: 160 }
+
+  # Beat 2: Drawn connector arrow + word-locked highlight on 11.4 ms
+  - id: arr-code-bench
+    scene: scene-code-morph
+    effect: arrow
+    target:
+      type: connector
+      from: { target: { type: element, selector: "#mm-ts" }, anchor: right, padding: 0.01 }
+      to: { target: { type: element, selector: "#bench-after" }, anchor: left, padding: 0.01 }
+    at: { segment: n-code-morph, phrase: "arrow", boundary: start, offset_ms: 100 }
+    duration_ms: 2800
+    appearance:
+      color: "#38BDF8"
+      opacity: 0.95
+      width: 0.0055
+      head: filled
+      head_size: 0.022
+    motion: { type: draw, in_ms: 360, out_ms: 240 }
+
+  - id: hl-11ms
+    scene: scene-code-morph
+    effect: highlight
+    target:
+      type: text
+      text: "11.4 ms"
+      container: { type: element, selector: "#bench-after" }
+    follow:
+      segment: n-code-morph
+      phrase: "locks straight onto the exact word you speak"
+      mode: phrase
+      linger_ms: 400
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.26
+      bottom_border: { color: "#D8FF69", opacity: 0.95, height: 0.004 }
+      padding: { x: 0.008, y: 0.005 }
+
+  # Beat 3: Stamp badge on the zoomed-in Excalidraw outputs zone
+  - id: stamp-vector
+    scene: scene-diagram
+    effect: stamp
+    target: { type: element, selector: "#zone-outputs" }
+    follow:
+      segment: n-diagram
+      phrase: "zero pixel upscaling"
+      mode: phrase
+      linger_ms: 400
+    appearance:
+      text: "VECTOR 4X"
+      symbol: check
+      font: mono
+      size: 0.024
+      color: "#0B1118"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.01
+      padding: { x: 0.015, y: 0.009 }
+      anchor: top
+      offset: { x: 0, y: 0.04 }
+      rotation_deg: -2
+    motion: { type: pop, in_ms: 240, out_ms: 220 }
+
+  # Beat 4: Spotlight & highlight on a real live DOM element inside the Playwright web app!
+  - id: spot-live-p99
+    scene: scene-flow
+    effect: spotlight
+    target: { type: element, selector: "#p99-card" }
+    follow:
+      segment: n-flow
+      phrase: "spotlight live DOM elements — reproducibly on every build"
+      mode: phrase
+      linger_ms: 450
+    appearance:
+      color: "#05080D"
+      opacity: 0.66
+      radius: 0.016
+      padding: { x: 0.008, y: 0.008 }
+      softness: 0.014
+    motion: { type: fade, in_ms: 280, out_ms: 280 }
+
+  - id: hl-live-p99
+    scene: scene-flow
+    effect: highlight
+    target:
+      type: text
+      text: "11.4 ms"
+      container: { type: element, selector: "#p99-card" }
+    follow:
+      segment: n-flow
+      phrase: "reproducibly on every build"
+      mode: phrase
+      linger_ms: 450
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.25
+      bottom_border: { color: "#D8FF69", opacity: 0.92, height: 0.004 }
+      padding: { x: 0.006, y: 0.004 }
+
+  # Beat 5: Elliptical glowing laser circling the 2.3s cached rebuild card
+  - id: laser-diff-rebuild
+    scene: scene-diff
+    effect: laser
+    target:
+      type: path
+      points:
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: top-left }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: top }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: top-right }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: right }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: bottom-right }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: bottom }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: bottom-left }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: left }
+        - { target: { type: element, selector: "#rebuild-card" }, anchor: top-left }
+    follow:
+      segment: n-diff
+      phrase: "recompile in two seconds"
+      mode: phrase
+      linger_ms: 400
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.96
+      radius: 0.0065
+      glow: 0.02
+      trail_ms: 440
+      interpolation: smooth
+    motion: { type: fade, in_ms: 120, out_ms: 160 }
