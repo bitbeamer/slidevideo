@@ -112,7 +112,6 @@ test('pack:addon builds a self-contained slidev-addon-slidevideo tarball', async
     assert.equal(report.version, '0.0.1');
     const paths = new Set(report.files.map(f => f.path));
     for (const required of [
-      'IMPRESSUM.md',
       'LICENSE',
       'PlayerBar.vue',
       'README.md',

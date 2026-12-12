@@ -110,7 +110,6 @@ test('pack:cli builds a complete tarball with all required runtime assets', asyn
     assert.equal(report.version, '0.0.1');
     const paths = new Set(report.files.map(f => f.path));
     for (const required of [
-      'IMPRESSUM.md',
       'LICENSE',
       'dist/cli.js',
       'dist/init.js',

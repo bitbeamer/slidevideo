@@ -45,7 +45,7 @@ const manifest = {
   type: 'module',
   keywords: addonManifest.keywords,
   peerDependencies: addonManifest.peerDependencies,
-  files: [...files, 'IMPRESSUM.md', 'LICENSE'].sort(),
+  files: [...files, 'LICENSE'].sort(),
   repository: { type: 'git', url: 'git+https://github.com/bitbeamer/slidevideo.git', directory: 'addons/slidevideo' },
   homepage: 'https://slidevideo.dev',
   publishConfig: { registry: 'https://registry.npmjs.org/', access: 'public', provenance: false },
@@ -58,7 +58,6 @@ try {
     await mkdir(dirname(join(stage, file)), { recursive: true });
     await copyFile(join(addonRoot, file), join(stage, file));
   }
-  await copyFile(join(root, 'IMPRESSUM.md'), join(stage, 'IMPRESSUM.md'));
   await copyFile(join(root, 'LICENSE'), join(stage, 'LICENSE'));
   await writeFile(join(stage, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 

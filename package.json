@@ -8,7 +8,6 @@
     "slidevideo": "dist/cli.js"
   },
   "files": [
-    "IMPRESSUM.md",
     "LICENSE",
     "dist",
     "src/annotation-paint.ts",
@@ -18,17 +17,16 @@
     "addons",
     "tools/edge-tts",
     "tools/powerpoint",
-    "website/starter/slides.md",
-    "website/starter/slidevideo.yaml"
+    "starter/slides.md",
+    "starter/slidevideo.yaml"
   ],
   "scripts": {
     "build": "tsc && node scripts/pack-addon/sync-runtime.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
     "pack:cli": "node scripts/pack-cli/pack.mjs",
     "pack:addon": "node scripts/pack-addon/pack.mjs",
-    "render:website-video": "node dist/cli.js build",
     "test": "node --test tests/fixtures/slidev/tests/production.test.mjs",
     "test:fast": "node --test tests/unit/*.test.mjs",
-    "demo": "slidev examples/marketing/slides.md --remote --bind 127.0.0.1 --port 3030",
+    "demo": "slidev examples/hands-on/slides.md --remote --bind 127.0.0.1 --port 3030",
     "schemas": "node scripts/write-schemas/write-schemas.mjs && node scripts/write-artifact-schemas/write-artifact-schemas.mjs"
   },
   "dependencies": {

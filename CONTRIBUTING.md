@@ -20,5 +20,5 @@ See [README.md](README.md) for Python/Edge TTS setup and [docs/production.md](do
 
 - Branch from `main` and keep changes focused.
 - Add or update unit tests under `tests/unit/` for logic, CLI contract, or packaging changes.
-- Run `npm run build && npm run test:fast` (and `node scripts/website/build.mjs` for website changes) before opening a PR.
+- Run `npm run build && npm run test:fast` before opening a PR.
 - Keep credentials, `.env` files, `runs/`, and generated artifacts out of Git.

@@ -15,7 +15,6 @@ const output = resolve(destination);
 const checkout = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const files = [
   'CHANGELOG.md',
-  'IMPRESSUM.md',
   'LICENSE',
   'addons/slidevideo/PlayerBar.vue',
   'addons/slidevideo/geometry.ts',

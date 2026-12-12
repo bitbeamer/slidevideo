@@ -1,6 +1,6 @@
 # SlideVideo hands-on walkthrough
 
-This example produces a narrated `1920x1080` hands-on walkthrough. Using the [slidev-theme-slidevideo](../slidev-theme-slidevideo/README.md) theme and the same ElevenLabs `George` voice (`JBFqnCBsd6RMkjVDRZzb`, speed `0.88`) as [examples/marketing](../marketing/README.md), it simulates a real coding-agent terminal session from installation through iteration and localization, then plays excerpts from the actual German and British English MP4 outputs.
+This example produces a narrated `1920x1080` hands-on walkthrough. Using the [slidev-theme-slidevideo](../slidev-theme-slidevideo/README.md) theme and the ElevenLabs `George` voice (`JBFqnCBsd6RMkjVDRZzb`, speed `0.88`), it simulates a real coding-agent terminal session from installation through iteration and localization, then plays excerpts from the actual German and British English MP4 outputs.
 
 ## Slide sequence
 

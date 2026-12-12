@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="website/assets/favicon.svg" alt="SlideVideo" width="64" height="64" />
+<img src="assets/logo.svg" alt="SlideVideo" width="64" height="64" />
 
 # SlideVideo
 
@@ -153,7 +153,7 @@ On Windows PowerShell, use `npm.cmd` and `.venv/Scripts/python.exe`.
 
 ## Documentation
 
-- [User Manual](https://slidevideo.dev/guide.html) ([`website/guide.md`](website/guide.md)) — full CLI, setup, preview, export, and recording reference
+- [User Manual](https://slidevideo.dev/guide.html) — full CLI, setup, preview, export, and recording reference
 - [Storyboard Contract](skills/slidevideo/references/storyboard.md) — YAML fields, cues, camera moves, annotations, flows, and overlays
 - [Deck Compatibility](skills/slidevideo/references/decks.md) — Slidev and PowerPoint authoring rules
 - [Production & Architecture](docs/production.md) · [Contracts](docs/contracts.md) · [Effects Framework](docs/effects-framework.md)

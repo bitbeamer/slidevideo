@@ -18,7 +18,6 @@ import { exportBundle, type ExportFormat } from './export-bundle.js';
 import { notifyUpdate } from './update-check.js';
 const commands = ['inspect', 'validate', 'play', 'export', 'tts', 'resolve', 'record', 'assemble', 'build'];
 const documents = new Map([
-  ['impressum', 'IMPRESSUM.md'],
   ['skill', 'skills/slidevideo/SKILL.md'],
   ['skill storyboard', 'skills/slidevideo/references/storyboard.md'],
   ['skill production', 'skills/slidevideo/references/production.md'],
@@ -136,7 +135,7 @@ try {
   }, allowPositionals: true });
   command = positionals[0] ?? 'help';
   const skipUpdateCheck = Boolean(values.version || values.help)
-    || ['help', 'impressum'].includes(command)
+    || command === 'help'
     || (command === 'setup' && Boolean(values.manual))
     || (command === 'skill' && !values.install);
   if (!skipUpdateCheck) {
@@ -147,7 +146,7 @@ try {
     console.log(values.json ? JSON.stringify({ version: 1, package_version: version }) : version);
   }
   else if (values.help || command === 'help') {
-    const help = command === 'setup' ? setupHelp : command === 'skill' ? skillHelp : command === 'init' ? initHelp : command === 'export' ? exportHelp : `slidevideo <setup|init|inspect|validate|play|export|tts|resolve|record|assemble|build|skill|impressum>
+    const help = command === 'setup' ? setupHelp : command === 'skill' ? skillHelp : command === 'init' ? initHelp : command === 'export' ? exportHelp : `slidevideo <setup|init|inspect|validate|play|export|tts|resolve|record|assemble|build|skill>
 
 --storyboard <file>   Required for presentation commands except assemble; inspect and init accept --deck.
 --deck <file>         Deck file (.md, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
@@ -180,7 +179,6 @@ validate checks inputs without recording.
 play --storyboard <file> serves slides and annotations (with cached audio when available) with Play, Pause and Replay. Ctrl+C stops the server.
 export --storyboard <file> exports a static narrated playback bundle (public/slidevideo/) or standalone embeddable web app (--web) without recording video (see export --help).
 skill displays or registers (--install) the bundled coding-agent skill; see skill --help for references and options.
-impressum displays the provider's contact details.
 `;
     console.log(values.json ? JSON.stringify({ version: 1, command, help }) : help);
   } else if (command === 'skill' && values.install) {
@@ -191,14 +189,13 @@ impressum displays the provider's contact details.
       console.log(`Skill source: ${report.source}`);
       for (const item of report.targets) console.log(`  [✓] ${item.path} (${item.action})`);
     }
-  } else if (command === 'skill' || command === 'impressum') {
+  } else if (command === 'skill') {
     requireCondition(!values.project, 'OPTION', '--project requires slidevideo skill --install.');
     const file = documents.get(positionals.join(' '));
-    const usage = command === 'skill' ? 'skill [storyboard|production|decks] or slidevideo skill --install' : command;
-    requireCondition(file && Object.keys(values).every(key => key === 'json'), 'OPTION', `Use slidevideo ${usage} [--json].`);
+    requireCondition(file && Object.keys(values).every(key => key === 'json'), 'OPTION', 'Use slidevideo skill [storyboard|production|decks] or slidevideo skill --install [--json].');
     const path = packagePath(file);
     const document = await readFile(path, 'utf8');
-    const result = { version: 1, command, document, path: command === 'skill' ? path : undefined };
+    const result = { version: 1, command, document, path };
     process.stdout.write(values.json ? JSON.stringify(result) + '\n' : document);
   } else if (command === 'init') {
     requireCondition(
