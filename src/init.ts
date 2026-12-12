@@ -5,7 +5,7 @@ import { parse, stringify } from 'yaml';
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
 import { defaultViewport, type Action, type Narration, type PresentationInspection, type Storyboard, type Voice } from './contracts.js';
 import { requireCondition } from './errors.js';
-import { allowedProviders, requireProviderAllowed } from './executables.js';
+import { providerName, allowedProviders, requireProviderAllowed } from './executables.js';
 import { packagePath } from './installation.js';
 import { projectFlowStoryboard } from './standalone-media.js';
 import { validateStoryboard } from './storyboard.js';
@@ -62,7 +62,7 @@ function relativeDeckPath(outputFile: string, deckFile: string): string {
 function resolveInitVoice(providerInput?: string, voiceInput?: string): Voice {
   const allowed = allowedProviders();
   const implicitProvider = allowed && !allowed.includes(defaultProvider) ? allowed[0] : defaultProvider;
-  const provider = providerInput?.trim() || implicitProvider;
+  const provider = providerName(providerInput?.trim() || implicitProvider);
   const tts = ttsAdapters.get(provider);
   requireCondition(tts, 'TTS_ADAPTER', `Unsupported TTS provider ${provider}`, 3);
   requireProviderAllowed(provider);

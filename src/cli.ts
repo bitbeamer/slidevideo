@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { servePreview } from './preview/server.js';
@@ -11,7 +10,7 @@ import { json } from './media.js';
 import type { FrameRate, RunManifest, Viewport } from './contracts.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath, userConfigFile } from './installation.js';
-import { requireProviderAllowed, withExecutables } from './executables.js';
+import { projectDefaults, speechProviderNames, requireProviderAllowed, withExecutables } from './executables.js';
 import { setup, type SetupReadiness } from './setup.js';
 import { installSkill } from './skill-install.js';
 import { initStoryboard } from './init.js';
@@ -34,13 +33,17 @@ Check this installation and configure tools and speech providers.
 --manual                            Show status and next steps without prompts or installation.
 --install                           Install supported missing tools (required in non-interactive shells).
 --presentation <slidev|powerpoint>  Scope checks and --install to one presentation runtime.
---provider <edge-tts|elevenlabs>    Scope checks and setup to one speech provider.
+--provider <${speechProviderNames.join('|')}>    Scope checks and setup to one speech provider.
 --voice-id <id>                     Include a selected voice ID in --json output with --provider.
 --json                              Print detailed status as JSON.
 --quiet                             Suppress progress on stderr.
 
 Custom tool paths:
   --browser <path>   --python <path>   --ffmpeg <path>   --ffprobe <path>
+
+Gemini TTS (gemini-tts or gemini):
+  Set GEMINI_API_KEY in the environment or a mode-600 .env file, or set
+  "gemini_api_key" in the per-user config. Gemini audio has no word timestamps.
 
 Non-interactive ElevenLabs credentials:
   Set ELEVENLABS_API_KEY in the environment or a mode-600 .env file, or set
@@ -78,8 +81,8 @@ or create a starter slidevideo.yaml from an existing Slidev, PowerPoint, or Play
 
 --deck <file>                       Optional .md, .pptx, or Playwright flow (.mjs/.js) to inspect.
 --output <path>                     Destination directory (starter mode, default: current directory) or storyboard file (with --deck, default: slidevideo.yaml beside the deck).
---provider <edge-tts|elevenlabs>    Speech provider (default: edge-tts, or first allowed provider when allowed_providers excludes edge-tts).
---voice <id>                        Voice name or ID (default: en-US-AriaNeural for edge-tts; required for elevenlabs).
+--provider <${speechProviderNames.join('|')}>    Speech provider (default: edge-tts, or first allowed provider when allowed_providers excludes edge-tts).
+--voice <id>                        Voice name or ID (default: en-US-AriaNeural for edge-tts; required for elevenlabs and gemini-tts).
 --force                             Overwrite existing starter or storyboard files.
 --json                              Print structured result as JSON.
 --quiet                             Suppress progress on stderr.
@@ -87,7 +90,7 @@ or create a starter slidevideo.yaml from an existing Slidev, PowerPoint, or Play
 function setupChecklist(report: SetupReadiness) {
   const labels: Record<string, string> = {
     ffmpeg: 'FFmpeg', ffprobe: 'ffprobe', browser: 'Chromium', python: 'Python environment',
-    'elevenlabs-key': 'API key', 'elevenlabs-base-url': 'API base URL',
+    'gemini-tts-key': 'API key', 'elevenlabs-key': 'API key', 'elevenlabs-base-url': 'API base URL',
     powershell: 'Windows PowerShell 5.1', powerpoint: 'desktop PowerPoint', desktop: 'unlocked desktop',
     'ffmpeg-gdigrab': 'FFmpeg gdigrab input', platform: 'supported platform',
   };
@@ -103,6 +106,7 @@ function setupChecklist(report: SetupReadiness) {
   group('Slidev / Chromium', report.presentations.slidev);
   group('Native PowerPoint', report.presentations.powerpoint);
   group('Edge TTS', report.providers['edge-tts'], report.providers['edge-tts']?.deferred);
+  group('Gemini TTS', report.providers['gemini-tts'], report.providers['gemini-tts']?.deferred);
   group('ElevenLabs', report.providers.elevenlabs, report.providers.elevenlabs?.deferred);
   const skillState = report.skill.status === 'installed'
     ? 'installed'
@@ -200,7 +204,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     );
     requireCondition(values.deck === undefined || values.deck.trim().length > 0, 'OPTION', '--deck requires a file path');
     requireCondition(values.output === undefined || values.output.trim().length > 0, 'OPTION', '--output requires a path');
-    if (existsSync('.env')) process.loadEnvFile('.env');
+    Object.assign(process.env, projectDefaults());
     const result = await withExecutables(values, () => initStoryboard({
       deck: values.deck,
       output: values.output,
@@ -253,6 +257,9 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       );
       if (missing('browser')) next.push('Chromium: run setup --presentation slidev --install, or pass --browser <path>.');
       if (report.providers['edge-tts']?.status === 'missing_dependencies' && !report.providers['edge-tts']?.deferred) next.push('Edge TTS: run setup --provider edge-tts --install, or pass --python <venv-python>.');
+      if (report.providers['gemini-tts']?.status === 'missing_dependencies' && !report.providers['gemini-tts']?.deferred) {
+        next.push('Gemini TTS: run setup --provider gemini-tts to save your API key for all projects.');
+      }
       if (report.providers.elevenlabs?.status === 'missing_dependencies' && !report.providers.elevenlabs?.deferred) {
         if (missing('elevenlabs-key')) next.push('ElevenLabs: run setup --provider elevenlabs to save your API key for all projects.');
         if (missing('elevenlabs-base-url')) next.push('ElevenLabs: run setup --provider elevenlabs (or fix ELEVENLABS_BASE_URL) to set a valid API base URL.');
@@ -382,7 +389,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     }
     const cache: string | false | undefined = values['no-cache'] ? false : values['cache-dir'];
     await withExecutables(values, async () => {
-      if (existsSync('.env')) process.loadEnvFile('.env');
+      Object.assign(process.env, projectDefaults());
       if (command === 'dev') {
         const positionalTarget = positionals[1];
         requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'dev takes [path] or --storyboard, --cache-dir, --no-cache, --tts, --host, --port, --width and --height; Ctrl+C stops the server');

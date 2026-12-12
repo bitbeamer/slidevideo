@@ -40,7 +40,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 | **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
 | **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, live authoring server (`slidevideo dev`), standalone static web bundles (`slidevideo build --web`, or `--format mp4,web` for both in one pass), local & remote bundle playback (`slidevideo play`) |
 | **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
-| **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
+| **Voices** | Built-in **Edge TTS** (free, zero API key), **Gemini TTS** or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
 | **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
 
 ## Install
@@ -52,7 +52,7 @@ npm install --global @slidevideo/cli@latest
 slidevideo setup
 ```
 
-`slidevideo setup` checks FFmpeg/ffprobe, Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; ElevenLabs stores your key in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
+`slidevideo setup` checks FFmpeg/ffprobe, Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; Gemini and ElevenLabs store keys in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
 
 > **Using a coding agent?** Paste this into Claude Code, Codex, or Cursor:
 > ```text
@@ -130,6 +130,7 @@ Pass `--browser`, `--python`, `--ffmpeg`, or `--ffprobe` for one command, or wit
 
 - **Edge TTS:** Free, no API key, opt-in during `slidevideo setup`. Hard-block it across all commands via `SLIDEVIDEO_ALLOWED_PROVIDERS=elevenlabs` or `"allowed_providers": ["elevenlabs"]` in `config.json`.
 - **[ElevenLabs](https://try.elevenlabs.io/prlr87xpf9if) *(affiliate link — supports SlideVideo at no extra cost to you)*:** Configure via `slidevideo setup --provider elevenlabs` or `ELEVENLABS_API_KEY` (and optional `ELEVENLABS_BASE_URL`, e.g. `https://api.eu.residency.elevenlabs.io` for EU residency). Keep `.env` files out of Git with `chmod 600 .env`.
+- **[Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation)**. Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings. Use `voice: { provider: gemini-tts, voice: Kore }`. Gemini returns audio without word or character timestamps. Use sequential actions and time-based annotations. Phrase cues and `follow` annotations on these segments fail with `CUE_ALIGNMENT_REQUIRED` during timing resolution. Override the voice on those segments with an aligned provider such as Edge TTS.
 - **Update checks:** CLI commands check `https://slidevideo.dev/release.json` at most once every 24 hours in the background (never auto-updating). Disable completely with `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1`.
 
 ## Development (from source)

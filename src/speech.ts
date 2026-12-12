@@ -206,7 +206,7 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
           }
           const synthPromise = limiterFor(adapter).run(local.signal, async () => {
             progress?.(`Generating speech ${segment.id} (${++started}/${total})`);
-            const generated = await adapter.synthesize(segment, voice, speechPath(directory, segment.id, 'mp3'));
+            const generated = await adapter.synthesize(segment, voice, speechPath(directory, segment.id, adapter.format));
             const asset: SpeechAsset = { ...generated, key };
             await checkSpeech(asset, verified);
             if (cached) {

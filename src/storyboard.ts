@@ -8,6 +8,7 @@ import { annotationHasDeckTarget, isCardScene, isDiagramScene, isFlowScene, isMe
 import { unsupportedStampGlyph } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
 import { isSafeLinkUrl } from './resource-extract.js';
+import { providerName } from './executables.js';
 import { hashFile, digest } from './media.js';
 const validate = new Ajv({ allErrors: true }).compile<Storyboard>(JSON.parse(await readFile(fileURLToPath(new URL('../schemas/storyboard.v1.json', import.meta.url)), 'utf8')));
 function normalizePhraseCue(cue: PhraseCue): PhraseCue {
@@ -32,6 +33,10 @@ export function validateStoryboard(data: unknown, file: string): Storyboard {
   requireCondition(validate(data), 'SCHEMA', JSON.stringify(validate.errors));
   data.media = data.media ?? [];
   data.narration = data.narration ?? [];
+  if (data.voice) data.voice.provider = providerName(data.voice.provider);
+  for (const { voice } of data.narration) {
+    if (voice) voice.provider = providerName(voice.provider);
+  }
   data.cues = data.cues ?? [];
   data.annotations = data.annotations ?? [];
   for (const scene of data.scenes) {

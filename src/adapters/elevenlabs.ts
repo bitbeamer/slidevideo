@@ -69,6 +69,7 @@ async function elevenLabsErrorDetail(response: Response): Promise<string> {
 
 type CharacterAlignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
 export class ElevenLabsAdapter implements TtsAdapter {
+  readonly format = 'mp3';
   id = 'elevenlabs'; version = '1';
   concurrency = 2;
   retryDelaysMs = retryDelaysMs;
@@ -127,7 +128,7 @@ export class ElevenLabsAdapter implements TtsAdapter {
     requireCondition(properties.has_audio && properties.duration_ms > 0, 'TTS_AUDIO', `Invalid generated speech ${segment.id}`, 4);
     const duration_ms = await audioDuration(destination);
     return {
-      id: segment.id, audio: destination, sha256: await hashFile(destination), format: 'mp3', duration_ms,
+      id: segment.id, audio: destination, sha256: await hashFile(destination), format: this.format, duration_ms,
       transcript: { original: segment.text, normalized: data.normalized_alignment?.characters.join('') ?? segment.text }, alignment,
       provenance: {
         adapter: this.id,

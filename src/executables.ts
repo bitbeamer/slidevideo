@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { parseEnv } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -8,18 +9,37 @@ import { ProductionError, requireCondition } from './errors.js';
 import { edgePython, managedBrowserDirectory, userConfigFile } from './installation.js';
 
 export const toolNames = ['browser', 'python', 'ffmpeg', 'ffprobe'] as const;
-export const speechProviderNames = ['edge-tts', 'elevenlabs'] as const;
+export const speechProviderNames = ['edge-tts', 'elevenlabs', 'gemini-tts'] as const;
 export type SpeechProvider = typeof speechProviderNames[number];
+export function providerName<T extends string>(name: T): T | 'gemini-tts' {
+  return name === 'gemini' ? 'gemini-tts' : name;
+}
 type Tool = typeof toolNames[number];
 export type ToolPaths = Partial<Record<Tool, string>>;
 type Candidate = { path: string; source: 'override' | 'environment' | 'config' | 'discovery' };
 type Browser = { path: string; name: 'Chromium' | 'Google Chrome' | 'Microsoft Edge' | 'Custom browser' };
-type UserConfig = { version: 1; paths?: ToolPaths; elevenlabs_api_key?: string; elevenlabs_base_url?: string; allowed_providers?: SpeechProvider[] };
+type UserConfig = { version: 1; paths?: ToolPaths; gemini_api_key?: string; elevenlabs_api_key?: string; elevenlabs_base_url?: string; allowed_providers?: SpeechProvider[] };
 const windows = process.platform === 'win32';
 const macos = process.platform === 'darwin';
 const macosExtraDirectories = macos ? ['/opt/homebrew/bin', '/usr/local/bin'] : [];
 const environmentPaths = { browser: 'SLIDEVIDEO_CHROMIUM', python: 'SLIDEVIDEO_PYTHON' } as const;
 const executableScope = new AsyncLocalStorage<{ overrides: ToolPaths; configuration: UserConfig }>();
+
+export function projectDefaults(): NodeJS.Dict<string> {
+  let values: NodeJS.Dict<string>;
+  try {
+    values = parseEnv(readFileSync('.env', 'utf8'));
+    if (!windows && values.GEMINI_API_KEY && (statSync('.env').mode & 0o777) !== 0o600) {
+      throw new ProductionError('ENV_READ', 'Set .env permissions to 600 before using a Gemini key.', 3);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if (error instanceof ProductionError) throw error;
+    throw new ProductionError('ENV_READ', 'Cannot read the project .env file. Check its format and permissions.', 3);
+  }
+  for (const name of Object.keys(values)) if (process.env[name] !== undefined) delete values[name];
+  return values;
+}
 
 function readConfig(): UserConfig {
   const file = userConfigFile();
@@ -27,6 +47,9 @@ function readConfig(): UserConfig {
     const configuration: UserConfig = JSON.parse(readFileSync(file, 'utf8'));
     if (configuration?.version !== 1) {
       throw new Error('Expected version 1');
+    }
+    if (configuration.gemini_api_key !== undefined && typeof configuration.gemini_api_key !== 'string') {
+      throw new Error('Expected a string gemini_api_key');
     }
     if (configuration.elevenlabs_api_key !== undefined && typeof configuration.elevenlabs_api_key !== 'string') {
       throw new Error('Expected a string elevenlabs_api_key');
@@ -36,7 +59,7 @@ function readConfig(): UserConfig {
     }
     if (configuration.allowed_providers !== undefined) {
       if (!Array.isArray(configuration.allowed_providers) || configuration.allowed_providers.length === 0 ||
-        configuration.allowed_providers.some(provider => !speechProviderNames.some(name => name === provider))) {
+        configuration.allowed_providers.some(provider => !speechProviderNames.some(name => name === providerName(provider)))) {
         throw new Error(`Expected allowed_providers to be a non-empty array of: ${speechProviderNames.join(', ')}`);
       }
     }
@@ -57,6 +80,14 @@ export function withExecutables<T>(overrides: ToolPaths, run: () => T): T {
   return executableScope.run({ overrides, configuration: readConfig() }, run);
 }
 
+export function configuredGeminiKey() {
+  return (executableScope.getStore()?.configuration ?? readConfig()).gemini_api_key;
+}
+
+export function saveGeminiKey(key: string) {
+  return updateConfig(configuration => { configuration.gemini_api_key = key; });
+}
+
 export function configuredElevenLabsKey() {
   return (executableScope.getStore()?.configuration ?? readConfig()).elevenlabs_api_key;
 }
@@ -67,11 +98,11 @@ export function configuredElevenLabsBaseUrl() {
 
 export function configuredAllowedProviders(): SpeechProvider[] | undefined {
   const configured = (executableScope.getStore()?.configuration ?? readConfig()).allowed_providers;
-  return configured ? [...new Set(configured)] : undefined;
+  return configured ? [...new Set(configured.map(providerName))] : undefined;
 }
 
 export function parseAllowedProviders(raw: string): SpeechProvider[] {
-  const values = raw.split(',').map(item => item.trim()).filter(Boolean);
+  const values = raw.split(',').map(item => providerName(item.trim())).filter(Boolean);
   requireCondition(values.length > 0, 'PROVIDER_POLICY', `SLIDEVIDEO_ALLOWED_PROVIDERS must list at least one provider (${speechProviderNames.join(', ')})`, 3);
   const unique: SpeechProvider[] = [];
   for (const value of values) {
@@ -92,7 +123,7 @@ export function requireProviderAllowed(provider: string, environment = process.e
   const allowed = allowedProviders(environment);
   if (!allowed) return;
   requireCondition(
-    allowed.some(name => name === provider),
+    allowed.some(name => name === providerName(provider)),
     'PROVIDER_DISALLOWED',
     `Speech provider ${provider} is disabled by allowed_providers (${allowed.join(', ')}).`,
     3,

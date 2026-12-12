@@ -517,6 +517,7 @@ export type ProductionOptions = { verify_timing: boolean; output: VideoOutput; w
 export type FlowCapture = { file: string; mapping: CaptureMapping; annotation_geometry?: AnnotationGeometry[] };
 export type VisualArtifact = { version: 1; file: string; properties: MediaProperties; events: ObservedEvent[]; origin?: CaptureOrigin; timing: TimingEvidence; annotation_geometry?: AnnotationGeometry[]; camera_mode?: 'browser' | 'compositor'; flow_captures?: Record<string, FlowCapture>; diagram_captures?: Record<string, FlowCapture>; provenance: { adapter: string; version: string; dependencies?: Record<string, string> } };
 export interface TtsAdapter {
+  readonly format: 'mp3' | 'wav';
   id: string; version: string;
   readonly concurrency?: number;
   endpoint?(): string | undefined;

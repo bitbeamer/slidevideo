@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { parseEnv } from 'node:util';
+import { geminiApiKey } from './adapters/gemini.js';
 import { Writable } from 'node:stream';
 import { defaultElevenLabsBaseUrl, elevenLabsApiKey, elevenLabsBaseUrl, normalizeElevenLabsBaseUrl } from './adapters/elevenlabs.js';
 import { chromium } from 'playwright';
-import { allowedProviders, browserCandidates, browserName, configuredElevenLabsBaseUrl, discoverExecutable, findOnPath, isExecutable, requireProviderAllowed, saveElevenLabsBaseUrl, saveElevenLabsKey, saveExecutablePaths, speechProviderNames, toolCandidate, withExecutables, type SpeechProvider, type ToolPaths } from './executables.js';
+import { projectDefaults, providerName, saveGeminiKey, allowedProviders, browserCandidates, browserName, configuredElevenLabsBaseUrl, discoverExecutable, findOnPath, isExecutable, requireProviderAllowed, saveElevenLabsBaseUrl, saveElevenLabsKey, saveExecutablePaths, speechProviderNames, toolCandidate, withExecutables, type SpeechProvider, type ToolPaths } from './executables.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath, userConfigFile } from './installation.js';
 import { execute } from './media.js';
@@ -103,29 +103,22 @@ async function checkPython(path: string) {
   return (await execute(path, ['-c', probe, JSON.stringify(requirements)], 10000)).toString().trim();
 }
 
-async function readProjectEnvironment(): Promise<Record<string, string | undefined>> {
-  const dotenv = await readFile('.env', 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return '';
-    throw error;
-  });
-  return { ...parseEnv(dotenv), ...process.env };
-}
+const apiProviders = {
+  'gemini-tts': { label: 'Gemini', key: geminiApiKey, save: saveGeminiKey },
+  elevenlabs: { label: 'ElevenLabs', key: elevenLabsApiKey, save: saveElevenLabsKey },
+};
 
-async function checkElevenLabs(): Promise<Check[]> {
-  let environment: Record<string, string | undefined>;
-  try {
-    environment = await readProjectEnvironment();
-  } catch {
-    return [{ name: 'elevenlabs-key', ready: false, detail: 'Cannot read the project .env file. Check its format and permissions, then rerun setup.' }];
-  }
-  const hasKey = !!elevenLabsApiKey(environment)?.trim();
+function checkApiProvider(provider: keyof typeof apiProviders, environment: NodeJS.ProcessEnv): Check[] {
+  const { label, key } = apiProviders[provider];
+  const hasKey = !!key(environment)?.trim();
   const keyCheck: Check = {
-    name: 'elevenlabs-key',
+    name: `${provider}-key`,
     ready: hasKey,
     detail: hasKey
-      ? 'ElevenLabs API key is configured'
-      : 'Run slidevideo setup --provider elevenlabs to save your API key for all projects.',
+      ? `${label} API key is configured`
+      : `Run slidevideo setup --provider ${provider} to save your API key for all projects.`,
   };
+  if (provider === 'gemini-tts') return [keyCheck];
   try {
     const baseUrl = elevenLabsBaseUrl(environment);
     return [
@@ -154,7 +147,7 @@ function choices(options: SetupOptions) {
   const { presentation, provider, install, manual } = options;
   requireCondition(!(install && manual), 'OPTION', 'Choose either --install or --manual');
   requireCondition(presentation === undefined || presentations.some(name => name === presentation), 'OPTION', 'Set --presentation to slidev or powerpoint');
-  requireCondition(provider === undefined || providers.some(name => name === provider), 'OPTION', 'Set --provider to edge-tts or elevenlabs');
+  requireCondition(provider === undefined || providers.some(name => name === provider), 'OPTION', `Set --provider to one of ${providers.join(', ')}`);
   const selectedPresentations = presentations.filter(name => presentation === undefined || name === presentation);
   const selectedProviders = providers.filter(name => provider === undefined || name === provider);
   const interactive = process.stdin.isTTY && !options.json && !options.quiet && !manual;
@@ -162,13 +155,9 @@ function choices(options: SetupOptions) {
 }
 
 export async function setup(options: SetupOptions, beforePrompts?: (report: SetupReadiness) => void) {
+  if (options.provider) options = { ...options, provider: providerName(options.provider) };
   const { selectedPresentations, selectedProviders, install, manual, interactive } = choices(options);
-  let environment: Record<string, string | undefined>;
-  try {
-    environment = await readProjectEnvironment();
-  } catch {
-    throw new ProductionError('ENV_READ', 'Cannot read the project .env file. Check its format and permissions, then rerun setup.', 3);
-  }
+  const environment = { ...projectDefaults(), ...process.env };
   const allowed = allowedProviders(environment);
   if (options.provider) requireProviderAllowed(options.provider, environment);
   const deferred = new Set<Provider>();
@@ -215,7 +204,7 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
       if (allowed && !allowed.includes(provider)) {
         providerReports[provider] = {
           status: 'unavailable',
-          checks: [{ name: provider === 'edge-tts' ? 'python' : 'elevenlabs-key', ready: false, detail: `Disabled by allowed_providers (${allowed.join(', ')}).` }],
+          checks: [{ name: provider === 'edge-tts' ? 'python' : `${provider}-key`, ready: false, detail: `Disabled by allowed_providers (${allowed.join(', ')}).` }],
         };
         return;
       }
@@ -223,7 +212,7 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
       if (provider === 'edge-tts') {
         prerequisites = [await checkTool('python', checkPython, edgeInstructions)];
       } else {
-        prerequisites = await checkElevenLabs();
+        prerequisites = checkApiProvider(provider, environment);
       }
       providerReports[provider] = { ...readiness(prerequisites), ...(deferred.has(provider) ? { deferred: true } : {}) };
     }));
@@ -245,7 +234,7 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
     try {
       for (const provider of selectedProviders) {
         const report = reports.providers[provider];
-        if (!report || report.status === 'unavailable' || report.status === 'ready' && options.provider !== 'elevenlabs') continue;
+        if (!report || report.status === 'unavailable' || report.status === 'ready' && (provider === 'edge-tts' || !options.provider)) continue;
         if (options.provider === undefined) {
           const optIn = provider === 'edge-tts';
           const answer = (await ask(`Set up ${provider} now? [${optIn ? 'y/N' : 'Y/n'}, leave for later]: `)).trim();
@@ -256,45 +245,48 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
             continue;
           }
         }
-        if (provider === 'elevenlabs') {
-          process.stderr.write('ElevenLabs API key (hidden; Enter leaves it unchanged): ');
+        if (provider !== 'edge-tts') {
+          const { label, save } = apiProviders[provider];
+          process.stderr.write(`${label} API key (hidden; Enter leaves it unchanged): `);
           hidden = true;
           let key: string;
           try { key = (await ask('')).trim(); }
           finally { hidden = false; process.stderr.write('\n'); }
           let updated = false;
           if (key) {
-            await saveElevenLabsKey(key);
+            await save(key);
             updated = true;
-            console.error(`Saved ElevenLabs key to ${userConfigFile()}.`);
+            console.error(`Saved ${label} key to ${userConfigFile()}.`);
           }
-          let currentLabel = defaultElevenLabsBaseUrl;
-          const rawBaseUrl = configuredElevenLabsBaseUrl()?.trim();
-          if (rawBaseUrl) {
-            try {
-              currentLabel = normalizeElevenLabsBaseUrl(rawBaseUrl) === defaultElevenLabsBaseUrl
-                ? defaultElevenLabsBaseUrl
-                : 'custom endpoint configured';
-            } catch {
-              currentLabel = 'invalid endpoint configured';
+          if (provider === 'elevenlabs') {
+            let currentLabel = defaultElevenLabsBaseUrl;
+            const rawBaseUrl = configuredElevenLabsBaseUrl()?.trim();
+            if (rawBaseUrl) {
+              try {
+                currentLabel = normalizeElevenLabsBaseUrl(rawBaseUrl) === defaultElevenLabsBaseUrl
+                  ? defaultElevenLabsBaseUrl
+                  : 'custom endpoint configured';
+              } catch {
+                currentLabel = 'invalid endpoint configured';
+              }
             }
-          }
-          const baseUrlInput = (await ask(`ElevenLabs API base URL [${currentLabel}; Enter keeps current, or https://api.eu.residency.elevenlabs.io for EU]: `)).trim();
-          if (baseUrlInput) {
-            try {
-              const normalized = normalizeElevenLabsBaseUrl(baseUrlInput);
-              await saveElevenLabsBaseUrl(normalized === defaultElevenLabsBaseUrl ? null : normalized);
-              updated = true;
-              console.error(normalized === defaultElevenLabsBaseUrl
-                ? `Reset ElevenLabs base URL to default in ${userConfigFile()}.`
-                : `Saved custom ElevenLabs base URL to ${userConfigFile()}.`);
-            } catch (error) {
-              console.error((error as Error).message);
+            const baseUrlInput = (await ask(`ElevenLabs API base URL [${currentLabel}; Enter keeps current, or https://api.eu.residency.elevenlabs.io for EU]: `)).trim();
+            if (baseUrlInput) {
+              try {
+                const normalized = normalizeElevenLabsBaseUrl(baseUrlInput);
+                await saveElevenLabsBaseUrl(normalized === defaultElevenLabsBaseUrl ? null : normalized);
+                updated = true;
+                console.error(normalized === defaultElevenLabsBaseUrl
+                  ? `Reset ElevenLabs base URL to default in ${userConfigFile()}.`
+                  : `Saved custom ElevenLabs base URL to ${userConfigFile()}.`);
+              } catch (error) {
+                console.error((error as Error).message);
+              }
             }
           }
           if (updated) {
-            const checks = await withExecutables(options, checkElevenLabs);
-            reports.providers.elevenlabs = { status: checks.every(check => check.ready) ? 'ready' : 'missing_dependencies', checks };
+            const checks = withExecutables(options, () => checkApiProvider(provider, environment));
+            reports.providers[provider] = { status: checks.every(check => check.ready) ? 'ready' : 'missing_dependencies', checks };
           } else if (report.status !== 'ready') {
             deferred.add(provider);
             report.deferred = true;
@@ -368,7 +360,7 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
       && Object.values(reports.presentations).some(report => report.status === 'ready')
       && Object.values(reports.providers).some(report => report.status === 'ready') ? 'ready' as const : 'missing_dependencies' as const,
     presentation: options.presentation,
-    voice: options.provider ? { provider: options.provider, voice: options['voice-id']?.trim() || (options.provider === 'edge-tts' ? 'en-US-AriaNeural' : 'your-voice-id') } : undefined,
+    voice: options.provider ? { provider: options.provider, voice: options['voice-id']?.trim() || (options.provider === 'edge-tts' ? 'en-US-AriaNeural' : options.provider === 'gemini-tts' ? 'Kore' : 'your-voice-id') } : undefined,
     shared_checks: reports.shared_checks,
     presentations: reports.presentations,
     providers: reports.providers,

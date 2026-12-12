@@ -5,6 +5,7 @@ import { ProductionError, requireCondition } from '../errors.js';
 import { packagePath } from '../installation.js';
 import { executable } from '../executables.js';
 export class EdgeAdapter implements TtsAdapter {
+  readonly format = 'mp3';
   id = 'edge-tts'; version = '7.3.1-adapter-1';
   concurrency = 3;
   validate(voice: Voice) {
@@ -33,7 +34,7 @@ export class EdgeAdapter implements TtsAdapter {
     requireCondition(properties.has_audio && properties.duration_ms > 0, 'TTS_AUDIO', `Edge returned invalid audio for ${segment.id}`, 4);
     const duration_ms = await audioDuration(destination);
     return {
-      id: segment.id, audio: destination, sha256: await hashFile(destination), format: 'mp3', duration_ms,
+      id: segment.id, audio: destination, sha256: await hashFile(destination), format: this.format, duration_ms,
       transcript: { original: segment.text, normalized: segment.text },
       alignment: { form: 'original', granularity: 'word', text: segment.text, units },
       provenance: { adapter: this.id, version: this.version, provider: this.id, voice: voice.voice, options: voice.options ?? {}, generated_at: new Date().toISOString() },
