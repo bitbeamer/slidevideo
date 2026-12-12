@@ -12,7 +12,7 @@ Kirchenstr. 22A
 
 ## Contact
 
-Email: [hello@slidevideo.io](mailto:hello@slidevideo.io)
+Email: [hello@slidevideo.dev](mailto:hello@slidevideo.dev)
 
 Telephone: [+49 40 40196280](tel:+494040196280)
 
