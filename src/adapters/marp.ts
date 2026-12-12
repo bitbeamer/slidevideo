@@ -15,6 +15,7 @@ import type {
 } from '../contracts.js';
 import { ProductionError } from '../errors.js';
 import { packagePath } from '../installation.js';
+import { extractMarkdownResources } from '../resource-extract.js';
 import {
   HTML_DECK_CAPABILITIES,
   discoverDeckAssetFiles,
@@ -92,7 +93,9 @@ export function parseMarpSlides(markdown: string): PresentationInspection['slide
   return parts.map((chunk, i) => {
     const nameMatch = chunk.match(/<!--\s*_?(?:name|id)\s*:\s*([a-zA-Z0-9_-]+)\s*-->/);
     const id = nameMatch?.[1] ?? `slide-${i + 1}`;
-    return { id, index: i + 1, clicks: 0, clicks_known: true };
+    const resources = extractMarkdownResources(chunk);
+    const hasResources = Boolean(resources.links?.length || resources.snippets?.length);
+    return { id, index: i + 1, clicks: 0, clicks_known: true, ...(hasResources ? { resources } : {}) };
   });
 }
 
@@ -174,7 +177,11 @@ export class MarpAdapter implements PresentationAdapter {
     const markdown = await readFile(filePath, 'utf8');
     const Marp = await loadMarpCore(dirname(filePath));
     const rendered = new Marp({ html: true }).render(markdown);
-    const slides = slidesFromMarpRender(rendered);
+    const parsedSlides = parseMarpSlides(markdown);
+    const slides = slidesFromMarpRender(rendered).map((slide, index) => {
+      const resources = parsedSlides[index]?.resources;
+      return resources ? { ...slide, resources } : slide;
+    });
     if (!slides.length) {
       throw new ProductionError('DECK_SYNTAX', `Marp deck ${deck} contains no slides`, 2);
     }

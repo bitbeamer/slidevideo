@@ -1773,6 +1773,66 @@
         }
       ]
     },
+    "SceneResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "links": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ]
+          }
+        },
+        "snippets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "terminal",
+                  "code"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        }
+      },
+      "required": []
+    },
     "Scene": {
       "oneOf": [
         {
@@ -1791,6 +1851,9 @@
             },
             "branding": {
               "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "resources": {
+              "$ref": "#/definitions/SceneResources"
             },
             "duration_ms": {
               "type": "number",
@@ -1824,6 +1887,9 @@
             },
             "branding": {
               "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "resources": {
+              "$ref": "#/definitions/SceneResources"
             },
             "duration_ms": {
               "type": "number",
@@ -1862,6 +1928,9 @@
             "branding": {
               "$ref": "#/definitions/SceneBrandingOverride"
             },
+            "resources": {
+              "$ref": "#/definitions/SceneResources"
+            },
             "duration_ms": {
               "type": "number",
               "minimum": 0
@@ -1895,6 +1964,9 @@
             },
             "branding": {
               "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "resources": {
+              "$ref": "#/definitions/SceneResources"
             },
             "duration_ms": {
               "type": "number",
@@ -1935,6 +2007,9 @@
             },
             "branding": {
               "$ref": "#/definitions/SceneBrandingOverride"
+            },
+            "resources": {
+              "$ref": "#/definitions/SceneResources"
             },
             "duration_ms": {
               "type": "number",

@@ -234,6 +234,21 @@ const bundleScene = {
 const bundleAudioCue = object({segment: string, start_ms: ms, end_ms: ms, src: string, duration_ms: ms, text: string});
 const bundleCaptionCue = object({index: {type: 'integer', minimum: 1}, start_ms: ms, end_ms: ms, text: string});
 const bundleDeckSlide = object({id: string, index: {type: 'integer', minimum: 1}, clicks: integer, clicks_known: {type: 'boolean'}});
+const bundleSceneLink = object({label: string, url: string, click: integer}, ['label', 'url']);
+const bundleSceneSnippet = object({language: string, kind: {enum: ['terminal', 'code']}, label: string, code: string, copy_text: string, click: integer}, ['kind', 'code']);
+const bundleTranscriptWord = object({text: string, start_ms: ms, end_ms: ms});
+const bundleTranscriptBlock = object({segment: string, start_ms: ms, end_ms: ms, text: string, approximate: {type: 'boolean'}, words: array(bundleTranscriptWord)}, ['segment', 'start_ms', 'end_ms', 'text', 'words']);
+const bundleChapter = object({
+  id: string,
+  index: {type: 'integer', minimum: 1},
+  title: string,
+  kind: {enum: ['slide', 'flow', 'diagram', 'card', 'media']},
+  start_ms: ms,
+  end_ms: ms,
+  transcript: array(bundleTranscriptBlock),
+  links: array(bundleSceneLink),
+  snippets: array(bundleSceneSnippet),
+});
 
 const {definitions: _unusedScheduleDefs, ...scheduleBody} = scheduleSchema;
 const artifacts = {
@@ -268,6 +283,7 @@ const artifacts = {
       duration_ms: ms,
       deck: object({file: string, slides: array(bundleDeckSlide)}),
       scenes: array(bundleScene),
+      chapters: array(bundleChapter),
       schedule: scheduleBody,
       audio: array(bundleAudioCue),
       captions: object({vtt: string, cues: array(bundleCaptionCue)}, ['cues']),

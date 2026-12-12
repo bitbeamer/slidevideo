@@ -32,12 +32,18 @@ const standaloneManualPaused = ref(false)
 const standaloneDrift = ref<BundleDriftReport>({ ok: true, missingSlides: [], clickMismatches: [], unsupportedScenes: [], messages: [] })
 const standaloneInitialCaptions = ref(true)
 const standaloneInitialTranscript = ref(false)
+const standaloneInitialTab = ref<'all' | 'chapters' | 'code' | 'links'>('all')
 let standaloneAudio: ReturnType<typeof createAudioController> | undefined
 let standaloneFontsLoaded = false
 let standaloneInitialized = false
 let standaloneSession = 0
 let lastEmbedPostedStatus = ''
 let lastEmbedPostedMs = -1
+
+function postEmbedEvent(eventName: 'chapter' | 'copy' | 'link', detail: Record<string, unknown>) {
+  if (window.parent === window) return
+  window.parent.postMessage({ type: 'slidevideo-embed-event', event: eventName, detail }, '*')
+}
 
 function postEmbedState(force = false) {
   if (window.parent === window || !standaloneBundle.value) return
@@ -283,8 +289,12 @@ async function prepare(value: Schedule, expectedHashes: Record<string, string> =
     if (expectedHashes[clip.id]) {
       const response = await fetch(element.currentSrc || element.src)
       if (!response.ok) throw new Error(`MEDIA_SOURCE_UNAVAILABLE ${clip.id}`)
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer())), value => value.toString(16).padStart(2, '0')).join('')
-      if (hash !== expectedHashes[clip.id]) throw new Error(`MEDIA_SOURCE_MISMATCH ${clip.id}`)
+      if (globalThis.crypto?.subtle?.digest) {
+        const hash = Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', await response.arrayBuffer())), value => value.toString(16).padStart(2, '0')).join('')
+        if (hash !== expectedHashes[clip.id]) throw new Error(`MEDIA_SOURCE_MISMATCH ${clip.id}`)
+      } else if (!previewEnabled) {
+        throw new Error(`MEDIA_SOURCE_HASH_UNAVAILABLE ${clip.id}`)
+      }
     }
     element.muted = true; element.pause(); element.currentTime = 0; element.playbackRate = 1
     if (element.readyState < 3) await new Promise<void>((resolve, reject) => {
@@ -669,7 +679,7 @@ async function loadFontManifest(manifestUrl: string, fontsBaseUrl: string) {
 function handleStandaloneKeydown(event: KeyboardEvent) {
   if (!standaloneActive.value) return
   const target = event.target as HTMLElement | null
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable || target.closest('[role="slider"], button, a, summary, [role="button"], [role="tab"]'))) return
   if (event.code === 'Space') {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -946,9 +956,15 @@ onMounted(async () => {
       if (captionsParam === '0' || captionsParam === 'false' || captionsParam === 'off') {
         standaloneInitialCaptions.value = false
       }
-      const transcriptParam = query.get('transcript')
-      if (transcriptParam === '1' || transcriptParam === 'true' || transcriptParam === 'open') {
+      const panelParam = query.get('panel') ?? query.get('transcript')
+      if (panelParam === '1' || panelParam === 'true' || panelParam === 'open') {
         standaloneInitialTranscript.value = true
+      } else if (panelParam === '0' || panelParam === 'false' || panelParam === 'closed') {
+        standaloneInitialTranscript.value = false
+      }
+      const tabParam = (query.get('tab') ?? '').trim().toLowerCase()
+      if (tabParam === 'chapters' || tabParam === 'code' || tabParam === 'links') {
+        standaloneInitialTab.value = tabParam
       }
       if (query.get('muted') === '1' || query.get('muted') === 'true') {
         standaloneMuted.value = true
@@ -967,16 +983,22 @@ onMounted(async () => {
       const requestedRate = standaloneRate.value
       const embedMode = query.get('embed') === '1' || query.get('embed') === 'true' || window.parent !== window
       const autoplayMode = query.get('autoplay') === '1' || query.get('autoplay') === 'true'
+      const sceneParam = query.get('scene')
+      const sceneTarget = sceneParam
+        ? (bundle.chapters?.find(c => c.id === sceneParam) ?? bundle.scenes.find(s => s.id === sceneParam))
+        : undefined
       const startSec = Number(query.get('t'))
-      if (embedMode || autoplayMode || (Number.isFinite(startSec) && startSec > 0)) {
+      const initialSeekMs = sceneTarget
+        ? sceneTarget.start_ms
+        : (Number.isFinite(startSec) && startSec > 0 ? Math.max(0, Math.min(bundle.duration_ms, startSec * 1000)) : 0)
+      if (embedMode || autoplayMode || initialSeekMs > 0 || Boolean(sceneTarget)) {
         standaloneActive.value = true
         try {
           await ensureStandaloneReady()
           if (requestedRate !== 1) onStandaloneSetRate(requestedRate)
-          if (Number.isFinite(startSec) && startSec > 0) {
-            const clamped = Math.max(0, Math.min(bundle.duration_ms, startSec * 1000))
-            standaloneElapsedMs.value = clamped
-            await preview?.seek(clamped)
+          if (initialSeekMs > 0) {
+            standaloneElapsedMs.value = initialSeekMs
+            await preview?.seek(initialSeekMs)
           }
           postEmbedState(true)
           if (autoplayMode) {
@@ -1012,12 +1034,17 @@ onMounted(async () => {
     :manual-paused="standaloneManualPaused"
     :initial-captions-on="standaloneInitialCaptions"
     :initial-transcript-open="standaloneInitialTranscript"
+    :initial-tab="standaloneInitialTab"
     @start="onStandaloneStart"
     @toggle-play="onStandaloneTogglePlay"
+    @pause="() => { if (standaloneStatus === 'playing') onStandaloneTogglePlay() }"
     @restart="onStandaloneRestart"
     @seek="onStandaloneSeek"
     @set-rate="onStandaloneSetRate"
     @toggle-mute="onStandaloneToggleMute"
+    @chapter="detail => postEmbedEvent('chapter', detail)"
+    @copy="detail => postEmbedEvent('copy', detail)"
+    @link="detail => postEmbedEvent('link', detail)"
     @close="onStandaloneClose"
   />
 </template>

@@ -1,6 +1,7 @@
 import { activeViewTransform, annotationPaint, arrowPaint, arrowVisible, cameraEffects, cameraPaint, findTargetGeometry, hasActiveSpotlight, laserPaint, laserVisible, paintEffects, spotlightAperturesVisible, stampPaint, stampVisible, targetKey, underlineFragmentsVisible, type PaintableEffect, type ViewTransform } from '../annotation-paint.js';
 import { brandingAtTime, computeStageLayout, paintBrandingChrome, paintCard } from '../branding-paint.js';
-import type { KeyframeFlowManifest, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedBrandingScene, ResolvedCamera } from '../contracts.js';
+import { activeChapterAt, createCompanionPanel, createSegmentedScrubber, type CompanionPanelController, type CompanionTab, type SegmentedScrubberController } from '../companion-ui.js';
+import type { KeyframeFlowManifest, PlayerChapter, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedBrandingScene, ResolvedCamera } from '../contracts.js';
 import type { NativeFrame, PlayerConfig, PreviewAudioCue, PreviewMediaSlice, PreviewScene } from './contracts.js';
 
 type Command = 'play' | 'pause' | 'restart' | 'seek';
@@ -13,31 +14,34 @@ type PlayerController = {
 };
 
 const labels: Record<Status, string> = { loading: 'Loading presentation…', ready: 'Ready', playing: 'Playing', paused: 'Paused', ended: 'Finished', error: 'Playback failed' };
+const workspace = document.querySelector<HTMLElement>('#workspace')!;
 const stage = document.querySelector<HTMLElement>('#stage')!;
+const companionHost = document.querySelector<HTMLElement>('#companion-host')!;
+const timelineHost = document.querySelector<HTMLElement>('#timeline-host')!;
+const panelToggle = document.querySelector<HTMLButtonElement>('#panel-toggle')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const clock = document.querySelector<HTMLElement>('#clock')!;
-const timeline = document.querySelector<HTMLElement>('#timeline')!;
-const timelineFill = document.querySelector<HTMLElement>('#timeline-fill')!;
-const timelineThumb = document.querySelector<HTMLElement>('#timeline-thumb')!;
-const timelineMarkers = document.querySelector<HTMLElement>('#timeline-markers')!;
 const play = document.querySelector<HTMLButtonElement>('#play')!;
 const pause = document.querySelector<HTMLButtonElement>('#pause')!;
 const restart = document.querySelector<HTMLButtonElement>('#restart')!;
+const prevChapterBtn = document.querySelector<HTMLButtonElement>('#prev-chapter')!;
+const chapterPill = document.querySelector<HTMLButtonElement>('#chapter-pill')!;
+const nextChapterBtn = document.querySelector<HTMLButtonElement>('#next-chapter')!;
 const mute = document.querySelector<HTMLButtonElement>('#mute')!;
 const reload = document.querySelector<HTMLButtonElement>('#reload')!;
-const sceneSelect = document.querySelector<HTMLSelectElement>('#scene')!;
 
 let durationMs = 1;
 let currentState: Status = 'loading';
 let anchorElapsedMs = 0;
 let anchorTime = performance.now();
-let dragging = false;
 let activeSeekId = 0;
 let confirmedSeekId = 0;
 let forceAudioAlign = false;
 let scenes: PreviewScene[] = [];
+let chapters: PlayerChapter[] = [];
 let mediaSlices: PreviewMediaSlice[] = [];
-let markerButtons: HTMLButtonElement[] = [];
+let scrubberUi: SegmentedScrubberController | undefined;
+let companionUi: CompanionPanelController | undefined;
 let audioSync: ReturnType<typeof createAudioSync> | undefined;
 let rafId = 0;
 let pendingRestoreMs: number | undefined;
@@ -80,22 +84,15 @@ function mediaReadout(elapsedMs: number) {
 
 function updateScrubber(elapsed: number) {
   const clamped = Math.max(0, Math.min(durationMs, elapsed));
-  const pct = durationMs > 0 ? (clamped / durationMs) * 100 : 0;
-  timelineFill.style.width = `${pct}%`;
-  timelineThumb.style.left = `${pct}%`;
-  timeline.setAttribute('aria-valuenow', String(Math.round(clamped)));
-  timeline.setAttribute('aria-valuetext', `${time(clamped)} of ${time(durationMs)}`);
+  scrubberUi?.update(clamped);
+  companionUi?.update(clamped, currentState === 'playing');
   clock.textContent = `${time(clamped)} / ${time(durationMs)}${mediaReadout(clamped)}`;
-  if (scenes.length) {
-    let activeIndex = 0;
-    for (let i = 0; i < scenes.length; i++) {
-      if (scenes[i].start_ms <= clamped + 1) activeIndex = i;
-      else break;
-    }
-    if (sceneSelect.selectedIndex !== activeIndex) sceneSelect.selectedIndex = activeIndex;
-    for (let i = 0; i < markerButtons.length; i++) {
-      markerButtons[i].classList.toggle('active', i === activeIndex);
-    }
+  if (chapters.length) {
+    const active = activeChapterAt(chapters, clamped) ?? chapters[0];
+    const idx = chapters.findIndex(c => c.id === active.id);
+    chapterPill.textContent = `${String(active.index).padStart(2, '0')}/${String(chapters.length).padStart(2, '0')} · ${active.title} ▾`;
+    prevChapterBtn.disabled = currentState === 'loading' || idx <= 0;
+    nextChapterBtn.disabled = currentState === 'loading' || idx >= chapters.length - 1;
   }
   brandingSync?.(clamped);
 }
@@ -211,7 +208,7 @@ function startPlaybackLoop() {
     if (currentState !== 'playing') return;
     if (!seekPending()) {
       const elapsed = liveElapsedMs();
-      if (!dragging) updateScrubber(elapsed);
+      updateScrubber(elapsed);
       audioSync?.sync('playing', elapsed);
     }
     rafId = requestAnimationFrame(step);
@@ -233,11 +230,12 @@ function display(state: Status, elapsed: number, message?: string, seekId?: numb
   const label = message || labels[state];
   if (status.textContent !== label) status.textContent = label;
   document.body.toggleAttribute('data-error', state === 'error');
-  if (!dragging) updateScrubber(anchorElapsedMs);
+  updateScrubber(anchorElapsedMs);
   const interactive = state !== 'loading';
+  stage.dataset.loading = String(state === 'loading');
   stage.dataset.clickable = String(state !== 'loading' && state !== 'error');
-  timeline.setAttribute('aria-disabled', String(!interactive));
-  sceneSelect.disabled = !interactive || scenes.length === 0;
+  scrubberUi?.setDisabled(!interactive);
+  chapterPill.disabled = !interactive || chapters.length === 0;
   play.disabled = state !== 'ready' && state !== 'paused' && state !== 'ended';
   pause.disabled = state !== 'playing';
   restart.disabled = state === 'loading' || (state === 'ready' && anchorElapsedMs === 0);
@@ -537,100 +535,83 @@ function nativePlayer(annotations: ResolvedAnnotation[], cameras: ResolvedCamera
   };
 }
 
-function setupScenes(list: PreviewScene[], onSeek: (ms: number) => void) {
-  scenes = list;
-  sceneSelect.replaceChildren();
-  timelineMarkers.replaceChildren();
-  markerButtons = [];
-  if (!scenes.length) {
-    sceneSelect.hidden = true;
-    return;
-  }
-  sceneSelect.hidden = false;
-  for (const [index, scene] of scenes.entries()) {
-    const option = document.createElement('option');
-    option.value = String(scene.start_ms);
-    option.textContent = `${index + 1}. ${scene.id} (${time(scene.start_ms)})`;
-    sceneSelect.append(option);
-
-    const marker = document.createElement('button');
-    marker.type = 'button';
-    marker.className = 'scene-marker';
-    marker.style.left = `${durationMs > 0 ? (scene.start_ms / durationMs) * 100 : 0}%`;
-    marker.title = `${scene.id} (${scene.slide}) · ${time(scene.start_ms)}`;
-    marker.setAttribute('aria-label', `Jump to scene ${scene.id} at ${time(scene.start_ms)}`);
-    marker.addEventListener('pointerdown', event => event.stopPropagation());
-    marker.addEventListener('click', event => {
-      event.stopPropagation();
-      if (currentState !== 'loading') onSeek(scene.start_ms);
-    });
-    timelineMarkers.append(marker);
-    markerButtons.push(marker);
-  }
-  sceneSelect.addEventListener('change', () => {
-    const target = Number(sceneSelect.value);
-    if (Number.isFinite(target) && currentState !== 'loading') onSeek(target);
-  });
+function fallbackChaptersFromScenes(list: readonly PreviewScene[]): PlayerChapter[] {
+  return list.map((scene, index) => ({
+    id: scene.id,
+    index: index + 1,
+    title: scene.title ?? scene.card?.title ?? scene.id,
+    kind: scene.kind ?? 'slide',
+    start_ms: scene.start_ms,
+    end_ms: scene.end_ms,
+    transcript: [],
+    links: [],
+    snippets: [],
+  }));
 }
 
-function setupScrubber(onSeek: (ms: number) => void) {
-  let lastSeekSent = 0;
-  let latestTarget = 0;
-
-  function positionFromEvent(event: PointerEvent) {
-    const rect = timeline.getBoundingClientRect();
-    const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) : 0;
-    return Math.round(ratio * durationMs);
-  }
-
-  timeline.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || currentState === 'loading') return;
-    dragging = true;
-    timeline.classList.add('dragging');
-    timeline.setPointerCapture(event.pointerId);
-    latestTarget = positionFromEvent(event);
-    updateScrubber(latestTarget);
-    lastSeekSent = performance.now();
-    onSeek(latestTarget);
-  });
-
-  timeline.addEventListener('pointermove', event => {
-    if (!dragging) return;
-    latestTarget = positionFromEvent(event);
-    updateScrubber(latestTarget);
-    if (performance.now() - lastSeekSent >= 60) {
-      lastSeekSent = performance.now();
-      onSeek(latestTarget);
-    }
-  });
-
-  const finishDrag = (event: PointerEvent) => {
-    if (!dragging) return;
-    dragging = false;
-    timeline.classList.remove('dragging');
-    if (timeline.hasPointerCapture(event.pointerId)) timeline.releasePointerCapture(event.pointerId);
-    latestTarget = positionFromEvent(event);
-    updateScrubber(latestTarget);
-    onSeek(latestTarget);
+function setupCompanionAndChapters(
+  list: PreviewScene[],
+  chapterList: PlayerChapter[] | undefined,
+  onSeek: (ms: number) => void,
+  onPauseForLink: () => void,
+  initialPanelOpen: boolean,
+  initialTab: CompanionTab,
+) {
+  scenes = list;
+  chapters = chapterList?.length ? chapterList : fallbackChaptersFromScenes(list);
+  let panelOpen = initialPanelOpen;
+  const setPanelOpen = (open: boolean) => {
+    panelOpen = open;
+    workspace.classList.toggle('panel-open', open);
+    panelToggle.setAttribute('aria-pressed', String(open));
   };
-  timeline.addEventListener('pointerup', finishDrag);
-  timeline.addEventListener('pointercancel', finishDrag);
+  setPanelOpen(panelOpen);
 
-  timeline.addEventListener('keydown', event => {
-    if (currentState === 'loading') return;
-    const step = event.shiftKey ? 5000 : 1000;
-    const current = liveElapsedMs();
-    let target: number | undefined;
-    if (event.key === 'ArrowLeft') target = Math.max(0, current - step);
-    else if (event.key === 'ArrowRight') target = Math.min(durationMs, current + step);
-    else if (event.key === 'Home') target = 0;
-    else if (event.key === 'End') target = durationMs;
-    if (target !== undefined) {
-      event.preventDefault();
-      updateScrubber(target);
-      onSeek(target);
-    }
+  scrubberUi?.dispose();
+  scrubberUi = createSegmentedScrubber(timelineHost, {
+    durationMs,
+    chapters,
+    onSeek: ms => {
+      if (currentState !== 'loading') onSeek(ms);
+    },
   });
+  scrubberUi.setDisabled(currentState === 'loading');
+
+  companionUi?.dispose();
+  companionUi = createCompanionPanel(companionHost, {
+    chapters,
+    initialTab,
+    onSeek: ms => {
+      if (currentState !== 'loading') onSeek(ms);
+    },
+    onClose: () => setPanelOpen(false),
+    onLinkClick: () => {
+      if (currentState === 'playing') onPauseForLink();
+    },
+  });
+
+  const jumpChapter = (delta: -1 | 1) => {
+    if (!chapters.length || currentState === 'loading') return;
+    const active = activeChapterAt(chapters, liveElapsedMs()) ?? chapters[0];
+    const idx = chapters.findIndex(c => c.id === active.id);
+    const nextIdx = Math.max(0, Math.min(chapters.length - 1, idx + delta));
+    if (nextIdx !== idx) onSeek(chapters[nextIdx].start_ms);
+  };
+
+  prevChapterBtn.onclick = () => jumpChapter(-1);
+  nextChapterBtn.onclick = () => jumpChapter(1);
+  chapterPill.onclick = () => {
+    setPanelOpen(true);
+    companionUi?.setTab('chapters');
+  };
+  panelToggle.onclick = () => setPanelOpen(!panelOpen);
+
+  updateScrubber(anchorElapsedMs);
+  return {
+    isPanelOpen: () => panelOpen,
+    setPanelOpen,
+    jumpChapter,
+  };
 }
 
 function standaloneCompositePlayer(
@@ -1445,7 +1426,6 @@ try {
   document.getElementById('deck')!.textContent = config.deck;
   stage.style.setProperty('--ratio', String(config.width / config.height));
   durationMs = Math.max(1, config.duration);
-  timeline.setAttribute('aria-valuemax', String(Math.round(durationMs)));
   if (config.approximate.length) {
     const pacing = document.getElementById('pacing')!;
     const cues = config.approximate_cues ?? [];
@@ -1457,15 +1437,19 @@ try {
   mediaSlices = config.media ?? [];
   const reloadStateKey = `slidevideo-preview-reload:${location.origin}`;
   let restoredMute = false;
+  let restoredPanelOpen = true;
+  let restoredTab: CompanionTab = 'all';
   try {
     const savedRaw = sessionStorage.getItem(reloadStateKey);
     if (savedRaw) {
       sessionStorage.removeItem(reloadStateKey);
-      const saved = JSON.parse(savedRaw) as { elapsedMs?: number; muted?: boolean };
+      const saved = JSON.parse(savedRaw) as { elapsedMs?: number; muted?: boolean; panelOpen?: boolean; tab?: CompanionTab };
       if (typeof saved.elapsedMs === 'number' && Number.isFinite(saved.elapsedMs) && saved.elapsedMs > 0) {
         pendingRestoreMs = Math.min(durationMs, saved.elapsedMs);
       }
       if (typeof saved.muted === 'boolean') restoredMute = saved.muted;
+      if (typeof saved.panelOpen === 'boolean') restoredPanelOpen = saved.panelOpen;
+      if (saved.tab === 'all' || saved.tab === 'chapters' || saved.tab === 'code' || saved.tab === 'links') restoredTab = saved.tab;
     }
   } catch {}
   audioSync = createAudioSync(config.audio ?? []);
@@ -1574,8 +1558,14 @@ try {
     pendingRestoreMs = undefined;
     performSeek(restoreTo);
   }
-  setupScenes(config.scenes ?? [], performSeek);
-  setupScrubber(performSeek);
+  const companionState = setupCompanionAndChapters(
+    config.scenes ?? [],
+    config.chapters,
+    performSeek,
+    () => pause.click(),
+    restoredPanelOpen,
+    restoredTab,
+  );
   play.onclick = () => {
     forceAudioAlign = true;
     controller.play();
@@ -1617,6 +1607,8 @@ try {
         sessionStorage.setItem(reloadStateKey, JSON.stringify({
           elapsedMs: liveElapsedMs(),
           muted: audioSync?.muted ?? false,
+          panelOpen: companionState.isPanelOpen(),
+          tab: companionUi?.getTab() ?? 'all',
         }));
       } catch {}
       location.reload();
@@ -1631,14 +1623,97 @@ try {
       reload.disabled = false;
     }
   };
+  const fullscreenBtn = document.getElementById('fullscreen') as HTMLButtonElement | null;
+  const fullscreenStageBtn = document.getElementById('fullscreen-stage') as HTMLButtonElement | null;
+  const getFullscreenElement = () => document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement || null;
+  const canFullscreen = Boolean(
+    document.fullscreenEnabled
+    || (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled
+    || document.documentElement.requestFullscreen
+    || (document.documentElement as unknown as { webkitRequestFullscreen?: () => Promise<void> | void }).webkitRequestFullscreen,
+  );
+  const syncFullscreenButtons = () => {
+    const fsEl = getFullscreenElement();
+    if (fullscreenBtn) {
+      if (!canFullscreen) {
+        fullscreenBtn.hidden = true;
+      } else {
+        const active = fsEl === document.documentElement;
+        fullscreenBtn.setAttribute('aria-pressed', String(active));
+        fullscreenBtn.textContent = active ? '⛶ Exit' : '⛶ Fullscreen';
+      }
+    }
+    if (fullscreenStageBtn) {
+      if (!canFullscreen) {
+        fullscreenStageBtn.hidden = true;
+      } else {
+        const active = fsEl === stage;
+        fullscreenStageBtn.setAttribute('aria-pressed', String(active));
+        fullscreenStageBtn.textContent = active ? '⛶ Exit slides' : '⛶ Slides';
+      }
+    }
+  };
+  const toggleFullscreenTarget = async (targetEl: HTMLElement) => {
+    if (!canFullscreen) return;
+    try {
+      const current = getFullscreenElement();
+      if (current === targetEl) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else (document as unknown as { webkitExitFullscreen?: () => void }).webkitExitFullscreen?.();
+      } else {
+        if (current) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else (document as unknown as { webkitExitFullscreen?: () => void }).webkitExitFullscreen?.();
+        }
+        const el = targetEl as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else await el.webkitRequestFullscreen?.();
+      }
+    } catch {
+      // Ignore fullscreen rejection (e.g. blocked by browser policy)
+    } finally {
+      syncFullscreenButtons();
+    }
+  };
+  syncFullscreenButtons();
+  if (fullscreenBtn) fullscreenBtn.onclick = () => { void toggleFullscreenTarget(document.documentElement); };
+  if (fullscreenStageBtn) fullscreenStageBtn.onclick = () => { void toggleFullscreenTarget(stage); };
+  document.addEventListener('fullscreenchange', syncFullscreenButtons);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
+
   reload.onclick = () => { void triggerReload(); };
   window.addEventListener('keydown', event => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
     if (event.key === 'r' || event.key === 'R') {
       event.preventDefault();
       void triggerReload();
+    } else if (event.code === 'Space') {
+      if (target?.closest('button, a, summary, [role="button"], [role="tab"]')) return;
+      if (currentState === 'loading' || currentState === 'error') return;
+      event.preventDefault();
+      if (currentState === 'playing') pause.click();
+      else play.click();
+    } else if (event.key === 'f' || event.key === 'F') {
+      event.preventDefault();
+      void toggleFullscreenTarget(document.documentElement);
+    } else if (event.key === 's' || event.key === 'S') {
+      event.preventDefault();
+      void toggleFullscreenTarget(stage);
+    } else if (event.key === 't' || event.key === 'T') {
+      event.preventDefault();
+      companionState.setPanelOpen(!companionState.isPanelOpen());
+    } else if (event.key === '[') {
+      event.preventDefault();
+      companionState.jumpChapter(-1);
+    } else if (event.key === ']') {
+      event.preventDefault();
+      companionState.jumpChapter(1);
+    } else if (event.key === '/') {
+      event.preventDefault();
+      companionState.setPanelOpen(true);
+      companionUi?.focusSearch();
     }
   });
 } catch (error) { failed(error); }

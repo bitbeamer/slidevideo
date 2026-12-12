@@ -376,11 +376,57 @@ export type DiagramTheme = 'light' | 'dark';
 export type MediaSceneAction = (PlayAction | CameraAction | SpeakAction | { type: 'hold'; duration_ms: number }) & { id: string };
 export type CardSceneAction = (CameraAction | SpeakAction | { type: 'hold'; duration_ms: number }) & { id: string };
 export type DiagramSceneAction = (CameraAction | SpeakAction | { type: 'hold'; duration_ms: number }) & { id: string };
-export type SlideScene = { id: string; slide: string; title?: string; branding?: SceneBrandingOverride; media?: never; flow?: never; beat?: never; card?: never; diagram?: never; duration_ms?: number; actions: Action[] };
-export type MediaScene = { id: string; media: string; title?: string; branding?: SceneBrandingOverride; slide?: never; flow?: never; beat?: never; card?: never; diagram?: never; duration_ms?: number; actions: MediaSceneAction[] };
-export type FlowScene = { id: string; flow: string; beat: string; title?: string; branding?: SceneBrandingOverride; slide?: never; media?: never; card?: never; diagram?: never; duration_ms?: number; actions: Action[] };
-export type CardScene = { id: string; card: CardSpec; title?: string; branding?: SceneBrandingOverride; slide?: never; media?: never; flow?: never; beat?: never; diagram?: never; duration_ms?: number; actions: CardSceneAction[] };
-export type DiagramScene = { id: string; diagram: string; theme?: DiagramTheme; title?: string; branding?: SceneBrandingOverride; slide?: never; media?: never; flow?: never; beat?: never; card?: never; duration_ms?: number; actions: DiagramSceneAction[] };
+export type SceneLink = {
+  label: string;
+  url: string;
+  click?: number;
+};
+export type SceneSnippet = {
+  language?: string;
+  kind: 'terminal' | 'code';
+  label?: string;
+  code: string;
+  copy_text?: string;
+  click?: number;
+};
+export type SceneResources = {
+  links?: SceneLink[];
+  snippets?: SceneSnippet[];
+};
+export type AuthoredSceneResources = {
+  links?: { label: string; url: string }[];
+  snippets?: { label?: string; language?: string; kind?: 'terminal' | 'code'; code: string }[];
+};
+export type TranscriptWord = {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+};
+export type TranscriptBlock = {
+  segment: string;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  approximate?: boolean;
+  words: TranscriptWord[];
+};
+export type PlayerChapterKind = 'slide' | 'flow' | 'diagram' | 'card' | 'media';
+export type PlayerChapter = {
+  id: string;
+  index: number;
+  title: string;
+  kind: PlayerChapterKind;
+  start_ms: number;
+  end_ms: number;
+  transcript: TranscriptBlock[];
+  links: SceneLink[];
+  snippets: SceneSnippet[];
+};
+export type SlideScene = { id: string; slide: string; title?: string; branding?: SceneBrandingOverride; resources?: AuthoredSceneResources; media?: never; flow?: never; beat?: never; card?: never; diagram?: never; duration_ms?: number; actions: Action[] };
+export type MediaScene = { id: string; media: string; title?: string; branding?: SceneBrandingOverride; resources?: AuthoredSceneResources; slide?: never; flow?: never; beat?: never; card?: never; diagram?: never; duration_ms?: number; actions: MediaSceneAction[] };
+export type FlowScene = { id: string; flow: string; beat: string; title?: string; branding?: SceneBrandingOverride; resources?: AuthoredSceneResources; slide?: never; media?: never; card?: never; diagram?: never; duration_ms?: number; actions: Action[] };
+export type CardScene = { id: string; card: CardSpec; title?: string; branding?: SceneBrandingOverride; resources?: AuthoredSceneResources; slide?: never; media?: never; flow?: never; beat?: never; diagram?: never; duration_ms?: number; actions: CardSceneAction[] };
+export type DiagramScene = { id: string; diagram: string; theme?: DiagramTheme; title?: string; branding?: SceneBrandingOverride; resources?: AuthoredSceneResources; slide?: never; media?: never; flow?: never; beat?: never; card?: never; duration_ms?: number; actions: DiagramSceneAction[] };
 export type Scene = SlideScene | MediaScene | FlowScene | CardScene | DiagramScene;
 export type WebAppLocator = {
   selector?: string;
@@ -484,7 +530,7 @@ export function normalizeSpeakerNotes(raw: string | null | undefined): string | 
 }
 export type PresentationInspection = {
   dimensions?: Viewport;
-  slides: { id: string; flow?: string; alias?: string; index: number; clicks: number; clicks_known?: boolean; transition_duration_ms?: number; entry_duration_ms?: number; click_durations_ms?: number[]; notes?: string }[];
+  slides: { id: string; flow?: string; alias?: string; index: number; clicks: number; clicks_known?: boolean; transition_duration_ms?: number; entry_duration_ms?: number; click_durations_ms?: number[]; notes?: string; resources?: SceneResources }[];
   media_ids: string[];
   media?: { id: string; slide: string; sha256: string; duration_ms: number }[];
   files: string[];
@@ -549,6 +595,7 @@ export type PlayerBundle = {
     slides: PlayerBundleDeckSlide[];
   };
   scenes: PlayerBundleScene[];
+  chapters?: PlayerChapter[];
   schedule: Schedule;
   audio: PlayerBundleAudioCue[];
   captions: {

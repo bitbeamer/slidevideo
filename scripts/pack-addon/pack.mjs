@@ -28,6 +28,8 @@ const files = [
   'runtime/annotation-paint.js',
   'runtime/branding-paint.d.ts',
   'runtime/branding-paint.js',
+  'runtime/companion-ui.d.ts',
+  'runtime/companion-ui.js',
   'runtime/contracts.d.ts',
   'runtime/contracts.js',
   'runtime/diagram-element.d.ts',

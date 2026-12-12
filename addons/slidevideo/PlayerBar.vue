@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue'
-import type { KeyframeFlowManifest, PlayerBundle, ResolvedOverlay } from './runtime/contracts.js'
+import { computed, onUnmounted, ref, watch, watchEffect } from 'vue'
+import type { KeyframeFlowManifest, PlayerBundle, PlayerChapter, ResolvedOverlay } from './runtime/contracts.js'
+import {
+  activeChapterAt,
+  createCompanionPanel,
+  createSegmentedScrubber,
+  type CompanionPanelController,
+  type CompanionTab,
+  type SegmentedScrubberController,
+} from './runtime/companion-ui.js'
 import {
   activeViewTransform,
   groupEffectsByBlend,
@@ -50,28 +58,199 @@ const props = defineProps<{
   manualPaused: boolean
   initialCaptionsOn?: boolean
   initialTranscriptOpen?: boolean
+  initialTab?: CompanionTab
 }>()
 
 const emit = defineEmits<{
   start: []
   togglePlay: []
+  pause: []
   restart: []
   seek: [ms: number]
   setRate: [rate: number]
   toggleMute: []
+  chapter: [detail: { sceneId: string; index: number; title: string; startMs: number }]
+  copy: [detail: { sceneId: string; language?: string; kind: 'terminal' | 'code' }]
+  link: [detail: { sceneId: string; url: string; label: string }]
   close: []
 }>()
 
 const captionsOn = ref(props.initialCaptionsOn ?? true)
-const transcriptOpen = ref(props.initialTranscriptOpen ?? false)
-const transcriptQuery = ref('')
+const panelOpen = ref(props.initialTranscriptOpen ?? false)
+const timelineHost = ref<HTMLElement | null>(null)
+const companionHost = ref<HTMLElement | null>(null)
+let scrubberUi: SegmentedScrubberController | undefined
+let companionUi: CompanionPanelController | undefined
+let lastEmittedChapterId = ''
 
 const rates = [0.75, 1, 1.25, 1.5, 2]
 
 const durationMs = computed(() => Math.max(1, props.bundle.duration_ms))
 const currentScene = computed(() => activeSceneAt(props.bundle, props.elapsedMs))
 const currentCaption = computed(() => (props.active && captionsOn.value ? activeCaptionAt(props.bundle, props.elapsedMs) : undefined))
-const filteredTranscript = computed(() => filterTranscriptCues(props.bundle.captions.cues, transcriptQuery.value))
+
+const chapters = computed<PlayerChapter[]>(() => {
+  if (props.bundle.chapters?.length) return props.bundle.chapters
+  return props.bundle.scenes.map((scene, idx) => ({
+    id: scene.id,
+    index: idx + 1,
+    title: scene.title ?? (scene.kind === 'card' ? scene.card.title : scene.id),
+    kind: scene.kind === 'webapp-keyframes' ? 'flow' : (scene.kind === 'slidev' ? 'slide' : scene.kind),
+    start_ms: scene.start_ms,
+    end_ms: scene.end_ms,
+    transcript: [],
+    links: [],
+    snippets: [],
+  }))
+})
+
+const currentChapter = computed(() => activeChapterAt(chapters.value, props.elapsedMs))
+const currentChapterIdx = computed(() => {
+  const ch = currentChapter.value
+  return ch ? chapters.value.findIndex(item => item.id === ch.id) : 0
+})
+
+const isFullscreen = ref(false)
+const stageOnlyFullscreen = ref(false)
+const canFullscreen = typeof document !== 'undefined' && Boolean(
+  document.fullscreenEnabled
+  || (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled
+  || document.documentElement.requestFullscreen
+  || (document.documentElement as unknown as { webkitRequestFullscreen?: () => Promise<void> | void }).webkitRequestFullscreen,
+)
+function syncFullscreen() {
+  if (typeof document === 'undefined') return
+  const active = Boolean(document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement)
+  isFullscreen.value = active
+  if (!active) stageOnlyFullscreen.value = false
+}
+async function toggleFullscreen(stageOnly = false) {
+  if (!canFullscreen || typeof document === 'undefined') return
+  try {
+    const active = Boolean(document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement)
+    if (active && stageOnlyFullscreen.value === stageOnly) {
+      stageOnlyFullscreen.value = false
+      if (document.exitFullscreen) await document.exitFullscreen()
+      else (document as unknown as { webkitExitFullscreen?: () => void }).webkitExitFullscreen?.()
+    } else {
+      stageOnlyFullscreen.value = stageOnly
+      if (!active) {
+        const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+        if (root.requestFullscreen) await root.requestFullscreen()
+        else await root.webkitRequestFullscreen?.()
+      }
+    }
+  } catch {}
+  syncFullscreen()
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('fullscreenchange', syncFullscreen)
+  document.addEventListener('webkitfullscreenchange', syncFullscreen)
+}
+
+const isDesktopViewport = ref(typeof window === 'undefined' ? true : window.innerWidth >= 960)
+const desktopMediaQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(min-width: 960px)')
+  : null
+function syncDesktopViewport() {
+  if (desktopMediaQuery) isDesktopViewport.value = desktopMediaQuery.matches
+  else if (typeof window !== 'undefined') isDesktopViewport.value = window.innerWidth >= 960
+}
+if (desktopMediaQuery) {
+  isDesktopViewport.value = desktopMediaQuery.matches
+  desktopMediaQuery.addEventListener('change', syncDesktopViewport)
+} else if (typeof window !== 'undefined') {
+  window.addEventListener('resize', syncDesktopViewport)
+}
+
+const dockedDesktopPanel = computed(() => props.active && panelOpen.value && !stageOnlyFullscreen.value && isDesktopViewport.value)
+
+watch(
+  [() => props.active, timelineHost, durationMs, chapters],
+  ([active, host, totalMs, chapterList], _prev, onCleanup) => {
+    if (!active || !host) return
+    scrubberUi = createSegmentedScrubber(host, {
+      durationMs: totalMs,
+      chapters: chapterList,
+      onSeek: ms => emit('seek', ms),
+    })
+    scrubberUi.update(props.elapsedMs)
+    onCleanup(() => {
+      scrubberUi?.dispose()
+      scrubberUi = undefined
+    })
+  },
+  { immediate: true, flush: 'post' },
+)
+
+watch(
+  [() => props.active, panelOpen, stageOnlyFullscreen, companionHost, chapters],
+  ([active, open, stageOnly, host, chapterList], _prev, onCleanup) => {
+    if (!active || !open || stageOnly || !host) return
+    companionUi = createCompanionPanel(host, {
+      chapters: chapterList,
+      initialTab: props.initialTab ?? 'all',
+      onSeek: ms => emit('seek', ms),
+      onClose: () => { panelOpen.value = false },
+      onCopy: detail => emit('copy', detail),
+      onLinkClick: detail => {
+        if (props.status === 'playing') emit('pause')
+        emit('link', detail)
+      },
+    })
+    companionUi.update(props.elapsedMs, props.status === 'playing')
+    onCleanup(() => {
+      companionUi?.dispose()
+      companionUi = undefined
+    })
+  },
+  { immediate: true, flush: 'post' },
+)
+
+watch([() => props.elapsedMs, () => props.status], ([ms, st]) => {
+  scrubberUi?.update(ms)
+  companionUi?.update(ms, st === 'playing')
+  const ch = currentChapter.value
+  if (props.active && ch && ch.id !== lastEmittedChapterId) {
+    lastEmittedChapterId = ch.id
+    emit('chapter', { sceneId: ch.id, index: ch.index, title: ch.title, startMs: ch.start_ms })
+  }
+})
+
+watchEffect(onCleanup => {
+  if (!dockedDesktopPanel.value) return
+  const pageRoot = document.querySelector('#page-root') as HTMLElement | null
+  if (!pageRoot) return
+  const prevWidth = pageRoot.style.width
+  pageRoot.style.width = 'calc(100% - 380px)'
+  onCleanup(() => {
+    pageRoot.style.width = prevWidth
+  })
+})
+
+onUnmounted(() => {
+  scrubberUi?.dispose()
+  companionUi?.dispose()
+  if (desktopMediaQuery) desktopMediaQuery.removeEventListener('change', syncDesktopViewport)
+  else if (typeof window !== 'undefined') window.removeEventListener('resize', syncDesktopViewport)
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('fullscreenchange', syncFullscreen)
+    document.removeEventListener('webkitfullscreenchange', syncFullscreen)
+  }
+})
+
+function jumpChapter(delta: -1 | 1) {
+  const list = chapters.value
+  if (!list.length) return
+  const idx = Math.max(0, currentChapterIdx.value)
+  const nextIdx = Math.max(0, Math.min(list.length - 1, idx + delta))
+  if (nextIdx !== idx) emit('seek', list[nextIdx].start_ms)
+}
+
+function openChaptersTab() {
+  panelOpen.value = true
+  window.setTimeout(() => companionUi?.setTab('chapters'), 0)
+}
 
 const activeFlowManifest = computed(() => {
   if (!props.active) return undefined
@@ -434,6 +613,7 @@ function onRateSelect(event: Event) {
     <div
       v-if="activeFlowManifest && activeKeyframeUrl"
       class="sv-keyframe-stage"
+      :class="{ 'sv-stage-docked': dockedDesktopPanel }"
       :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
       aria-label="Web app demo replay"
     >
@@ -491,6 +671,7 @@ function onRateSelect(event: Event) {
     <div
       v-if="activeCardScene"
       class="sv-keyframe-stage"
+      :class="{ 'sv-stage-docked': dockedDesktopPanel }"
       :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
       aria-label="Title card"
     >
@@ -511,6 +692,7 @@ function onRateSelect(event: Event) {
     <div
       v-if="activeDiagramScene"
       class="sv-keyframe-stage"
+      :class="{ 'sv-stage-docked': dockedDesktopPanel }"
       :style="activeStageLayout.framed && activeBrandingScene ? { background: activeBrandingScene.background } : {}"
       aria-label="Diagram scene"
     >
@@ -537,7 +719,7 @@ function onRateSelect(event: Event) {
     </div>
 
     <!-- Frame-fixed storyboard branding chrome -->
-    <div v-if="activeBrandingScene?.visible" class="sv-overlay-layer" aria-hidden="true">
+    <div v-if="activeBrandingScene?.visible" class="sv-overlay-layer" :class="{ 'sv-stage-docked': dockedDesktopPanel }" aria-hidden="true">
       <div
         class="sv-overlay-frame"
         :style="{
@@ -550,7 +732,7 @@ function onRateSelect(event: Event) {
     </div>
 
     <!-- Bundle image overlays anchored to presentation aspect-ratio bounds above annotation canvases -->
-    <div v-if="visibleOverlays.length" class="sv-overlay-layer" aria-hidden="true">
+    <div v-if="visibleOverlays.length" class="sv-overlay-layer" :class="{ 'sv-stage-docked': dockedDesktopPanel }" aria-hidden="true">
       <div
         class="sv-overlay-frame"
         :style="{
@@ -591,9 +773,9 @@ function onRateSelect(event: Event) {
     </div>
 
     <!-- Expanded narrated playback chrome -->
-    <div v-else class="sv-player-root" data-slidevideo-ui>
+    <div v-else class="sv-player-root" :class="{ 'sv-panel-open': panelOpen && !stageOnlyFullscreen }" data-slidevideo-ui>
       <!-- Drift or playback error banner -->
-      <div v-if="!drift.ok || errorMessage || manualPaused" class="sv-banner" role="status">
+      <div v-if="(!drift.ok || errorMessage || manualPaused) && !stageOnlyFullscreen" class="sv-banner" role="status">
         <span v-if="errorMessage">{{ errorMessage }}</span>
         <span v-else-if="manualPaused">Narration paused after manual slide navigation. Click Play to resume.</span>
         <span v-else>{{ drift.messages[0] }}</span>
@@ -604,115 +786,105 @@ function onRateSelect(event: Event) {
         <span>{{ currentCaption.text }}</span>
       </div>
 
-      <!-- Searchable clickable transcript drawer -->
-      <aside v-if="transcriptOpen" class="sv-transcript" aria-label="Transcript">
-        <div class="sv-transcript-head">
-          <strong>Transcript</strong>
-          <input
-            v-model="transcriptQuery"
-            type="search"
-            class="sv-transcript-search"
-            placeholder="Search transcript..."
-            aria-label="Search transcript"
-          >
-          <button type="button" class="sv-icon-btn" aria-label="Close transcript" @click="transcriptOpen = false">✕</button>
-        </div>
-        <div class="sv-transcript-list">
-          <button
-            v-for="cue in filteredTranscript"
-            :key="cue.index"
-            type="button"
-            class="sv-cue-row"
-            :class="{ active: currentCaption?.index === cue.index }"
-            @click="emit('seek', cue.start_ms)"
-          >
-            <span class="sv-cue-time">{{ formatPlaybackTime(cue.start_ms) }}</span>
-            <span class="sv-cue-text">{{ cue.text }}</span>
-          </button>
-          <p v-if="!filteredTranscript.length" class="sv-cue-empty">No matching transcript cues.</p>
-        </div>
-      </aside>
+      <!-- Docked companion panel -->
+      <div v-if="panelOpen && !stageOnlyFullscreen" ref="companionHost" class="sv-companion-dock" />
 
       <!-- Main control bar -->
-      <div class="sv-bar" role="region" aria-label="SlideVideo narration controls">
-        <button
-          type="button"
-          class="sv-btn sv-btn-primary"
-          :aria-label="status === 'playing' ? 'Pause narration' : 'Play narration'"
-          @click="emit('togglePlay')"
-        >
-          {{ status === 'playing' ? '❚❚' : '▶' }}
-        </button>
-        <button type="button" class="sv-btn" aria-label="Restart narration" title="Restart" @click="emit('restart')">↺</button>
-
-        <span class="sv-time">{{ formatPlaybackTime(elapsedMs) }} / {{ formatPlaybackTime(bundle.duration_ms) }}</span>
-
-        <div class="sv-scrubber-wrap">
-          <input
-            type="range"
-            class="sv-scrubber"
-            min="0"
-            :max="durationMs"
-            step="50"
-            :value="Math.round(elapsedMs)"
-            aria-label="Narration timeline"
-            @input="onScrub"
+      <div v-show="!stageOnlyFullscreen" class="sv-bar-wrap" role="region" aria-label="SlideVideo narration controls">
+        <div ref="timelineHost" class="sv-timeline-host" />
+        <div class="sv-bar">
+          <button
+            type="button"
+            class="sv-btn sv-btn-primary"
+            :aria-label="status === 'playing' ? 'Pause narration' : 'Play narration'"
+            @click="emit('togglePlay')"
           >
-          <div class="sv-ticks" aria-hidden="true">
-            <span
-              v-for="scene in bundle.scenes"
-              :key="scene.id"
-              class="sv-tick"
-              :style="{ left: `${(scene.start_ms / durationMs) * 100}%` }"
-            />
-          </div>
+            {{ status === 'playing' ? '❚❚' : '▶' }}
+          </button>
+          <button type="button" class="sv-btn" aria-label="Restart narration" title="Restart" @click="emit('restart')">↺</button>
+          <button
+            type="button"
+            class="sv-btn"
+            aria-label="Previous chapter"
+            title="Previous chapter"
+            :disabled="currentChapterIdx <= 0"
+            @click="jumpChapter(-1)"
+          >⏮</button>
+          <button
+            v-if="currentChapter"
+            type="button"
+            class="sv-btn sv-chapter-pill"
+            title="Open chapters"
+            @click="openChaptersTab"
+          >{{ String(currentChapter.index).padStart(2, '0') }}/{{ String(chapters.length).padStart(2, '0') }} · {{ currentChapter.title }} ▾</button>
+          <button
+            type="button"
+            class="sv-btn"
+            aria-label="Next chapter"
+            title="Next chapter"
+            :disabled="currentChapterIdx >= chapters.length - 1"
+            @click="jumpChapter(1)"
+          >⏭</button>
+
+          <span class="sv-time">{{ formatPlaybackTime(elapsedMs) }} / {{ formatPlaybackTime(bundle.duration_ms) }}</span>
+
+          <span class="sv-spacer" />
+
+          <select class="sv-select sv-rate" aria-label="Playback speed" :value="playbackRate" @change="onRateSelect">
+            <option v-for="rate in rates" :key="rate" :value="rate">{{ rate }}×</option>
+          </select>
+
+          <button
+            v-if="bundle.captions.cues.length"
+            type="button"
+            class="sv-btn"
+            :class="{ 'sv-btn-on': captionsOn }"
+            :aria-pressed="captionsOn"
+            title="Toggle captions"
+            @click="captionsOn = !captionsOn"
+          >CC</button>
+
+          <button
+            type="button"
+            class="sv-btn"
+            :class="{ 'sv-btn-on': panelOpen }"
+            :aria-pressed="panelOpen"
+            title="Toggle companion panel"
+            @click="panelOpen = !panelOpen"
+          >Companion</button>
+
+          <button
+            type="button"
+            class="sv-btn"
+            :aria-label="muted ? 'Unmute narration' : 'Mute narration'"
+            :title="muted ? 'Unmute' : 'Mute'"
+            @click="emit('toggleMute')"
+          >{{ muted ? '🔇' : '🔊' }}</button>
+
+          <button
+            v-if="canFullscreen"
+            type="button"
+            class="sv-btn"
+            :class="{ 'sv-btn-on': isFullscreen && stageOnlyFullscreen }"
+            :aria-pressed="isFullscreen && stageOnlyFullscreen"
+            aria-label="Slides-only fullscreen"
+            title="Slides-only fullscreen"
+            @click="toggleFullscreen(true)"
+          >⛶ Slides</button>
+
+          <button
+            v-if="canFullscreen"
+            type="button"
+            class="sv-btn"
+            :class="{ 'sv-btn-on': isFullscreen && !stageOnlyFullscreen }"
+            :aria-pressed="isFullscreen && !stageOnlyFullscreen"
+            :aria-label="isFullscreen && !stageOnlyFullscreen ? 'Exit fullscreen' : 'Fullscreen player and companion'"
+            :title="isFullscreen && !stageOnlyFullscreen ? 'Exit fullscreen' : 'Fullscreen player & companion'"
+            @click="toggleFullscreen(false)"
+          >⛶ Full</button>
+
+          <button type="button" class="sv-btn" aria-label="Exit narration mode" title="Exit narration mode" @click="emit('close')">✕</button>
         </div>
-
-        <select
-          v-if="bundle.scenes.length > 1"
-          class="sv-select"
-          aria-label="Jump to scene"
-          :value="currentScene?.id ?? ''"
-          @change="onSceneSelect"
-        >
-          <option v-for="scene in bundle.scenes" :key="scene.id" :value="scene.id">
-            {{ scene.title ?? scene.id }} ({{ formatPlaybackTime(scene.start_ms) }})
-          </option>
-        </select>
-
-        <select class="sv-select sv-rate" aria-label="Playback speed" :value="playbackRate" @change="onRateSelect">
-          <option v-for="rate in rates" :key="rate" :value="rate">{{ rate }}×</option>
-        </select>
-
-        <button
-          v-if="bundle.captions.cues.length"
-          type="button"
-          class="sv-btn"
-          :class="{ 'sv-btn-on': captionsOn }"
-          :aria-pressed="captionsOn"
-          title="Toggle captions"
-          @click="captionsOn = !captionsOn"
-        >CC</button>
-
-        <button
-          v-if="bundle.captions.cues.length"
-          type="button"
-          class="sv-btn"
-          :class="{ 'sv-btn-on': transcriptOpen }"
-          :aria-pressed="transcriptOpen"
-          title="Toggle transcript"
-          @click="transcriptOpen = !transcriptOpen"
-        >Transcript</button>
-
-        <button
-          type="button"
-          class="sv-btn"
-          :aria-label="muted ? 'Unmute narration' : 'Mute narration'"
-          :title="muted ? 'Unmute' : 'Mute'"
-          @click="emit('toggleMute')"
-        >{{ muted ? '🔇' : '🔊' }}</button>
-
-        <button type="button" class="sv-btn" aria-label="Exit narration mode" title="Exit narration mode" @click="emit('close')">✕</button>
       </div>
     </div>
   </Teleport>
@@ -800,6 +972,16 @@ function onRateSelect(event: Event) {
   object-fit: contain;
   pointer-events: none;
 }
+@media (min-width: 960px) {
+  .sv-keyframe-stage.sv-stage-docked,
+  .sv-overlay-layer.sv-stage-docked {
+    right: 380px;
+  }
+  .sv-keyframe-stage.sv-stage-docked .sv-keyframe-frame,
+  .sv-overlay-layer.sv-stage-docked .sv-overlay-frame {
+    width: min(calc(100vw - 380px), calc(100vh * var(--sv-ratio, 1.7778)));
+  }
+}
 .sv-launcher {
   position: fixed;
   right: 18px;
@@ -876,102 +1058,45 @@ function onRateSelect(event: Event) {
   line-height: 1.4;
   white-space: pre-line;
 }
-.sv-transcript {
+.sv-player-root.sv-panel-open {
+  right: 380px;
+}
+.sv-companion-dock {
   pointer-events: auto;
   position: fixed;
-  right: 16px;
-  bottom: 76px;
-  width: min(360px, 90vw);
-  max-height: min(440px, 60vh);
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(15, 23, 42, 0.94);
-  color: #f8fafc;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
-  backdrop-filter: blur(12px);
-  overflow: hidden;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  background: #121720;
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.36);
+  z-index: 1000001;
+  --svc-accent: #a3e635;
 }
-.sv-transcript-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 13px;
-}
-.sv-transcript-search {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(30, 41, 59, 0.85);
-  color: #f8fafc;
-  font-size: 12px;
-}
-.sv-icon-btn {
-  border: 0;
-  background: transparent;
-  color: #cbd5e1;
-  cursor: pointer;
-  padding: 2px 6px;
-}
-.sv-transcript-list {
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.sv-cue-row {
-  display: flex;
-  gap: 8px;
-  text-align: left;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #e2e8f0;
-  font-size: 12px;
-  line-height: 1.4;
-  cursor: pointer;
-}
-.sv-cue-row:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-.sv-cue-row.active {
-  background: rgba(163, 230, 53, 0.18);
-  color: #ffffff;
-}
-.sv-cue-time {
-  flex-shrink: 0;
-  color: #94a3b8;
-  font-variant-numeric: tabular-nums;
-}
-.sv-cue-text {
-  white-space: pre-line;
-}
-.sv-cue-empty {
-  margin: 12px;
-  font-size: 12px;
-  color: #94a3b8;
-  text-align: center;
-}
-.sv-bar {
+.sv-bar-wrap {
   pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(920px, 96vw);
-  padding: 8px 12px;
+  width: min(920px, calc(100% - 24px));
+  padding: 8px 12px 10px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   color: #f8fafc;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  --svc-accent: #a3e635;
+}
+.sv-timeline-host {
+  width: 100%;
+}
+.sv-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .sv-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -983,8 +1108,12 @@ function onRateSelect(event: Event) {
   line-height: 1;
   cursor: pointer;
 }
-.sv-btn:hover {
+.sv-btn:hover:not(:disabled) {
   background: rgba(51, 65, 85, 0.9);
+}
+.sv-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 .sv-btn-primary {
   background: #a3e635;
@@ -992,12 +1121,18 @@ function onRateSelect(event: Event) {
   color: #0f172a;
   font-weight: 700;
 }
-.sv-btn-primary:hover {
+.sv-btn-primary:hover:not(:disabled) {
   background: #bef264;
 }
 .sv-btn-on {
   border-color: #a3e635;
   color: #a3e635;
+}
+.sv-chapter-pill {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sv-time {
   font-size: 12px;
@@ -1005,33 +1140,9 @@ function onRateSelect(event: Event) {
   color: #cbd5e1;
   font-variant-numeric: tabular-nums;
 }
-.sv-scrubber-wrap {
-  position: relative;
+.sv-spacer {
   flex: 1;
-  min-width: 120px;
-  display: flex;
-  align-items: center;
-}
-.sv-scrubber {
-  width: 100%;
-  accent-color: #a3e635;
-  cursor: pointer;
-}
-.sv-ticks {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 50%;
-  height: 0;
-  pointer-events: none;
-}
-.sv-tick {
-  position: absolute;
-  width: 2px;
-  height: 8px;
-  margin-top: -4px;
-  background: rgba(248, 250, 252, 0.45);
-  border-radius: 1px;
+  min-width: 8px;
 }
 .sv-select {
   max-width: 180px;
@@ -1044,5 +1155,19 @@ function onRateSelect(event: Event) {
 }
 .sv-rate {
   max-width: 68px;
+}
+@media (max-width: 960px) {
+  .sv-player-root.sv-panel-open {
+    right: 0;
+  }
+  .sv-companion-dock {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: min(46vh, 360px);
+    bottom: 92px;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
 }
 </style>

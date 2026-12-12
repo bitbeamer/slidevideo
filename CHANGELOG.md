@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a docked Companion Panel (word-synced teleprompter, chapters, copyable CLI/code snippets, and clickable slide links) and segmented chapter timeline bar to `slidevideo play`, `slidevideo export --web`, `<slidevideo-player>`, and the Slidev player addon.
 - Recycle the deck preview session on `Reload` (`R`) in `slidevideo play` when slides or click bounds change in the presentation deck.
 
 ## 1.0.1
