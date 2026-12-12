@@ -100,6 +100,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
   let session: PreviewSession | undefined;
   let adapter: PresentationAdapter | undefined;
   let activeDeck: string | undefined;
+  let activeSlideSignature: string | undefined;
   let activeSessionDir: string | undefined;
   let directory: string | undefined;
   let audioFiles = new Map<string, VerifiedSpeechAudio>();
@@ -277,6 +278,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       nextMediaFiles,
       needsDeck,
       nextAdapter,
+      slideSignature: inspection?.slides.map(slide => `${slide.id}:${slide.clicks}:${slide.clicks_known ?? true}`).join('\0'),
       projection,
       flowIds,
       flowDecls,
@@ -334,7 +336,15 @@ export async function servePreview(storyboard: string, cache: string | false | u
     if (prepared.needsDeck) {
       const previewStory = prepared.projection?.storyboard ?? prepared.story;
       const previewSchedule = prepared.projection?.schedule ?? prepared.schedule;
-      if (adapter && adapter.updatePreview && activeDeck === prepared.story.deck! && activeSessionDir && session && 'url' in session) {
+      if (
+        adapter
+        && adapter.updatePreview
+        && activeDeck === prepared.story.deck!
+        && activeSlideSignature === prepared.slideSignature
+        && activeSessionDir
+        && session
+        && 'url' in session
+      ) {
         await adapter.updatePreview(previewStory, previewSchedule, activeSessionDir, origin, viewport);
       } else {
         const nextSessionDir = join(directory!, `session-${nextRevision}`);
@@ -344,6 +354,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
           adapter = undefined;
           session = undefined;
           activeDeck = undefined;
+          activeSlideSignature = undefined;
           activeSessionDir = undefined;
           await previousAdapter?.cleanup();
         }
@@ -359,6 +370,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
         adapter = prepared.nextAdapter;
         session = nextSession;
         activeDeck = prepared.story.deck!;
+        activeSlideSignature = prepared.slideSignature;
         activeSessionDir = nextSessionDir;
         if (!exclusiveSwap) await previousAdapter?.cleanup().catch(() => {});
       }
@@ -367,6 +379,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       adapter = undefined;
       session = undefined;
       activeDeck = undefined;
+      activeSlideSignature = undefined;
       activeSessionDir = undefined;
       await previousAdapter?.cleanup();
     }

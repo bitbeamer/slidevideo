@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recycle the deck preview session on `Reload` (`R`) in `slidevideo play` when slides or click bounds change in the presentation deck.
+
 ## 1.0.1
 
 - Add an opt-in `--watermark` CLI flag on `build` and `assemble` (disabled by default) to render an adaptive translucent `slidevideo.io` corner watermark.
