@@ -25,7 +25,7 @@ withDefaults(defineProps<{
       <p v-if="kicker" class="sv-kicker">{{ kicker }}</p>
       <slot />
       <div v-if="ctaText || command" class="sv-cta-row">
-        <a v-if="ctaText" class="sv-btn-lime" :href="ctaHref || 'https://slidevideo.io'">{{ ctaText }}</a>
+        <a v-if="ctaText" class="sv-btn-lime" :href="ctaHref || 'https://slidevideo.dev'">{{ ctaText }}</a>
         <code v-if="command" class="sv-cmd-pill">{{ command }}</code>
       </div>
     </main>

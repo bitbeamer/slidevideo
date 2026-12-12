@@ -24,7 +24,7 @@ narration:
   - id: voice-conclusion
     text: "SlideVideo makes shipping crisp, polished video as calm and repeatable as writing. Turn your slides or notes into 1080p guides you are ready to publish, and refresh any cut in minutes whenever details change."
   - id: voice-next-steps
-    text: "Install the CLI globally with npm and run slidevideo setup, or ask your coding agent to walk you through installation from slidevideo dot I O. SlideVideo is free and open source under Apache 2.0, with zero watermarks."
+    text: "Install the CLI globally with npm and run slidevideo setup, or ask your coding agent to walk you through installation from slidevideo dot dev. SlideVideo is free and open source under Apache 2.0, with zero watermarks."
 scenes:
   - id: scene-overview
     slide: what-is-slidevideo

@@ -1,6 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: SlideVideo static website on S3 and CloudFront
 Parameters:
+  DevHostedZoneId:
+    Type: String
+    AllowedPattern: 'Z[A-Z0-9]+'
   HostedZoneId:
     Type: String
     AllowedPattern: 'Z[A-Z0-9]+'
@@ -73,11 +76,17 @@ Resources:
   SiteCertificate:
     Type: AWS::CertificateManager::Certificate
     Properties:
-      DomainName: slidevideo.io
+      DomainName: slidevideo.dev
       SubjectAlternativeNames:
+        - www.slidevideo.dev
+        - slidevideo.io
         - www.slidevideo.io
       ValidationMethod: DNS
       DomainValidationOptions:
+        - DomainName: slidevideo.dev
+          HostedZoneId: !Ref DevHostedZoneId
+        - DomainName: www.slidevideo.dev
+          HostedZoneId: !Ref DevHostedZoneId
         - DomainName: slidevideo.io
           HostedZoneId: !Ref HostedZoneId
         - DomainName: www.slidevideo.io
@@ -191,7 +200,7 @@ Resources:
           }
 
           const host = request.headers.host && request.headers.host.value.toLowerCase();
-          if (host === 'www.slidevideo.io') {
+          if (host === 'www.slidevideo.dev' || host === 'slidevideo.io' || host === 'www.slidevideo.io') {
             let qs = '';
             const q = request.querystring;
             if (q) {
@@ -209,11 +218,12 @@ Resources:
               }
               if (parts.length > 0) qs = '?' + parts.join('&');
             }
+            const isTemporary = host === 'slidevideo.io' || host === 'www.slidevideo.io';
             return {
-              statusCode: 301,
-              statusDescription: 'Moved Permanently',
+              statusCode: isTemporary ? 302 : 301,
+              statusDescription: isTemporary ? 'Found' : 'Moved Permanently',
               headers: {
-                location: { value: 'https://slidevideo.io' + request.uri + qs }
+                location: { value: 'https://slidevideo.dev' + request.uri + qs }
               }
             };
           }
@@ -223,7 +233,7 @@ Resources:
               statusCode: 301,
               statusDescription: 'Moved Permanently',
               headers: {
-                location: { value: 'https://slidevideo.io/#pricing' }
+                location: { value: 'https://slidevideo.dev/#pricing' }
               }
             };
           }
@@ -289,7 +299,7 @@ Resources:
           Bucket: !GetAtt SiteLogsBucket.DomainName
           IncludeCookies: false
           Prefix: cloudfront/
-        Aliases: [slidevideo.io, www.slidevideo.io]
+        Aliases: [slidevideo.dev, www.slidevideo.dev, slidevideo.io, www.slidevideo.io]
         ViewerCertificate:
           AcmCertificateArn: !Ref SiteCertificate
           MinimumProtocolVersion: TLSv1.2_2021
@@ -370,6 +380,36 @@ Resources:
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+  DevSiteDns:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: ActivateWebsiteDns
+    Properties:
+      HostedZoneId: !Ref DevHostedZoneId
+      RecordSets:
+        - Name: slidevideo.dev.
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: slidevideo.dev.
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: www.slidevideo.dev.
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: www.slidevideo.dev.
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt SiteDistribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
   SiteDns:
     Type: AWS::Route53::RecordSetGroup
     Condition: ActivateWebsiteDns

@@ -1,6 +1,6 @@
 # SlideVideo website infrastructure
 
-The website playbook manages a CloudFormation stack in `us-east-1`, which is required for the CloudFront certificate. It provisions a versioned private S3 origin, a CloudFront distribution with security headers, `/404.html` error handling, `www.slidevideo.io` canonical redirects, and `Accept: text/markdown` content negotiation, an ACM certificate for `slidevideo.io` and `www.slidevideo.io`, and an upload role for the repository's `website-release` environment. The website playbook takes a Route 53 public hosted zone ID.
+The website playbook manages a CloudFormation stack in `us-east-1`, which is required for the CloudFront certificate. It provisions a versioned private S3 origin, a CloudFront distribution with security headers, `/404.html` error handling, `www.slidevideo.dev` `301` canonical redirects, `slidevideo.io` / `www.slidevideo.io` `302` temporary redirects, and `Accept: text/markdown` content negotiation, an ACM certificate for `slidevideo.dev`, `www.slidevideo.dev`, `slidevideo.io`, and `www.slidevideo.io`, and an upload role for the repository's `website-release` environment. The website playbook takes Route 53 public hosted zone IDs for both `slidevideo.dev` and `slidevideo.io`.
 
 ## Install prerequisites
 
@@ -40,10 +40,12 @@ Compare the new records with the old zone. At the domain registrar, replace the 
 
 ## Apply the website stack
 
-Set `slidevideo_zone_id` to the public hosted zone ID in the deployment account and apply the website stack.
+Set `slidevideo_dev_hosted_zone_id` (`slidevideo.dev`) and `slidevideo_hosted_zone_id` (`slidevideo.io`) to the public Route 53 hosted zone IDs in the deployment account and apply the website stack.
 
 ```sh
-ansible-playbook -i localhost, ansible/iaac/website.yml -e "slidevideo_hosted_zone_id=$slidevideo_zone_id"
+ansible-playbook -i localhost, ansible/iaac/website.yml \
+  -e "slidevideo_dev_hosted_zone_id=$slidevideo_dev_zone_id" \
+  -e "slidevideo_hosted_zone_id=$slidevideo_io_zone_id"
 ```
 
 If the account already has an IAM provider for `token.actions.githubusercontent.com`, supply its ARN as `slidevideo_github_oidc_provider_arn`. The playbook must complete with zero failed tasks and show `SiteBucketName`, `SiteLogsBucketName`, `SiteDistributionId` and `DeployRoleArn`. CloudFront writes standard access logs (without cookies) under `s3://<SiteLogsBucketName>/cloudfront/` with automatic 14-day S3 lifecycle expiration; summarize npm downloads and CloudFront CLI/agent/web adoption metrics with [`node scripts/adoption/report.mjs`](../../scripts/adoption/README.md). Use the stack outputs to [configure Deploy website](../../website/README.md#deploy-the-artifact).
@@ -67,7 +69,7 @@ To read from another folder, pass `-e "slidevideo_media_dir=/path/to/media"`. Th
 
 ## Password-protect the website
 
-To require a shared login on `slidevideo.io`, put the credentials in a plain Ansible vars file at `~/.config/slidevideo/website-auth.yml`. Keep the file outside Git with mode `600`. Use printable ASCII without spaces and choose a strong password. The username cannot contain a colon.
+To require a shared login on `slidevideo.dev`, put the credentials in a plain Ansible vars file at `~/.config/slidevideo/website-auth.yml`. Keep the file outside Git with mode `600`. Use printable ASCII without spaces and choose a strong password. The username cannot contain a colon.
 
 ```yaml
 slidevideo_website_basic_auth:
@@ -77,4 +79,4 @@ slidevideo_website_basic_auth:
 
 Add `-e "@$HOME/.config/slidevideo/website-auth.yml"` to the website playbook command. Keep passing the existing stack options, including `-e slidevideo_activate_dns=true` if the domain is already active. Ansible sends a credential hash to CloudFormation. CloudFront checks every request, including cached pages and assets. [CloudFront viewer-request functions](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/function-code-choose-purpose.html#function-code-choose-purpose-viewer-request-response)
 
-After CloudFront finishes updating, run `curl -I https://slidevideo.io/ https://slidevideo.io/assets/favicon.svg`. Both responses should be HTTP 401. Open the site in a browser and confirm it loads after signing in. To make the site public, reapply the playbook with the same stack options and omit the auth vars file.
+After CloudFront finishes updating, run `curl -I https://slidevideo.dev/ https://slidevideo.dev/assets/favicon.svg`. Both responses should be HTTP 401. Open the site in a browser and confirm it loads after signing in. To make the site public, reapply the playbook with the same stack options and omit the auth vars file.

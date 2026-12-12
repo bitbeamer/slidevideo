@@ -234,7 +234,7 @@ $ slidevideo export --web --storyboard slidevideo.yaml
 
 ```text
 > Install and verify SlideVideo by following
-  https://slidevideo.io/llms.txt
+  https://slidevideo.dev/llms.txt
 ```
 
 <p style="margin: 10px 0 0; font-size: 14.5px; line-height: 1.4;">Explains each step before making changes, asks for approval, and verifies your setup.</p>
@@ -243,5 +243,5 @@ $ slidevideo export --web --storyboard slidevideo.yaml
 
 <div class="sv-cta-row" style="position: absolute; right: 48px; bottom: 32px; margin-top: 0; justify-content: flex-end;">
   <span style="color: var(--sv-slate-muted); font-size: 14px;">Open source under Apache-2.0 · Zero watermarks</span>
-  <a class="sv-btn-lime" href="https://slidevideo.io">Visit slidevideo.io</a>
+  <a class="sv-btn-lime" href="https://slidevideo.dev">Visit slidevideo.dev</a>
 </div>

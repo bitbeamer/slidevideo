@@ -5,7 +5,7 @@ This example produces a narrated `1920x1080` hands-on walkthrough. Using the [sl
 ## Slide sequence
 
 1. `hands-on-cover` (`cover`, dark) introduces the four-prompt journey from clean machine to localized 1080p videos.
-2. `install-and-verify` (`demo`, paper) simulates the interactive terminal install via `https://slidevideo.io/llms.txt` using phrase-locked `v-click` reveals and a `READY` check stamp.
+2. `install-and-verify` (`demo`, paper) simulates the interactive terminal install via `https://slidevideo.dev/llms.txt` using phrase-locked `v-click` reveals and a `READY` check stamp.
 3. `first-video-prompt` (`demo`, deep) walks through the single brief that created the illustrated German Mau-Mau deck and first 1080p MP4.
 4. `iterate-like-code` (`two-cols`, paper) steps through four real review prompts alongside cached-speech reuse and Git diffability cards.
 5. `result-german` (`demo`, dark, `flush: true`) embeds and plays the opening clip (`public/maumau-de-clip.mp4`) with original German ElevenLabs audio.

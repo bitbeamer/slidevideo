@@ -92,7 +92,7 @@ export function normalizeReleaseScript(raw, version) {
     ),
     highlights,
     outro_title: cleanText(raw?.outro_title, `Upgrade to SlideVideo ${version}`),
-    outro_subtitle: cleanText(raw?.outro_subtitle, `Install the latest CLI and explore the full changelog at slidevideo.io.`),
+    outro_subtitle: cleanText(raw?.outro_subtitle, `Install the latest CLI and explore the full changelog at slidevideo.dev.`),
     outro_narration: cleanText(
       raw?.outro_narration,
       `Update today with npm install global at slidevideo slash cli, and check the full changelog at slidevideo dot io.`,
@@ -276,7 +276,7 @@ layout: closing
 kicker: ${escapeYamlScalar(`Release ${version}`)}
 section: ${escapeYamlScalar(`${outroNum} · Upgrade`)}
 ctaText: "Read full changelog"
-ctaHref: ${escapeYamlScalar(`https://slidevideo.io/changelog.html#version-${version}`)}
+ctaHref: ${escapeYamlScalar(`https://slidevideo.dev/changelog.html#version-${version}`)}
 command: ${escapeYamlScalar(`npm install --global @slidevideo/cli@${version}`)}
 ---
 

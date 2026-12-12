@@ -62,7 +62,7 @@ function baseDeckFreeCardStory(overrides = {}) {
         card: {
           layout: 'outro',
           title: 'Try It Today',
-          subtitle: 'slidevideo.io',
+          subtitle: 'slidevideo.dev',
         },
         duration_ms: 800,
         actions: [],

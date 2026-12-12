@@ -61,7 +61,7 @@ narration:
     text: "Because everything is plain text with a strict schema, coding agents can draft slides, wire cues, validate geometry, or localise a release in one git diff. Change one line, reuse cached speech, and recompile in two seconds."
 
   - id: n-finale
-    text: "Edit a line, not a timeline. Run SlideVideo locally today — at slidevideo dot io."
+    text: "Edit a line, not a timeline. Run SlideVideo locally today — at slidevideo dot dev."
 
 scenes:
   - id: scene-open

@@ -64,7 +64,7 @@ const manifest = {
   engines: { node: '>=22.22.0' },
   files: [...files].sort(),
   repository: { type: 'git', url: 'git+https://github.com/bitbeamer/slidevideo.git' },
-  homepage: 'https://slidevideo.io',
+  homepage: 'https://slidevideo.dev',
   publishConfig: { registry: 'https://registry.npmjs.org/', access: 'public', provenance: true },
 };
 

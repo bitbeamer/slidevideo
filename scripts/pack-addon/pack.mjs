@@ -45,7 +45,7 @@ const manifest = {
   peerDependencies: addonManifest.peerDependencies,
   files: [...files, 'IMPRESSUM.md', 'LICENSE'].sort(),
   repository: { type: 'git', url: 'git+https://github.com/bitbeamer/slidevideo.git', directory: 'addons/slidevideo' },
-  homepage: 'https://slidevideo.io',
+  homepage: 'https://slidevideo.dev',
   publishConfig: { registry: 'https://registry.npmjs.org/', access: 'public', provenance: false },
 };
 

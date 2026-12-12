@@ -215,7 +215,7 @@ clicks: 1
         <span class="text-[#D8FF69]">$</span> npx @slidevideo/cli init
       </div>
       <div class="px-6 py-3 rounded-full bg-[#D8FF69] text-[#0B1118] font-bold text-[15px] tracking-tight shadow-[0_12px_36px_rgba(216,255,105,0.28)]">
-        slidevideo.io
+        slidevideo.dev
       </div>
     </div>
   </div>
