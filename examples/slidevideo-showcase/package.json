@@ -1,0 +1,7 @@
+{
+  "name": "slidevideo-showcase-example",
+  "private": true,
+  "dependencies": {
+    "@excalidraw/utils": "^0.1.9"
+  }
+}

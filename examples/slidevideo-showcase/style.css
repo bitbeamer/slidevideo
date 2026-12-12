@@ -1,0 +1,513 @@
+:root {
+  --sv-bg: #0B1118;
+  --sv-surface: rgba(16, 26, 38, 0.72);
+  --sv-surface-strong: rgba(18, 30, 44, 0.88);
+  --sv-border: rgba(148, 179, 209, 0.16);
+  --sv-border-hi: rgba(216, 255, 105, 0.34);
+  --sv-lime: #D8FF69;
+  --sv-cyan: #38BDF8;
+  --sv-coral: #FF6B4A;
+  --sv-ink: #F4F7FB;
+  --sv-muted: #9FB2C7;
+  --sv-dim: #6C829B;
+  --sv-spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+  --sv-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.slidev-layout {
+  background: var(--sv-bg) !important;
+  color: var(--sv-ink) !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  position: relative;
+  padding: 52px 50px 38px 50px !important;
+}
+
+.slidev-layout h1,
+.slidev-layout h2,
+.slidev-layout h3 {
+  font-family: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+  color: var(--sv-ink);
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Live Ambient Background (Native multi-stop radial gradients — NO CSS filter: blur
+   downsampling — plus micro-grain dithering to eliminate 8-bit H.264 dark banding)
+   -------------------------------------------------------------------------- */
+.ambient-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(125% 95% at 50% 0%, #13202E 0%, #0C131C 56%, #070B11 100%);
+}
+
+.ambient-glow {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.ambient-glow--lime {
+  width: 760px;
+  height: 760px;
+  top: -280px;
+  left: -210px;
+  background: radial-gradient(
+    circle at center,
+    rgba(216, 255, 105, 0.17) 0%,
+    rgba(216, 255, 105, 0.085) 26%,
+    rgba(216, 255, 105, 0.025) 52%,
+    rgba(216, 255, 105, 0) 72%
+  );
+  animation: svDriftA 18s ease-in-out infinite alternate;
+}
+
+.ambient-glow--cyan {
+  width: 820px;
+  height: 820px;
+  bottom: -320px;
+  right: -220px;
+  background: radial-gradient(
+    circle at center,
+    rgba(56, 189, 248, 0.17) 0%,
+    rgba(56, 189, 248, 0.08) 28%,
+    rgba(56, 189, 248, 0.022) 54%,
+    rgba(56, 189, 248, 0) 74%
+  );
+  animation: svDriftB 22s ease-in-out infinite alternate;
+}
+
+.ambient-glow--coral {
+  width: 600px;
+  height: 600px;
+  top: 14%;
+  right: 8%;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 107, 74, 0.105) 0%,
+    rgba(255, 107, 74, 0.045) 30%,
+    rgba(255, 107, 74, 0.012) 55%,
+    rgba(255, 107, 74, 0) 74%
+  );
+  animation: svDriftC 26s ease-in-out infinite alternate;
+}
+
+.ambient-beam {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(216, 255, 105, 0.028) 47%,
+    rgba(56, 189, 248, 0.035) 52%,
+    transparent 65%
+  );
+  animation: svBeam 24s ease-in-out infinite alternate;
+}
+
+.ambient--hero .ambient-glow--lime { left: -40px; top: -240px; }
+.ambient--hero .ambient-glow--cyan { right: -120px; bottom: -280px; }
+.ambient--tension .ambient-glow--coral { top: -80px; left: 36%; }
+.ambient--code .ambient-glow--cyan { top: -220px; right: -120px; }
+.ambient--agents .ambient-glow--lime { left: 26%; top: -260px; }
+.ambient--agents .ambient-glow--cyan { right: -140px; bottom: -260px; }
+.ambient--direction .ambient-glow--lime { left: 42%; top: -260px; }
+.ambient--closing .ambient-glow--lime { left: 16%; top: -220px; }
+.ambient--closing .ambient-glow--coral { right: 16%; top: 24%; }
+
+.ambient-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 179, 209, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 179, 209, 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 86% 78% at 50% 48%, rgba(0, 0, 0, 0.92) 20%, transparent 100%);
+}
+
+/* Fine static micro-dither noise eliminates 8-bit H.264 dark gradient banding */
+.ambient-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 128px 128px;
+}
+
+.ambient-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 92% 88% at 50% 50%, transparent 56%, rgba(5, 8, 13, 0.58) 100%);
+}
+
+@keyframes svDriftA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(44px, 28px, 0) scale(1.06); }
+  100% { transform: translate3d(-24px, 42px, 0) scale(0.97); }
+}
+
+@keyframes svDriftB {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-40px, -28px, 0) scale(1.05); }
+  100% { transform: translate3d(26px, -40px, 0) scale(0.96); }
+}
+
+@keyframes svDriftC {
+  0% { transform: translate3d(0, 0, 0) scale(0.96); }
+  50% { transform: translate3d(-28px, 24px, 0) scale(1.08); }
+  100% { transform: translate3d(22px, -18px, 0) scale(1); }
+}
+
+@keyframes svBeam {
+  0% { transform: translate3d(-3%, 0, 0); }
+  100% { transform: translate3d(4%, 2%, 0); }
+}
+
+.sv-yaml-block {
+  display: block;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+}
+
+/* Foreground sits cleanly above ambient canvas */
+.sv-stage {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --------------------------------------------------------------------------
+   Spring Fly-Ins for Slidev v-click (settles cleanly in 400ms for annotations)
+   -------------------------------------------------------------------------- */
+.slidev-vclick-target {
+  transition:
+    opacity 360ms var(--sv-ease-out),
+    transform 410ms var(--sv-spring),
+    filter 320ms var(--sv-ease-out) !important;
+}
+
+.slidev-vclick-hidden {
+  opacity: 0 !important;
+  transform: translate3d(0, 22px, 0) scale(0.965) !important;
+  filter: blur(4px) !important;
+  pointer-events: none;
+}
+
+.sv-fly-left.slidev-vclick-hidden {
+  transform: translate3d(-26px, 0, 0) scale(0.97) !important;
+}
+
+.sv-fly-right.slidev-vclick-hidden {
+  transform: translate3d(26px, 0, 0) scale(0.97) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Brand Lockup (matches official slidevideo.io wordmark: icon + Slide<span>Video</span>)
+   -------------------------------------------------------------------------- */
+.sv-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.sv-brand-lockup--lg { gap: 15px; }
+.sv-brand-lockup--sm { gap: 10px; }
+
+.sv-brand-lockup--lg .sv-brand-lockup__icon { width: 48px; height: 48px; flex: none; }
+.sv-brand-lockup--md .sv-brand-lockup__icon { width: 36px; height: 36px; flex: none; }
+.sv-brand-lockup--sm .sv-brand-lockup__icon { width: 28px; height: 28px; flex: none; }
+
+.sv-brand-lockup__name {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--sv-ink);
+  white-space: nowrap;
+}
+
+.sv-brand-lockup__name span {
+  color: var(--sv-lime);
+}
+
+.sv-brand-lockup--lg .sv-brand-lockup__name { font-size: 32px; }
+.sv-brand-lockup--md .sv-brand-lockup__name { font-size: 23px; }
+.sv-brand-lockup--sm .sv-brand-lockup__name { font-size: 19px; }
+
+/* --------------------------------------------------------------------------
+   Editorial Headers & Typography
+   -------------------------------------------------------------------------- */
+.sv-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sv-lime);
+  margin-bottom: 6px;
+}
+
+.sv-kicker::before {
+  content: '';
+  width: 18px;
+  height: 1.5px;
+  background: var(--sv-lime);
+  border-radius: 2px;
+}
+
+.sv-headline {
+  font-size: 31px;
+  line-height: 1.12;
+  font-weight: 700;
+  color: var(--sv-ink);
+}
+
+.sv-headline em {
+  font-style: normal;
+  color: var(--sv-lime);
+}
+
+.sv-lead {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sv-muted);
+  margin-top: 6px;
+  max-width: 680px;
+}
+
+/* --------------------------------------------------------------------------
+   Glassmorphic Editorial Cards
+   -------------------------------------------------------------------------- */
+.sv-glass-card {
+  position: relative;
+  background: linear-gradient(155deg, rgba(22, 35, 50, 0.78) 0%, rgba(13, 21, 31, 0.86) 100%);
+  border: 1px solid var(--sv-border);
+  border-radius: 13px;
+  padding: 12px 16px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.sv-glass-card--compact {
+  padding: 10px 14px;
+}
+
+.sv-glass-card--lime { border-color: rgba(216, 255, 105, 0.24); }
+.sv-glass-card--cyan { border-color: rgba(56, 189, 248, 0.24); }
+.sv-glass-card--coral { border-color: rgba(255, 107, 74, 0.26); }
+
+.sv-glass-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.sv-glass-card__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sv-muted);
+}
+
+.sv-glass-card__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sv-lime);
+}
+
+.sv-glass-card--cyan .sv-glass-card__dot { background: var(--sv-cyan); }
+.sv-glass-card--coral .sv-glass-card__dot { background: var(--sv-coral); }
+.sv-glass-card--slate .sv-glass-card__dot { background: var(--sv-muted); }
+
+.sv-glass-card__tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--sv-dim);
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(148, 179, 209, 0.14);
+}
+
+.sv-glass-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.24;
+  color: var(--sv-ink);
+  margin-bottom: 3px;
+}
+
+.sv-glass-card__body {
+  font-size: 12.2px;
+  line-height: 1.42;
+  color: var(--sv-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Layered Illustration Vessel (feathers dark obsidian artwork seamlessly)
+   -------------------------------------------------------------------------- */
+.sv-illus-frame {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0B1118;
+  border: 1px solid rgba(148, 179, 209, 0.16);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sv-illus-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* --------------------------------------------------------------------------
+   Code Window (Slide 4)
+   -------------------------------------------------------------------------- */
+.sv-code-window {
+  background: linear-gradient(160deg, rgba(16, 26, 38, 0.92) 0%, rgba(10, 16, 24, 0.96) 100%);
+  border: 1px solid rgba(148, 179, 209, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.46);
+}
+
+.sv-code-window__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(148, 179, 209, 0.12);
+  border-radius: 13px 13px 0 0;
+}
+
+.sv-code-window__dots {
+  display: flex;
+  gap: 6px;
+}
+
+.sv-code-window__dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(148, 179, 209, 0.28);
+}
+
+.sv-code-window__title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--sv-muted);
+}
+
+.sv-code-window__badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--sv-lime);
+  background: rgba(216, 255, 105, 0.1);
+  border: 1px solid rgba(216, 255, 105, 0.26);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.sv-code-window pre {
+  margin: 0 !important;
+  padding: 11px 14px !important;
+  background: transparent !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10.8px !important;
+  line-height: 1.48 !important;
+  color: #DCE8F5 !important;
+}
+
+.sv-code-window .slidev-code-wrapper {
+  margin: 0 !important;
+}
+
+.sv-code-window .shiki-magic-move-container {
+  background: transparent !important;
+  padding: 12px 15px !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 11.2px !important;
+  line-height: 1.52 !important;
+}
+
+.sv-diff-add {
+  display: block;
+  color: #D8FF69;
+  background: rgba(216, 255, 105, 0.1);
+  border-left: 2px solid #D8FF69;
+  padding: 1px 8px;
+  margin: 1px -8px;
+}
+
+.sv-diff-del {
+  display: block;
+  color: #FF6B4A;
+  background: rgba(255, 107, 74, 0.1);
+  border-left: 2px solid #FF6B4A;
+  padding: 1px 8px;
+  margin: 1px -8px;
+  opacity: 0.85;
+}
+
+/* --------------------------------------------------------------------------
+   Editorial Footer (left-aligned, clear of bottom-right watermark zone)
+   -------------------------------------------------------------------------- */
+.sv-editorial-footer {
+  position: absolute;
+  left: 54px;
+  bottom: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sv-editorial-footer__track {
+  width: 110px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(148, 179, 209, 0.18);
+  overflow: hidden;
+}
+
+.sv-editorial-footer__fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--sv-lime), var(--sv-cyan));
+  border-radius: 2px;
+}
+
+.sv-editorial-footer__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--sv-dim);
+  text-transform: uppercase;
+}
+
+.sv-editorial-footer__index {
+  color: var(--sv-muted);
+}

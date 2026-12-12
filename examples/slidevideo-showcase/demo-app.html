@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PulseDB · Global Edge Telemetry</title>
+  <style>
+    :root {
+      --bg: #090E15;
+      --panel: #101925;
+      --panel-hi: #142030;
+      --border: rgba(148, 179, 209, 0.16);
+      --lime: #D8FF69;
+      --cyan: #38BDF8;
+      --coral: #FF6B4A;
+      --ink: #F4F7FB;
+      --muted: #93A8BF;
+      --dim: #5F748C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(120% 90% at 50% 0%, #132131 0%, #090E15 65%);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      padding: 68px 56px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(16, 25, 37, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 14px var(--cyan);
+    }
+    .brand-env {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+    button[role="tab"] {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    button[role="tab"][aria-selected="true"] {
+      background: rgba(216, 255, 105, 0.14);
+      border-color: rgba(216, 255, 105, 0.45);
+      color: var(--lime);
+    }
+    .sla-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 107, 74, 0.14);
+      border: 1px solid rgba(255, 107, 74, 0.4);
+      color: var(--coral);
+      transition: all 220ms ease;
+    }
+    .sla-pill.verified {
+      background: rgba(216, 255, 105, 0.18);
+      border-color: rgba(216, 255, 105, 0.6);
+      color: var(--lime);
+      box-shadow: 0 0 24px rgba(216, 255, 105, 0.18);
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .card {
+      background: linear-gradient(160deg, rgba(20, 32, 48, 0.88), rgba(13, 21, 32, 0.94));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+    }
+    .card.highlight-border {
+      border-color: rgba(216, 255, 105, 0.36);
+    }
+    .card-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .card-value {
+      font-size: 42px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--ink);
+    }
+    .card-delta {
+      display: inline-block;
+      margin-top: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: var(--coral);
+    }
+    .card-delta.good { color: var(--lime); }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+    .chart-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .chart-title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .chart-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    svg.telemetry {
+      width: 100%;
+      height: 210px;
+      overflow: visible;
+    }
+    .control-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    input#rule-input {
+      flex: 1;
+      background: #091019;
+      border: 1px solid rgba(148, 179, 209, 0.25);
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13.5px;
+      outline: none;
+    }
+    input#rule-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+    button#verify-btn {
+      background: var(--lime);
+      color: #090E15;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .log-item {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(148, 179, 209, 0.1);
+      border-radius: 8px;
+      padding: 9px 12px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .log-item.pass {
+      border-color: rgba(216, 255, 105, 0.35);
+      color: var(--lime);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar" id="console-topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>PulseDB Edge Console</span>
+      <span class="brand-env">prod · live telemetry</span>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-us" aria-selected="true" onclick="selectRegion('us')">US-East</button>
+      <button role="tab" id="tab-eu" aria-selected="false" onclick="selectRegion('eu')">EU-Frankfurt</button>
+      <button role="tab" id="tab-ap" aria-selected="false" onclick="selectRegion('ap')">AP-Tokyo</button>
+    </div>
+    <div id="sla-badge" class="sla-pill">UNVERIFIED · 42.8 ms</div>
+  </div>
+
+  <div class="metrics">
+    <div class="card" id="p99-card">
+      <div class="card-label">P99 Query Latency</div>
+      <div class="card-value" id="p99-val">42.8 ms</div>
+      <div class="card-delta" id="p99-delta">+18.4 ms cold-cache spike</div>
+    </div>
+    <div class="card" id="rps-card">
+      <div class="card-label">Edge Throughput</div>
+      <div class="card-value" id="rps-val">64,100 /s</div>
+      <div class="card-delta good" id="rps-delta">zero dropped frames</div>
+    </div>
+    <div class="card" id="cache-card">
+      <div class="card-label">Read Replica Hit Ratio</div>
+      <div class="card-value" id="cache-val">81.2%</div>
+      <div class="card-delta" id="cache-delta" style="color: var(--cyan)">batched pipeline standby</div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card chart-card" id="chart-panel">
+      <div class="chart-header">
+        <span class="chart-title" id="chart-title">Live Tail Latency Stream — US-East</span>
+        <span class="chart-sub" id="chart-window">window: 60s · 10ms grid</span>
+      </div>
+      <svg class="telemetry" viewBox="0 0 640 190" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="gradArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" id="gradStopTop" stop-color="#FF6B4A" stop-opacity="0.34" />
+            <stop offset="100%" stop-color="#090E15" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <line x1="0" y1="45" x2="640" y2="45" stroke="rgba(148,179,209,0.1)" stroke-dasharray="4 4" />
+        <line x1="0" y1="95" x2="640" y2="95" stroke="rgba(148,179,209,0.1)" stroke-dasharray="4 4" />
+        <line x1="0" y1="145" x2="640" y2="145" stroke="rgba(216,255,105,0.28)" stroke-dasharray="6 4" />
+        <path id="area-path" d="M0,78 L80,62 L160,94 L240,38 L320,54 L400,28 L480,66 L560,48 L640,58 L640,190 L0,190 Z" fill="url(#gradArea)" />
+        <path id="line-path" d="M0,78 L80,62 L160,94 L240,38 L320,54 L400,28 L480,66 L560,48 L640,58" fill="none" stroke="#FF6B4A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
+
+    <div class="card control-card" id="assertion-panel">
+      <div>
+        <div class="card-label">Live SLA Assertion Gate</div>
+        <p style="font-size: 13px; color: var(--muted); line-height: 1.45; margin-bottom: 10px;">
+          Evaluate real-time latency assertions against the active regional edge pool.
+        </p>
+        <div class="input-row">
+          <input id="rule-input" type="text" placeholder="e.g. p99 < 15ms" aria-label="SLA Rule" />
+          <button id="verify-btn" type="button" onclick="verifySla()">Verify SLA</button>
+        </div>
+      </div>
+      <div class="log-list" id="audit-log">
+        <div class="log-item"><span>[02:14:01] pool.connect(us-east-1)</span><span>42.8 ms</span></div>
+        <div class="log-item"><span>[02:14:04] awaiting regional failover...</span><span>PENDING</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function selectRegion(region) {
+      document.querySelectorAll('button[role="tab"]').forEach(btn => {
+        btn.setAttribute('aria-selected', btn.id === 'tab-' + region ? 'true' : 'false');
+      });
+      if (region === 'eu') {
+        document.getElementById('p99-val').textContent = '11.4 ms';
+        const d = document.getElementById('p99-delta');
+        d.textContent = '-73.4% · batched edge cache';
+        d.className = 'card-delta good';
+        document.getElementById('p99-card').classList.add('highlight-border');
+        document.getElementById('rps-val').textContent = '148,200 /s';
+        document.getElementById('cache-val').textContent = '99.4%';
+        document.getElementById('chart-title').textContent = 'Live Tail Latency Stream — EU-Frankfurt';
+        document.getElementById('line-path').setAttribute('stroke', '#D8FF69');
+        document.getElementById('line-path').setAttribute('d', 'M0,84 L80,118 L160,148 L240,154 L320,151 L400,156 L480,153 L560,155 L640,154');
+        document.getElementById('area-path').setAttribute('d', 'M0,84 L80,118 L160,148 L240,154 L320,151 L400,156 L480,153 L560,155 L640,154 L640,190 L0,190 Z');
+        document.getElementById('gradStopTop').setAttribute('stop-color', '#D8FF69');
+        const badge = document.getElementById('sla-badge');
+        badge.textContent = 'READY · 11.4 ms';
+      }
+    }
+
+    function verifySla() {
+      const val = document.getElementById('rule-input').value || 'p99 < 15ms';
+      const badge = document.getElementById('sla-badge');
+      badge.textContent = '99.99% SLA VERIFIED';
+      badge.classList.add('verified');
+      const log = document.getElementById('audit-log');
+      const row = document.createElement('div');
+      row.className = 'log-item pass';
+      row.innerHTML = '<span>[02:14:08] assert(' + val.replace(/</g, '&lt;') + ')</span><span>PASS · 11.4 ms</span>';
+      log.prepend(row);
+    }
+  </script>
+</body>
+</html>
