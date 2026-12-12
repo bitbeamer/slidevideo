@@ -1,6 +1,6 @@
 # Privacy notice
 
-Christian Pietsch, Kirchenstr. 22A, 22869 Schenefeld, Germany, is responsible for processing personal data for SlideVideo. For privacy requests, email [hello@slidevideo.io](mailto:hello@slidevideo.io) or call [+49 40 40196280](tel:+494040196280).
+Christian Pietsch, Kirchenstr. 22A, 22869 Schenefeld, Germany, is responsible for processing personal data for SlideVideo. For privacy requests, email [hello@slidevideo.dev](mailto:hello@slidevideo.dev) or call [+49 40 40196280](tel:+494040196280).
 
 ## Visiting the website and CLI update checks
 
@@ -8,7 +8,7 @@ Amazon Web Services (AWS) processes connection data, including your IP address, 
 
 ## Email enquiries
 
-When you email `hello@slidevideo.io`, we use your email address and message to reply. The legal basis for answering general enquiries is our legitimate interest under Article 6(1)(f) GDPR.
+When you email `hello@slidevideo.dev`, we use your email address and message to reply. The legal basis for answering general enquiries is our legitimate interest under Article 6(1)(f) GDPR.
 
 ## Recipients, transfers and retention
 
@@ -18,4 +18,4 @@ CloudFront access logs have a 14-day retention period. Email correspondence is r
 
 ## Your rights
 
-You may request access, correction, erasure, restriction or portability where applicable. You may object on grounds relating to your situation when processing relies on legitimate interests. To exercise these rights, contact [hello@slidevideo.io](mailto:hello@slidevideo.io). You can also complain to a data protection authority, including the [authority for Schleswig-Holstein](https://www.datenschutzzentrum.de/).
+You may request access, correction, erasure, restriction or portability where applicable. You may object on grounds relating to your situation when processing relies on legitimate interests. To exercise these rights, contact [hello@slidevideo.dev](mailto:hello@slidevideo.dev). You can also complain to a data protection authority, including the [authority for Schleswig-Holstein](https://www.datenschutzzentrum.de/).
