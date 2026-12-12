@@ -1,3 +1,4 @@
+import { GeminiAdapter } from './gemini.js';
 import { ElevenLabsAdapter } from './elevenlabs.js';
 import { EdgeAdapter } from './edge.js';
 import { SlidevAdapter } from './slidev.js';
@@ -8,7 +9,7 @@ import { MarpAdapter, isMarpDeck } from './marp.js';
 import { requireCondition } from '../errors.js';
 import { extname } from 'node:path';
 import type { PresentationAdapter, TtsAdapter } from '../contracts.js';
-export const ttsAdapters = new Map<string, TtsAdapter>([['edge-tts', new EdgeAdapter()], ['elevenlabs', new ElevenLabsAdapter()]]);
+export const ttsAdapters = new Map<string, TtsAdapter>([new EdgeAdapter(), new ElevenLabsAdapter(), new GeminiAdapter()].map(adapter => [adapter.id, adapter]));
 export const presentationAdapters = new Map<string, () => PresentationAdapter>([
   ['.md', () => new SlidevAdapter()],
   ['.html', () => new RevealAdapter()],

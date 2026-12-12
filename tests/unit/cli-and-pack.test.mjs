@@ -113,6 +113,7 @@ test('pack:cli builds a complete tarball with all required runtime assets', asyn
       'LICENSE',
       'dist/cli.js',
       'dist/init.js',
+      'dist/adapters/gemini.js',
       'schemas/storyboard.v1.json',
       'skills/slidevideo/SKILL.md',
       'addons/slidevideo/global-top.vue',

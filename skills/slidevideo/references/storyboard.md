@@ -36,6 +36,7 @@ A voice object has required nonempty strings `provider` and `voice`, plus option
 | --- | --- | --- |
 | `edge-tts` | Edge voice name, such as `en-US-AriaNeural`. | `rate`, `volume` and `pitch`. |
 | `elevenlabs` | ElevenLabs voice ID available to the account. | `model_id`, `stability`, `similarity_boost` and `speed`. |
+| `gemini-tts` (also `gemini`) | A [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation) voice such as `Kore` or `Puck`. | `model_id` and `style`. |
 
 Edge option values are strings. `rate` and `volume` require a sign, integer and `%`, such as `+10%` or `-5%`. `pitch` requires a sign, integer and `Hz`, such as `+0Hz`. These affect synthesized narration. `play.volume` separately controls source-media audio.
 
@@ -47,6 +48,21 @@ ElevenLabs option values are:
 | `stability` | Number from 0 to 1. | Provider default. |
 | `similarity_boost` | Number from 0 to 1. | Provider default. |
 | `speed` | Number from 0.7 to 1.2. | Provider default. |
+
+Gemini detects the language from the text. Use `style` for spoken direction such as tone and pace. The supported models are `gemini-3.8-flash-tts` (default) and `gemini-3.8-flash-lite-tts`. Both names for the provider resolve to `gemini-tts` in policy checks and cache entries.
+
+```yaml
+voice:
+  provider: gemini-tts
+  voice: Kore
+  options:
+    model_id: gemini-3.8-flash-tts
+    style: "Warm, conversational, with a slow pace"
+```
+
+Gemini returns audio without word or character timestamps. Use sequential actions and time-based annotations. Phrase cues and `follow` annotations on these segments fail with `CUE_ALIGNMENT_REQUIRED` during timing resolution. Override the voice on those segments with an aligned provider such as Edge TTS.
+
+Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings.
 
 Credentials never belong in YAML. Run `slidevideo setup` in a terminal or `slidevideo setup --install --json` in a non-interactive shell to prepare speech providers. Interactive setup saves one ElevenLabs API key and optional custom API base URL (such as `https://api.eu.residency.elevenlabs.io` for EU data residency keys) in the mode-`600` per-user config file reported by `slidevideo setup --manual --json`. In non-interactive shells, set `ELEVENLABS_API_KEY` and optional `ELEVENLABS_BASE_URL` in the environment or a mode-`600` `.env` file, or save `"elevenlabs_api_key"` and `"elevenlabs_base_url"` in that mode-`600` `config.json`. Edge uses the pinned local Python adapter. List valid Edge voice names with `<edge-python> -m edge_tts --list-voices` using the `python` path from `slidevideo setup --manual --json`. List ElevenLabs voice IDs from the ElevenLabs dashboard or `<base-url>/v1/voices` using the `xi-api-key` header. Provider and voice selection remain in the storyboard.
 

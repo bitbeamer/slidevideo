@@ -6,6 +6,8 @@ Use the installed `slidevideo` executable in the presentation folder. Check host
 
 Slidev needs its browser runtime. Native PowerPoint needs installed desktop PowerPoint on Windows with an unlocked interactive desktop. Both use FFmpeg and ffprobe. Edge TTS uses the pinned local Python adapter. Interactive `slidevideo setup` saves an ElevenLabs API key in the mode-`600` per-user config file reported as `config_file` by `slidevideo setup --manual --json`. In non-interactive environments, set `ELEVENLABS_API_KEY` in the environment or in a mode-`600` `.env` file in the working directory, or write `"elevenlabs_api_key"` in that mode-`600` per-user `config.json`. Never print credentials or `.env` values, and never place credentials in storyboards or chat output.
 
+Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings. Gemini returns audio without word or character timestamps. Use sequential actions and time-based annotations. Phrase cues and `follow` annotations on these segments fail with `CUE_ALIGNMENT_REQUIRED` during timing resolution. Override the voice on those segments with an aligned provider such as Edge TTS.
+
 To discover valid Edge TTS voice names, run `<edge-python> -m edge_tts --list-voices` using the `python` path reported in `slidevideo setup --manual --json`. To discover ElevenLabs voice IDs, copy an ID from the ElevenLabs dashboard or query `https://api.elevenlabs.io/v1/voices` with the `xi-api-key` header and read `voices[].voice_id` and `voices[].name`.
 
 Keep the existing presentation as input. The production CLI does not require an AI agent to author intermediate files or an authoring script to recreate the deck. Narration text is authored in the storyboard, and the selected TTS service synthesizes its audio.
@@ -42,7 +44,7 @@ Inspect geometry observations, `assembly/annotations-applied.json`, and `assembl
 
 ## Reuse speech and preserve revisions
 
-Speech reuse depends on the segment text, provider, voice, options and adapter version. `tts`, `build`, and `dev` default to `.slidevideo/speech` beside the storyboard so unchanged audio and alignment are reused automatically across runs, including paid ElevenLabs narration. Pass `--cache-dir <directory>` to use a different cache location or `--no-cache` to disable cache reading and writing.
+Speech reuse depends on the segment text, provider, voice, options and adapter version. `tts`, `build`, and `dev` default to `.slidevideo/speech` beside the storyboard so unchanged audio and alignment are reused automatically across runs, including paid Gemini and ElevenLabs narration. Pass `--cache-dir <directory>` to use a different cache location or `--no-cache` to disable cache reading and writing.
 
 After feedback changes the storyboard, choose a new run and reuse compatible speech through the cache. `build --resume` is for unchanged inputs and intact completed stages. It cannot apply an edited storyboard to an old run. An occupied destination does not bind a fresh assembly attempt. Retry `assemble` with another output filename and the same retained capture. Never overwrite failed recording evidence. Follow an explicit user cleanup request separately from production.
 
