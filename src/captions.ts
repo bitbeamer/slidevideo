@@ -209,7 +209,7 @@ function chunkWordGroups<T extends { text: string }>(words: readonly T[]): T[][]
   return groups;
 }
 
-export function buildCaptionCues(schedule: Schedule, speech: SpeechManifest, audioOriginMs = 0): CaptionCue[] {
+export function buildCaptionCues(schedule: Schedule, speech: Pick<SpeechManifest, 'assets'> | { assets: readonly SpeechTiming[] }, audioOriginMs = 0): CaptionCue[] {
   const assets = new Map(speech.assets.map(asset => [asset.id, asset]));
   const rawCues: { start_ms: number; end_ms: number; text: string }[] = [];
   for (const item of schedule.actions) {

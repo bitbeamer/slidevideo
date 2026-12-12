@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -32,34 +32,79 @@ export const HTML_DECK_CAPABILITIES = [
   'arrow:connector', 'arrow:region', 'arrow:element', 'arrow:text',
 ];
 
+const RECURSIVE_ASSET_EXTS = new Set(['.css', '.js', '.mjs', '.html', '.htm', '.svg']);
+
 export function discoverDeckAssetFiles(deckPath: string, content: string): string[] {
   const entry = resolve(deckPath);
-  const baseDir = dirname(entry);
+  const entryDir = dirname(entry);
   const found = new Set<string>([entry]);
+  const scanned = new Set<string>([entry]);
+  const queue: { filePath: string; text: string }[] = [{ filePath: entry, text: content }];
   const patterns = [
-    /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi,
+    /\b(?:src|href|data-background-(?:image|video|iframe))\s*=\s*["']([^"']+)["']/gi,
     /\burl\(\s*["']?([^"')]+?)["']?\s*\)/gi,
+    /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?/gi,
+    /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?["'](\.\.?\/[^"']+)["']/g,
+    /\bimport\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g,
     /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
   ];
-  for (const pattern of patterns) {
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(content)) !== null) {
-      const raw = (match[1] ?? '').trim();
-      if (!raw || raw.startsWith('#') || raw.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
-      const clean = raw.split(/[?#]/)[0];
-      if (!clean) continue;
-      const candidate = resolve(baseDir, clean);
-      try {
-        if (existsSync(candidate) && statSync(candidate).isFile()) {
-          found.add(candidate);
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const baseDir = dirname(current.filePath);
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(current.text)) !== null) {
+        const raw = (match[1] ?? '').trim();
+        if (!raw || raw.startsWith('#') || raw.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+        const clean = raw.split(/[?#]/)[0];
+        if (!clean) continue;
+        const candidate = clean.startsWith('/')
+          ? resolve(entryDir, clean.replace(/^\/+/, ''))
+          : resolve(baseDir, clean);
+        try {
+          if (existsSync(candidate) && statSync(candidate).isFile()) {
+            found.add(candidate);
+            if (!scanned.has(candidate) && RECURSIVE_ASSET_EXTS.has(extname(candidate).toLowerCase())) {
+              scanned.add(candidate);
+              queue.push({ filePath: candidate, text: readFileSync(candidate, 'utf8') });
+            }
+          }
+        } catch {
+          // Ignore unreadable or invalid paths
         }
-      } catch {
-        // Ignore unreadable or invalid paths
       }
     }
   }
   const [first, ...rest] = [...found];
   return [first, ...rest.sort()];
+}
+
+export function rebaseRootRelativeDeckUrls(text: string, fileRelPath: string, deckRootDir: string): string {
+  const dirPart = dirname(fileRelPath);
+  const depth = dirPart === '.' ? 0 : dirPart.split(/[/\\]/).filter(Boolean).length;
+  const relPrefix = depth === 0 ? './' : '../'.repeat(depth);
+  const rewrite = (raw: string): string => {
+    if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/__slidevideo/')) return raw;
+    const suffixIdx = raw.search(/[?#]/);
+    const clean = suffixIdx >= 0 ? raw.slice(0, suffixIdx) : raw;
+    const suffix = suffixIdx >= 0 ? raw.slice(suffixIdx) : '';
+    const trimmed = clean.replace(/^\/+/, '');
+    if (!trimmed) return raw;
+    const candidate = resolve(deckRootDir, trimmed);
+    const rel = relative(deckRootDir, candidate);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) return raw;
+    try {
+      if (!existsSync(candidate) || !statSync(candidate).isFile()) return raw;
+    } catch {
+      return raw;
+    }
+    return `${relPrefix}${trimmed}${suffix}`;
+  };
+  return text
+    .replace(/(\b(?:src|href|data-background-(?:image|video|iframe))\s*=\s*["'])(\/[^"']+)(["'])/gi, (_m, pre, url, post) => `${pre}${rewrite(url)}${post}`)
+    .replace(/(\burl\(\s*["']?)(\/[^"')]+?)(["']?\s*\))/gi, (_m, pre, url, post) => `${pre}${rewrite(url)}${post}`)
+    .replace(/(@import\s+(?:url\(\s*)?["'])(\/[^"']+)(["']\s*\)?)/gi, (_m, pre, url, post) => `${pre}${rewrite(url)}${post}`);
 }
 
 function mimeType(filePath: string): string {
@@ -77,26 +122,124 @@ function mimeType(filePath: string): string {
   }
 }
 
-export function injectDiagramRuntime(html: string, hasMermaid: boolean, mermaidIsModule: boolean, hasExcalidraw: boolean, excalidrawIsModule: boolean): string {
+export type StaticHtmlDeckDiagramRuntime = {
+  hasMermaid: boolean;
+  mermaidIsModule: boolean;
+  hasExcalidraw: boolean;
+  excalidrawIsModule: boolean;
+};
+
+export function injectDiagramRuntime(
+  html: string,
+  hasMermaid: boolean,
+  mermaidIsModule: boolean,
+  hasExcalidraw: boolean,
+  excalidrawIsModule: boolean,
+  basePrefix = '/__slidevideo',
+): string {
   const tags: string[] = [];
   if (hasMermaid) {
     tags.push(
       mermaidIsModule
-        ? `<script type="module">import mermaid from '/__slidevideo/vendor/mermaid.js'; globalThis.mermaid = mermaid; globalThis.dispatchEvent(new Event('sv-vendor-ready'));</script>`
-        : `<script src="/__slidevideo/vendor/mermaid.js"></script>`,
+        ? `<script type="module">import mermaid from '${basePrefix}/vendor/mermaid.js'; globalThis.mermaid = mermaid; globalThis.dispatchEvent(new Event('sv-vendor-ready'));</script>`
+        : `<script src="${basePrefix}/vendor/mermaid.js"></script>`,
     );
   }
   if (hasExcalidraw) {
     tags.push(
       excalidrawIsModule
-        ? `<script type="module">import * as ExcalidrawUtils from '/__slidevideo/vendor/excalidraw.js'; globalThis.ExcalidrawUtils = ExcalidrawUtils; globalThis.dispatchEvent(new Event('sv-vendor-ready'));</script>`
-        : `<script src="/__slidevideo/vendor/excalidraw.js"></script>`,
+        ? `<script type="module">import * as ExcalidrawUtils from '${basePrefix}/vendor/excalidraw.js'; globalThis.ExcalidrawUtils = ExcalidrawUtils; globalThis.dispatchEvent(new Event('sv-vendor-ready'));</script>`
+        : `<script src="${basePrefix}/vendor/excalidraw.js"></script>`,
     );
   }
-  tags.push('<script type="module" src="/__slidevideo/diagram-element.js"></script>');
+  tags.push(`<script type="module" src="${basePrefix}/diagram-element.js"></script>`);
   const snippet = tags.join('\n');
   if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${snippet}\n</head>`);
   return `${snippet}\n${html}`;
+}
+
+export function injectStaticHtmlDeckBridge(
+  html: string,
+  adapter: 'reveal' | 'marp',
+  diagramRuntime?: StaticHtmlDeckDiagramRuntime,
+): string {
+  const bridge = `<script>
+(() => {
+  const adapter = ${JSON.stringify(adapter)};
+  function applyStep(idx, frag) {
+    if (adapter === 'marp') {
+      const slides = Array.from(document.querySelectorAll('.marpit > svg[data-marpit-svg], .marpit > section'));
+      const targetIdx = Math.max(0, Math.min(slides.length - 1, idx - 1));
+      slides.forEach((el, i) => el.classList.toggle('sv-active', i === targetIdx));
+      return;
+    }
+    const w = window;
+    const topSections = Array.from(document.querySelectorAll('.reveal .slides > section'));
+    const coords = [];
+    if (topSections.length) {
+      topSections.forEach((sec, h) => {
+        const children = Array.from(sec.querySelectorAll(':scope > section'));
+        if (children.length) children.forEach((child, v) => coords.push({ el: child, h, v }));
+        else coords.push({ el: sec, h, v: 0 });
+      });
+    } else {
+      Array.from(document.querySelectorAll('section'))
+        .filter(s => !s.querySelector('section'))
+        .forEach((el, h) => coords.push({ el, h, v: 0 }));
+    }
+    const targetIdx = Math.max(0, Math.min(coords.length - 1, idx - 1));
+    const target = coords[targetIdx];
+    if (w.Reveal && typeof w.Reveal.slide === 'function' && target) {
+      w.Reveal.slide(target.h, target.v, frag > 0 ? frag - 1 : -1);
+    } else {
+      coords.forEach(({ el: sec }, i) => {
+        const active = i === targetIdx;
+        sec.classList.toggle('present', active);
+        sec.style.display = active ? '' : 'none';
+        if (active) {
+          const frags = Array.from(sec.querySelectorAll('.fragment'));
+          frags.forEach((f, fi) => {
+            f.classList.toggle('visible', fi < frag);
+            f.classList.toggle('current-fragment', fi === frag - 1);
+            f.style.visibility = fi < frag ? 'visible' : 'hidden';
+          });
+        }
+      });
+    }
+  }
+  function notifyApplied(idx, frag) {
+    if (window.parent && window.parent !== window) {
+      requestAnimationFrame(() => {
+        window.parent.postMessage({ type: 'slidevideo-html-deck-step-applied', index: idx, click: frag }, '*');
+      });
+    }
+  }
+  window.addEventListener('message', event => {
+    const data = event.data;
+    if (!data || typeof data !== 'object' || data.type !== 'slidevideo-html-deck-step') return;
+    const idx = Number(data.index) || 1;
+    const frag = Math.max(0, Number(data.click) || 0);
+    applyStep(idx, frag);
+    notifyApplied(idx, frag);
+  });
+  window.addEventListener('DOMContentLoaded', () => {
+    applyStep(1, 0);
+    notifyApplied(1, 0);
+  });
+})();
+</script>`;
+  const withDiagrams = diagramRuntime
+    ? injectDiagramRuntime(
+        html,
+        diagramRuntime.hasMermaid,
+        diagramRuntime.mermaidIsModule,
+        diagramRuntime.hasExcalidraw,
+        diagramRuntime.excalidrawIsModule,
+        '../runtime',
+      )
+    : html;
+  if (/<\/head>/i.test(withDiagrams)) return withDiagrams.replace(/<\/head>/i, `${bridge}\n</head>`);
+  return `${bridge}\n${withDiagrams}`;
 }
 
 export type HtmlDeckServer = {

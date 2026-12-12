@@ -239,6 +239,31 @@ onUnmounted(() => {
   }
 })
 
+const shareCopied = ref(false)
+async function copyDeepLink() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  const ch = currentChapter.value
+  if (ch) url.searchParams.set('scene', ch.id)
+  url.searchParams.set('t', String(Math.floor(props.elapsedMs / 1000)))
+  const text = url.toString()
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
+    else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.append(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    shareCopied.value = true
+    window.setTimeout(() => { shareCopied.value = false }, 1400)
+  } catch {}
+}
+
 function jumpChapter(delta: -1 | 1) {
   const list = chapters.value
   if (!list.length) return
@@ -860,6 +885,14 @@ function onRateSelect(event: Event) {
             :title="muted ? 'Unmute' : 'Mute'"
             @click="emit('toggleMute')"
           >{{ muted ? '🔇' : '🔊' }}</button>
+
+          <button
+            type="button"
+            class="sv-btn"
+            aria-label="Copy timestamped link"
+            title="Copy timestamped link"
+            @click="copyDeepLink"
+          >{{ shareCopied ? '✓' : '🔗' }}</button>
 
           <button
             v-if="canFullscreen"

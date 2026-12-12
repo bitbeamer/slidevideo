@@ -90,8 +90,13 @@ function allElementsDeep(root: Element): Element[] {
   return results;
 }
 
+function computedStyle(element: Element): CSSStyleDeclaration {
+  const view = element.ownerDocument?.defaultView ?? globalThis;
+  return view.getComputedStyle(element);
+}
+
 function isElementVisible(element: Element): boolean {
-  const style = getComputedStyle(element);
+  const style = computedStyle(element);
   if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
   if (style.display === 'contents') {
     const parent = parentElementOrHost(element);
@@ -256,7 +261,7 @@ function wordStartOffsets(fullRaw: string, lang: string | undefined): Set<number
   return starts;
 }
 
-function extractNormalizedText(root: Element): { text: string; map: DomCharSpan[] } {
+export function extractNormalizedText(root: Element): { text: string; map: DomCharSpan[] } {
   let text = '';
   const map: DomCharSpan[] = [];
   let lastNode: Text | undefined;
@@ -360,7 +365,7 @@ function extractNormalizedText(root: Element): { text: string; map: DomCharSpan[
       if (!data) return;
       const parent = textNode.parentElement;
       if (!parent || !isElementVisible(parent)) return;
-      const style = parseTextTransform(getComputedStyle(parent).textTransform, parent);
+      const style = parseTextTransform(computedStyle(parent).textTransform, parent);
       currentRunRaw += data;
       for (let i = 0; i < data.length; i++) {
         currentRunMap.push({ node: textNode, offset: i, style });
@@ -375,11 +380,11 @@ function extractNormalizedText(root: Element): { text: string; map: DomCharSpan[
     if (SKIPPED_TEXT_TAGS.has(upperTag)) return;
     if (!isElementVisible(el)) return;
     if (upperTag === 'BR') { pushSeparator(); return; }
-    const isSvgTextBlock = el instanceof SVGElement && (
+    const isSvgTextBlock = el.namespaceURI === 'http://www.w3.org/2000/svg' && (
       upperTag === 'TEXT' ||
       (upperTag === 'TSPAN' && (el.hasAttribute('x') || el.hasAttribute('y') || el.hasAttribute('dy')))
     );
-    const style = getComputedStyle(el);
+    const style = computedStyle(el);
     const display = style.display;
     const breaksFlow = isSvgTextBlock || (!INLINE_FLOW_DISPLAY.has(display) && !ATOMIC_INLINE_DISPLAY.has(display));
     const atomicPadLeft = ATOMIC_INLINE_DISPLAY.has(display) &&

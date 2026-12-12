@@ -118,7 +118,7 @@ function slidesFromMarpRender(rendered: { html: string; comments?: string[][] })
   return slides;
 }
 
-async function compileMarpHtml(deckPath: string): Promise<string> {
+export async function compileMarpHtml(deckPath: string): Promise<string> {
   const markdown = await readFile(deckPath, 'utf8');
   const Marp = await loadMarpCore(dirname(deckPath));
   const marp = new Marp({ html: true });

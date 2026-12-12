@@ -47,6 +47,10 @@ let rafId = 0;
 let pendingRestoreMs: number | undefined;
 let onReadyRestore: ((ms: number) => void) | undefined;
 let brandingSync: ((elapsedMs: number) => void) | undefined;
+let overlaysSync: ((elapsedMs: number) => void) | undefined;
+let captionsSync: ((elapsedMs: number) => void) | undefined;
+let captionsOn = false;
+const ccToggle = document.getElementById('cc-toggle') as HTMLButtonElement | null;
 let brandingLogoImage: HTMLImageElement | undefined;
 
 function time(ms: number) {
@@ -95,6 +99,8 @@ function updateScrubber(elapsed: number) {
     nextChapterBtn.disabled = currentState === 'loading' || idx >= chapters.length - 1;
   }
   brandingSync?.(clamped);
+  overlaysSync?.(clamped);
+  captionsSync?.(clamped);
 }
 
 function createAudioSync(cues: PreviewAudioCue[]) {
@@ -1541,6 +1547,80 @@ try {
     };
     brandingSync(0);
   }
+  if (config.overlays?.length) {
+    const overlaysWrap = document.createElement('div');
+    overlaysWrap.style.position = 'absolute';
+    overlaysWrap.style.inset = '0';
+    overlaysWrap.style.pointerEvents = 'none';
+    overlaysWrap.style.zIndex = '22';
+    const overlayItems = config.overlays.map(ov => {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = ov.src;
+      img.style.position = 'absolute';
+      img.style.left = `${ov.box.x * 100}%`;
+      img.style.top = `${ov.box.y * 100}%`;
+      img.style.width = `${ov.box.width * 100}%`;
+      img.style.height = `${ov.box.height * 100}%`;
+      img.style.objectFit = 'contain';
+      img.style.display = 'none';
+      overlaysWrap.append(img);
+      return { ov, img };
+    });
+    stage.append(overlaysWrap);
+    overlaysSync = (elapsedMs: number) => {
+      for (const { ov, img } of overlayItems) {
+        const isHidden = ov.hidden.some(h => elapsedMs >= h.start_ms && elapsedMs < h.end_ms);
+        const iv = isHidden ? undefined : ov.visible.find(w => elapsedMs >= w.start_ms && elapsedMs < w.end_ms);
+        if (!iv) {
+          img.style.display = 'none';
+          continue;
+        }
+        let fade = 1;
+        if (iv.fade_in_ms > 0 && elapsedMs < iv.start_ms + iv.fade_in_ms) {
+          fade = Math.max(0, Math.min(1, (elapsedMs - iv.start_ms) / iv.fade_in_ms));
+        }
+        if (iv.fade_out_ms > 0 && elapsedMs > iv.end_ms - iv.fade_out_ms) {
+          fade = Math.min(fade, Math.max(0, Math.min(1, (iv.end_ms - elapsedMs) / iv.fade_out_ms)));
+        }
+        img.style.display = 'block';
+        img.style.opacity = String(ov.opacity * fade);
+      }
+    };
+    overlaysSync(0);
+  }
+  if (config.captions?.length) {
+    const captionEl = document.createElement('div');
+    captionEl.id = 'preview-captions';
+    captionEl.setAttribute('role', 'region');
+    captionEl.setAttribute('aria-live', 'polite');
+    captionEl.setAttribute('aria-label', 'Captions');
+    stage.append(captionEl);
+    if (ccToggle) {
+      ccToggle.hidden = false;
+      ccToggle.setAttribute('aria-pressed', String(captionsOn));
+      ccToggle.onclick = () => {
+        captionsOn = !captionsOn;
+        ccToggle.setAttribute('aria-pressed', String(captionsOn));
+        captionsSync?.(liveElapsedMs());
+      };
+    }
+    const cues = config.captions;
+    captionsSync = (elapsedMs: number) => {
+      if (!captionsOn) {
+        captionEl.style.display = 'none';
+        return;
+      }
+      const cue = cues.find(c => elapsedMs >= c.start_ms && elapsedMs < c.end_ms);
+      if (cue) {
+        captionEl.textContent = cue.text;
+        captionEl.style.display = 'block';
+      } else {
+        captionEl.style.display = 'none';
+      }
+    };
+    captionsSync(0);
+  }
   updateMuteButton();
   const performSeek = (ms: number) => {
     const clamped = Math.max(0, Math.min(durationMs, ms));
@@ -1701,6 +1781,26 @@ try {
     } else if (event.key === 's' || event.key === 'S') {
       event.preventDefault();
       void toggleFullscreenTarget(stage);
+    } else if (event.key === 'c' || event.key === 'C') {
+      if (ccToggle && !ccToggle.hidden) {
+        event.preventDefault();
+        ccToggle.click();
+      }
+    } else if (event.key === 'm' || event.key === 'M') {
+      if (!mute.disabled) {
+        event.preventDefault();
+        mute.click();
+      }
+    } else if (event.key === 'ArrowLeft') {
+      if (currentState !== 'loading' && currentState !== 'error') {
+        event.preventDefault();
+        performSeek(liveElapsedMs() - 5000);
+      }
+    } else if (event.key === 'ArrowRight') {
+      if (currentState !== 'loading' && currentState !== 'error') {
+        event.preventDefault();
+        performSeek(liveElapsedMs() + 5000);
+      }
     } else if (event.key === 't' || event.key === 'T') {
       event.preventDefault();
       companionState.setPanelOpen(!companionState.isPanelOpen());
