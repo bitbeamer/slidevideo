@@ -125,7 +125,7 @@ annotations:
  const report=await load(join(run,'assembly/report.json'));
  assert.equal(report.properties.width,640);assert.equal(report.properties.height,360);assert.ok(Math.abs(report.properties.duration_ms-1600)<=120);
  const webDir=join(dir,'web');
- const exported=cli(['export','--web','--storyboard',storyboard,'--output',webDir,'--width','640','--height','360']);
+ const exported=cli(['build','--web','--storyboard',storyboard,'--output',webDir,'--width','640','--height','360']);
  assert.equal(exported.code,0,`${JSON.stringify(exported.result)}\n${exported.stderr}`);
  const bundle=await load(exported.result.bundle);
  assert.equal(bundle.scenes[0].kind,'card');assert.equal(bundle.scenes[0].title,'Opening');assert.equal(bundle.branding.logo,'branding/logo.svg');assert.equal(bundle.fonts,'fonts/manifest.json');

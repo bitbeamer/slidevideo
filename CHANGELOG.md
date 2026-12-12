@@ -7,6 +7,7 @@
 - Extend static web bundles (`slidevideo build --web`) to support Reveal.js, Marp, and standalone MP4 scenes alongside Slidev, diagrams, cards, and Playwright flows, with progressive scene prefetching, a hero play overlay, and timestamped deep-link sharing, and add image overlay rendering, live `CC` captions, and keyboard shortcuts to `slidevideo dev`.
 - Add a docked Companion Panel (word-synced teleprompter, chapters, copyable CLI/code snippets, and clickable slide links) and segmented chapter timeline bar to `slidevideo dev`, built web bundles (`slidevideo play`), and `<slidevideo-player>`.
 - Recycle the deck preview session on `Reload` (`R`) in `slidevideo dev` when slides or click bounds change in the presentation deck.
+- Keep web playback in sync with narration without skipping words when audio starts late.
 
 ## 1.0.1
 
