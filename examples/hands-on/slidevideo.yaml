@@ -17,7 +17,7 @@ narration:
   - id: voice-cover
     text: "In this hands-on walkthrough, we follow a real coding-agent session from a clean machine to two localized 1080p videos in just a few simple prompts."
   - id: voice-install
-    text: "Step one is installation. Simply paste one prompt pointing your coding agent to slidevideo dot I O slash llms dot txt. The agent inspects your machine and asks which speech provider you want. After you approve the global CLI install, it links the bundled storyboard skill and verifies that FFmpeg, Chromium, and your voice provider are ready."
+    text: "Step one is installation. Simply paste one prompt pointing your coding agent to slidevideo dot dev slash llms dot txt. The agent inspects your machine and asks which speech provider you want. After you approve the global CLI install, it links the bundled storyboard skill and verifies that FFmpeg, Chromium, and your voice provider are ready."
   - id: voice-first-cut
     text: "Step two is your first video. Describe the topic, audience, visual style, and voice in plain language. Here, one prompt asks for a German Mau-Mau card game guide for kids. The agent writes the Slidev deck, generates custom illustrations, authors twenty timed narration segments, and builds a complete 1080p MP4."
   - id: voice-iterate
@@ -31,7 +31,7 @@ narration:
   - id: voice-git
     text: "Step five is version control. Because slides, storyboards, and styles are plain text, you commit them straight to Git while keeping build outputs and speech caches ignored. Review script edits in pull requests and reproduce the exact 1080p video from any commit."
   - id: voice-takeaways
-    text: "SlideVideo turns notes and decks into crisp narrated walkthroughs, lets you update and localize them in minutes, and keeps everything under version control. Paste the install prompt from slidevideo dot I O into your coding agent and try your first deck today."
+    text: "SlideVideo turns notes and decks into crisp narrated walkthroughs, lets you update and localize them in minutes, and keeps everything under version control. Paste the install prompt from slidevideo dot dev into your coding agent and try your first deck today."
 scenes:
   - id: scene-cover
     slide: hands-on-cover
