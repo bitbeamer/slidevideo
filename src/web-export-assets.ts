@@ -1,4 +1,5 @@
 import type { Viewport } from './contracts.js';
+import { loadingSplashUri } from './preview/view.js';
 
 export type WebExportEmbedSnippets = {
   iframe: string;
@@ -38,9 +39,12 @@ class SlideVideoPlayerElement extends HTMLElement {
     'autoplay',
     'muted',
     'start',
+    'scene',
     'rate',
     'captions',
     'transcript',
+    'panel',
+    'tab',
   ];
 
   #iframe = null;
@@ -51,7 +55,14 @@ class SlideVideoPlayerElement extends HTMLElement {
   #onMessage = event => {
     if (!this.#iframe || event.source !== this.#iframe.contentWindow) return;
     const data = event.data;
-    if (!data || typeof data !== 'object' || data.type !== 'slidevideo-embed-state') return;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'slidevideo-embed-event' && typeof data.event === 'string') {
+      if (data.event === 'chapter' || data.event === 'copy' || data.event === 'link') {
+        this.dispatchEvent(new CustomEvent(\`slidevideo:\${data.event}\`, { detail: data.detail ?? {}, bubbles: true, composed: true }));
+      }
+      return;
+    }
+    if (data.type !== 'slidevideo-embed-state') return;
     this.#state = data;
     this.dispatchEvent(new CustomEvent('slidevideo:state', { detail: data, bubbles: true, composed: true }));
     if (!this.#readyDispatched && (data.status === 'ready' || data.status === 'playing' || data.status === 'paused' || data.status === 'ended')) {
@@ -123,6 +134,8 @@ class SlideVideoPlayerElement extends HTMLElement {
     }
     const start = this.getAttribute('start');
     if (start && start.trim()) url.searchParams.set('t', start.trim());
+    const scene = this.getAttribute('scene');
+    if (scene && scene.trim()) url.searchParams.set('scene', scene.trim());
     const rate = this.getAttribute('rate');
     if (rate && rate.trim()) url.searchParams.set('rate', rate.trim());
     const captions = this.getAttribute('captions');
@@ -131,6 +144,14 @@ class SlideVideoPlayerElement extends HTMLElement {
     } else if (captions === 'on' || captions === '1' || captions === 'true') {
       url.searchParams.set('captions', '1');
     }
+    const panel = this.getAttribute('panel');
+    if (panel === 'open' || panel === '1' || panel === 'true') {
+      url.searchParams.set('panel', '1');
+    } else if (panel === 'closed' || panel === '0' || panel === 'false') {
+      url.searchParams.set('panel', '0');
+    }
+    const tab = this.getAttribute('tab');
+    if (tab && tab.trim()) url.searchParams.set('tab', tab.trim());
     const transcript = this.getAttribute('transcript');
     if (transcript === 'open' || transcript === '1' || transcript === 'true') {
       url.searchParams.set('transcript', '1');
@@ -189,11 +210,16 @@ export function buildFlowWebPlayerHtml(title: string, viewport: Viewport): strin
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapedTitle}</title>
 <style>
-:root { color-scheme: dark; font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f8fafc; background: #0b0f19; }
+:root { color-scheme: dark; font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f8fafc; background: #0b0f19; --svc-accent: #60a5fa; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; }
-#stage-wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0b0f19; overflow: hidden; }
-#stage { position: relative; width: min(100vw, calc(100vh * (${ratio}))); max-height: 100vh; aspect-ratio: ${ratio}; overflow: hidden; background: #0b0f19; }
+body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
+#workspace.panel-open { grid-template-columns: minmax(0, 1fr) 380px; }
+#stage-wrap { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; background: #0b0f19; overflow: hidden; container-type: size; }
+#stage { position: relative; width: min(100cqi, calc(100cqb * (${ratio}))); max-height: 100cqb; aspect-ratio: ${ratio}; overflow: hidden; background: #0b0f19; }
+#stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: url("${loadingSplashUri}") center / min(360px, 72%) no-repeat, radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
+#stage:fullscreen, #stage:-webkit-full-screen { width: min(100vw, calc(100vh * (${ratio}))); height: min(100vh, calc(100vw / (${ratio}))); max-height: 100vh; margin: auto; }
 #stage-content { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 #zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
 #frame-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
@@ -207,71 +233,62 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #branding-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 #overlays-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .sv-overlay-item { position: absolute; object-fit: contain; pointer-events: none; }
-#chrome { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#banner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100vw - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; pointer-events: auto; display: none; }
-#captions { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); max-width: min(820px, calc(100vw - 48px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.86); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; }
-#transcript { position: fixed; right: 16px; bottom: 76px; width: min(360px, calc(100vw - 32px)); max-height: min(440px, calc(100vh - 130px)); display: none; flex-direction: column; border-radius: 12px; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(148, 163, 184, 0.25); box-shadow: 0 12px 32px rgba(0,0,0,0.45); pointer-events: auto; overflow: hidden; }
-#transcript.open { display: flex; }
-.tr-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
-.tr-search { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(30, 41, 59, 0.9); color: #f8fafc; font-size: 12px; }
-.tr-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.tr-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: #e2e8f0; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
-.tr-row:hover { background: rgba(148, 163, 184, 0.15); }
-.tr-row.active { background: rgba(59, 130, 246, 0.28); color: #ffffff; }
-.tr-time { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; color: #94a3b8; }
-#bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: min(920px, calc(100vw - 24px)); padding: 8px 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(148, 163, 184, 0.28); box-shadow: 0 8px 28px rgba(0,0,0,0.42); backdrop-filter: blur(8px); pointer-events: auto; }
+#banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; display: none; z-index: 12; }
+#captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
+#companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
+#workspace.panel-open #companion-host { display: block; }
+#footer { background: rgba(15, 23, 42, 0.96); border-top: 1px solid rgba(148, 163, 184, 0.22); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
+#bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sv-btn, .sv-select { border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 7px; background: rgba(30, 41, 59, 0.9); color: #f8fafc; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; cursor: pointer; }
-.sv-btn:hover, .sv-select:hover { background: rgba(51, 65, 85, 0.95); }
+.sv-btn:hover:not(:disabled), .sv-select:hover { background: rgba(51, 65, 85, 0.95); }
+.sv-btn:disabled { opacity: 0.42; cursor: default; }
 .sv-btn-primary { background: #2563eb; border-color: #3b82f6; min-width: 34px; }
 .sv-btn-on { background: rgba(37, 99, 235, 0.35); border-color: #60a5fa; }
+#chapter-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 #time-label { font-size: 12px; font-variant-numeric: tabular-nums; color: #cbd5e1; white-space: nowrap; }
-#scrubber-wrap { position: relative; flex: 1; min-width: 80px; display: flex; align-items: center; }
-#scrubber { width: 100%; accent-color: #3b82f6; cursor: pointer; }
-#ticks { position: absolute; inset: 0 7px; pointer-events: none; }
-.sv-tick { position: absolute; top: 50%; width: 2px; height: 10px; background: rgba(248, 250, 252, 0.55); transform: translate(-50%, -50%); border-radius: 1px; }
+.sv-spacer { flex: 1; min-width: 8px; }
+@media (max-width: 960px) {
+  #workspace.panel-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 48vh) minmax(0, 1fr); }
+  #companion-host { border-left: 0; border-top: 1px solid rgba(148, 163, 184, 0.22); }
+}
 </style>
 </head>
 <body>
-<div id="stage-wrap">
-  <div id="stage">
-    <div id="stage-content">
-      <div id="zoom-layer">
-        <img id="frame-img" alt="">
-        <canvas id="card-canvas"></canvas>
-        <div id="diagram-container"></div>
-        <canvas id="overlay-canvas"></canvas>
-        <div id="cursor-wrap" aria-hidden="true">
-          <span id="cursor-ripple"></span>
-          <svg id="cursor-svg" width="24" height="24" viewBox="0 0 24 24">
-            <path id="cursor-path" d="M4 2 L4 19 L9.2 14.4 L12.8 21 L15.4 19.6 L11.8 13 L18.5 13 Z" fill="#785cbe" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
-          </svg>
+<div id="workspace">
+  <div id="stage-wrap">
+    <div id="stage" data-loading="true">
+      <div id="stage-content">
+        <div id="zoom-layer">
+          <img id="frame-img" alt="">
+          <canvas id="card-canvas"></canvas>
+          <div id="diagram-container"></div>
+          <canvas id="overlay-canvas"></canvas>
+          <div id="cursor-wrap" aria-hidden="true">
+            <span id="cursor-ripple"></span>
+            <svg id="cursor-svg" width="24" height="24" viewBox="0 0 24 24">
+              <path id="cursor-path" d="M4 2 L4 19 L9.2 14.4 L12.8 21 L15.4 19.6 L11.8 13 L18.5 13 Z" fill="#785cbe" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+          </div>
         </div>
       </div>
+      <canvas id="branding-canvas" aria-hidden="true"></canvas>
+      <div id="overlays-layer" aria-hidden="true"></div>
     </div>
-    <canvas id="branding-canvas" aria-hidden="true"></canvas>
-    <div id="overlays-layer" aria-hidden="true"></div>
+    <div id="banner" role="status"></div>
+    <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
   </div>
+  <div id="companion-host"></div>
 </div>
-<div id="chrome">
-  <div id="banner" role="status"></div>
-  <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
-  <aside id="transcript" aria-label="Transcript">
-    <div class="tr-head">
-      <strong>Transcript</strong>
-      <input id="tr-search" type="search" class="tr-search" placeholder="Search transcript..." aria-label="Search transcript">
-      <button id="tr-close" type="button" class="sv-btn" aria-label="Close transcript">✕</button>
-    </div>
-    <div id="tr-list" class="tr-list"></div>
-  </aside>
+<footer id="footer">
+  <div id="timeline-host"></div>
   <div id="bar" role="region" aria-label="SlideVideo playback controls">
     <button id="play-btn" type="button" class="sv-btn sv-btn-primary" aria-label="Play">▶</button>
     <button id="restart-btn" type="button" class="sv-btn" aria-label="Restart" title="Restart">↺</button>
+    <button id="prev-ch-btn" type="button" class="sv-btn" aria-label="Previous chapter" title="Previous chapter ([)">⏮</button>
+    <button id="chapter-pill" type="button" class="sv-btn" title="Open chapters">Chapters</button>
+    <button id="next-ch-btn" type="button" class="sv-btn" aria-label="Next chapter" title="Next chapter (])">⏭</button>
     <span id="time-label">0:00 / 0:00</span>
-    <div id="scrubber-wrap">
-      <input id="scrubber" type="range" min="0" max="1000" step="50" value="0" aria-label="Playback timeline">
-      <div id="ticks" aria-hidden="true"></div>
-    </div>
-    <select id="scene-select" class="sv-select" aria-label="Jump to scene"></select>
+    <span class="sv-spacer"></span>
     <select id="rate-select" class="sv-select" aria-label="Playback speed">
       <option value="0.75">0.75×</option>
       <option value="1" selected>1×</option>
@@ -280,10 +297,12 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       <option value="2">2×</option>
     </select>
     <button id="cc-btn" type="button" class="sv-btn sv-btn-on" aria-pressed="true" title="Toggle captions">CC</button>
-    <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle transcript">Transcript</button>
+    <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle companion panel (T)">Companion</button>
     <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute">🔊</button>
+    <button id="fs-stage-btn" type="button" class="sv-btn" aria-label="Slides-only fullscreen" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button>
+    <button id="fs-btn" type="button" class="sv-btn" aria-label="Fullscreen player and companion" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Full</button>
   </div>
-</div>
+</footer>
 <script type="module" src="./player.js"></script>
 </body>
 </html>
@@ -322,6 +341,11 @@ import {
   paintBrandingChrome,
   paintCard,
 } from './runtime/branding-paint.js';
+import {
+  activeChapterAt,
+  createCompanionPanel,
+  createSegmentedScrubber,
+} from './runtime/companion-ui.js';
 
 const params = new URLSearchParams(location.search);
 const bundleUrl = new URL('./slidevideo/bundle.json', location.href);
@@ -358,24 +382,29 @@ const cursorWrap = document.getElementById('cursor-wrap');
 const cursorRipple = document.getElementById('cursor-ripple');
 const cursorPath = document.getElementById('cursor-path');
 const overlaysLayer = document.getElementById('overlays-layer');
+const workspaceEl = document.getElementById('workspace');
+const companionHost = document.getElementById('companion-host');
+const timelineHost = document.getElementById('timeline-host');
 const banner = document.getElementById('banner');
 const captionsEl = document.getElementById('captions');
-const transcriptEl = document.getElementById('transcript');
-const trSearch = document.getElementById('tr-search');
-const trClose = document.getElementById('tr-close');
-const trList = document.getElementById('tr-list');
 const playBtn = document.getElementById('play-btn');
 const restartBtn = document.getElementById('restart-btn');
+const prevChBtn = document.getElementById('prev-ch-btn');
+const chapterPill = document.getElementById('chapter-pill');
+const nextChBtn = document.getElementById('next-ch-btn');
 const timeLabel = document.getElementById('time-label');
-const scrubber = document.getElementById('scrubber');
-const ticksEl = document.getElementById('ticks');
-const sceneSelect = document.getElementById('scene-select');
 const rateSelect = document.getElementById('rate-select');
 const ccBtn = document.getElementById('cc-btn');
 const trBtn = document.getElementById('tr-btn');
 const muteBtn = document.getElementById('mute-btn');
+const fsStageBtn = document.getElementById('fs-stage-btn');
+const fsBtn = document.getElementById('fs-btn');
 
 let bundle = null;
+let chapters = [];
+let scrubberUi = null;
+let companionUi = null;
+let lastChapterId = '';
 let brandingLogo = undefined;
 let lastBrandingScene = undefined;
 const flowManifests = new Map();
@@ -402,12 +431,17 @@ let playbackRate = 1;
 applyPlaybackRate(params.get('rate'));
 let muted = params.get('muted') === '1' || params.get('muted') === 'true';
 let captionsOn = !(params.get('captions') === '0' || params.get('captions') === 'false' || params.get('captions') === 'off');
-let transcriptOpen = params.get('transcript') === '1' || params.get('transcript') === 'true' || params.get('transcript') === 'open';
+const embedMode = params.get('embed') === '1' || params.get('embed') === 'true' || window.parent !== window;
+const panelParam = params.get('panel') ?? params.get('transcript');
+let panelOpen = panelParam === '1' || panelParam === 'true' || panelParam === 'open'
+  ? true
+  : (panelParam === '0' || panelParam === 'false' || panelParam === 'closed' ? false : !embedMode);
+const rawTab = (params.get('tab') || '').trim().toLowerCase();
+const initialTab = rawTab === 'chapters' || rawTab === 'code' || rawTab === 'links' ? rawTab : 'all';
 let rafId = 0;
 let lastTick = 0;
 let lastPostedMs = -1;
 let lastPostedStatus = '';
-let lastActiveCueIndex = -1;
 
 function formatTime(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -663,50 +697,51 @@ function postState(force = false) {
   }, '*');
 }
 
-function renderTranscript() {
-  const query = trSearch.value.trim().toLowerCase();
-  const cues = bundle?.captions?.cues ?? [];
-  const filtered = query ? cues.filter(c => c.text.toLowerCase().includes(query)) : cues;
-  const active = activeCaptionAt(elapsedMs);
-  lastActiveCueIndex = active?.index ?? -1;
-  trList.innerHTML = '';
-  for (const cue of filtered) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.dataset.cueIndex = String(cue.index);
-    btn.className = 'tr-row' + (active && active.index === cue.index ? ' active' : '');
-    btn.innerHTML = \`<span class="tr-time">\${formatTime(cue.start_ms)}</span><span></span>\`;
-    btn.lastElementChild.textContent = cue.text;
-    btn.addEventListener('click', () => seek(cue.start_ms));
-    trList.appendChild(btn);
-  }
+function postEvent(eventName, detail) {
+  if (window.parent === window) return;
+  window.parent.postMessage({ type: 'slidevideo-embed-event', event: eventName, detail }, '*');
 }
 
-function syncTranscriptActive() {
-  const activeIndex = activeCaptionAt(elapsedMs)?.index ?? -1;
-  if (activeIndex === lastActiveCueIndex) return;
-  lastActiveCueIndex = activeIndex;
-  for (const row of trList.children) {
-    row.classList.toggle('active', Number(row.dataset.cueIndex) === activeIndex);
-  }
+function setPanelOpen(next) {
+  panelOpen = Boolean(next);
+  workspaceEl.classList.toggle('panel-open', panelOpen);
+  trBtn.classList.toggle('sv-btn-on', panelOpen);
+  trBtn.setAttribute('aria-pressed', String(panelOpen));
+}
+
+function jumpChapter(delta) {
+  if (!chapters.length) return;
+  const active = activeChapterAt(chapters, elapsedMs) ?? chapters[0];
+  const idx = chapters.findIndex(c => c.id === active.id);
+  const nextIdx = Math.max(0, Math.min(chapters.length - 1, idx + delta));
+  if (nextIdx !== idx) seek(chapters[nextIdx].start_ms);
 }
 
 function render() {
   if (!bundle) return;
-  const duration = Math.max(1, bundle.duration_ms);
   timeLabel.textContent = \`\${formatTime(elapsedMs)} / \${formatTime(bundle.duration_ms)}\`;
-  scrubber.value = String(Math.round(elapsedMs));
+  scrubberUi?.update(elapsedMs);
+  companionUi?.update(elapsedMs, status === 'playing');
   playBtn.textContent = status === 'playing' ? '❚❚' : '▶';
   playBtn.setAttribute('aria-label', status === 'playing' ? 'Pause' : 'Play');
   muteBtn.textContent = muted ? '🔇' : '🔊';
   ccBtn.classList.toggle('sv-btn-on', captionsOn);
   ccBtn.setAttribute('aria-pressed', String(captionsOn));
-  trBtn.classList.toggle('sv-btn-on', transcriptOpen);
-  trBtn.setAttribute('aria-pressed', String(transcriptOpen));
-  transcriptEl.classList.toggle('open', transcriptOpen);
+  trBtn.classList.toggle('sv-btn-on', panelOpen);
+  trBtn.setAttribute('aria-pressed', String(panelOpen));
 
   const scene = activeSceneAt(elapsedMs);
-  if (scene && sceneSelect.value !== scene.id) sceneSelect.value = scene.id;
+  const activeCh = activeChapterAt(chapters, elapsedMs);
+  if (activeCh) {
+    const idx = chapters.findIndex(c => c.id === activeCh.id);
+    chapterPill.textContent = \`\${String(activeCh.index).padStart(2, '0')}/\${String(chapters.length).padStart(2, '0')} · \${activeCh.title} ▾\`;
+    prevChBtn.disabled = idx <= 0;
+    nextChBtn.disabled = idx >= chapters.length - 1;
+    if (activeCh.id !== lastChapterId) {
+      lastChapterId = activeCh.id;
+      postEvent('chapter', { sceneId: activeCh.id, index: activeCh.index, title: activeCh.title, startMs: activeCh.start_ms });
+    }
+  }
 
   const caption = captionsOn ? activeCaptionAt(elapsedMs) : undefined;
   if (caption) {
@@ -715,7 +750,6 @@ function render() {
   } else {
     captionsEl.style.display = 'none';
   }
-  if (transcriptOpen) syncTranscriptActive();
 
   for (const overlay of bundle.overlays ?? []) {
     const node = overlayNodes.get(overlay.id);
@@ -946,7 +980,6 @@ function seek(ms) {
   if (status === 'ended' && elapsedMs < bundle.duration_ms) status = 'paused';
   syncAudio(status === 'playing');
   render();
-  if (transcriptOpen) renderTranscript();
   postState(true);
 }
 
@@ -957,10 +990,11 @@ function restart() {
 
 playBtn.addEventListener('click', () => (status === 'playing' ? pause() : play()));
 restartBtn.addEventListener('click', restart);
-scrubber.addEventListener('input', () => seek(Number(scrubber.value)));
-sceneSelect.addEventListener('change', () => {
-  const target = bundle?.scenes?.find(s => s.id === sceneSelect.value);
-  if (target) seek(target.start_ms);
+prevChBtn.addEventListener('click', () => jumpChapter(-1));
+nextChBtn.addEventListener('click', () => jumpChapter(1));
+chapterPill.addEventListener('click', () => {
+  setPanelOpen(true);
+  companionUi?.setTab('chapters');
 });
 rateSelect.addEventListener('change', () => {
   playbackRate = Number(rateSelect.value) || 1;
@@ -968,10 +1002,70 @@ rateSelect.addEventListener('change', () => {
   postState(true);
 });
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
-trBtn.addEventListener('click', () => { transcriptOpen = !transcriptOpen; if (transcriptOpen) renderTranscript(); render(); });
-trClose.addEventListener('click', () => { transcriptOpen = false; render(); });
-trSearch.addEventListener('input', renderTranscript);
+trBtn.addEventListener('click', () => setPanelOpen(!panelOpen));
 muteBtn.addEventListener('click', () => { muted = !muted; syncAudio(status === 'playing'); render(); postState(true); });
+const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const canFs = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+function syncFsBtn() {
+  const fsEl = getFsEl();
+  if (fsBtn) {
+    if (!canFs) { fsBtn.hidden = true; }
+    else {
+      const active = fsEl === document.documentElement;
+      fsBtn.classList.toggle('sv-btn-on', active);
+      fsBtn.setAttribute('aria-pressed', String(active));
+      fsBtn.title = active ? 'Exit fullscreen (F)' : 'Fullscreen player & companion (F)';
+    }
+  }
+  if (fsStageBtn) {
+    if (!canFs) { fsStageBtn.hidden = true; }
+    else {
+      const active = fsEl === stageEl;
+      fsStageBtn.classList.toggle('sv-btn-on', active);
+      fsStageBtn.setAttribute('aria-pressed', String(active));
+      fsStageBtn.title = active ? 'Exit slides-only fullscreen (S)' : 'Slides-only fullscreen (S)';
+    }
+  }
+}
+async function toggleFullscreenTarget(targetEl) {
+  if (!canFs) return;
+  try {
+    const current = getFsEl();
+    if (current === targetEl) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else document.webkitExitFullscreen?.();
+    } else {
+      if (current) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else document.webkitExitFullscreen?.();
+      }
+      if (targetEl.requestFullscreen) await targetEl.requestFullscreen();
+      else await targetEl.webkitRequestFullscreen?.();
+    }
+  } catch {}
+  syncFsBtn();
+}
+syncFsBtn();
+fsBtn?.addEventListener('click', () => { void toggleFullscreenTarget(document.documentElement); });
+fsStageBtn?.addEventListener('click', () => { void toggleFullscreenTarget(stageEl); });
+document.addEventListener('fullscreenchange', syncFsBtn);
+document.addEventListener('webkitfullscreenchange', syncFsBtn);
+window.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+  if (event.code === 'Space') {
+    if (target?.closest?.('button, a, summary, [role="button"], [role="tab"]')) return;
+    event.preventDefault();
+    status === 'playing' ? pause() : play();
+  }
+  else if (event.key === 'f' || event.key === 'F') { event.preventDefault(); void toggleFullscreenTarget(document.documentElement); }
+  else if (event.key === 's' || event.key === 'S') { event.preventDefault(); void toggleFullscreenTarget(stageEl); }
+  else if (event.key === 't' || event.key === 'T') { event.preventDefault(); setPanelOpen(!panelOpen); }
+  else if (event.key === '[') { event.preventDefault(); jumpChapter(-1); }
+  else if (event.key === ']') { event.preventDefault(); jumpChapter(1); }
+  else if (event.key === '/') { event.preventDefault(); setPanelOpen(true); companionUi?.focusSearch(); }
+});
 
 window.addEventListener('message', event => {
   const data = event.data;
@@ -996,23 +1090,38 @@ async function init() {
     const res = await fetch(bundleUrl.toString());
     if (!res.ok) throw new Error(\`Failed to load bundle.json (\${res.status})\`);
     bundle = await res.json();
-    scrubber.max = String(Math.max(1, bundle.duration_ms));
-    sceneSelect.innerHTML = '';
-    ticksEl.innerHTML = '';
-    for (const scene of bundle.scenes) {
-      const opt = document.createElement('option');
-      opt.value = scene.id;
-      opt.textContent = \`\${scene.title || scene.id} (\${formatTime(scene.start_ms)})\`;
-      sceneSelect.appendChild(opt);
-      const tickEl = document.createElement('span');
-      tickEl.className = 'sv-tick';
-      tickEl.style.left = \`\${(scene.start_ms / Math.max(1, bundle.duration_ms)) * 100}%\`;
-      ticksEl.appendChild(tickEl);
-    }
-    if (bundle.scenes.length <= 1) sceneSelect.style.display = 'none';
+    chapters = bundle.chapters?.length
+      ? bundle.chapters
+      : (bundle.scenes ?? []).map((s, idx) => ({
+          id: s.id,
+          index: idx + 1,
+          title: s.title || (s.kind === 'card' ? s.card?.title : s.id) || s.id,
+          kind: s.kind === 'webapp-keyframes' ? 'flow' : (s.kind === 'slidev' ? 'slide' : s.kind),
+          start_ms: s.start_ms,
+          end_ms: s.end_ms,
+          transcript: [],
+          links: [],
+          snippets: [],
+        }));
+    scrubberUi = createSegmentedScrubber(timelineHost, {
+      durationMs: Math.max(1, bundle.duration_ms),
+      chapters,
+      onSeek: seek,
+    });
+    companionUi = createCompanionPanel(companionHost, {
+      chapters,
+      initialTab,
+      onSeek: seek,
+      onClose: () => setPanelOpen(false),
+      onCopy: detail => postEvent('copy', detail),
+      onLinkClick: detail => {
+        if (status === 'playing') pause();
+        postEvent('link', detail);
+      },
+    });
+    setPanelOpen(panelOpen);
     if (!bundle.captions?.cues?.length) {
       ccBtn.style.display = 'none';
-      trBtn.style.display = 'none';
     }
     if (bundle.fonts) {
       const fontRes = await fetch(assetUrl(bundle.fonts));
@@ -1091,12 +1200,16 @@ async function init() {
       }));
     }
     await Promise.all(overlayPreloads);
+    const sceneParam = params.get('scene');
     const startParam = params.get('t');
-    if (startParam && Number.isFinite(Number(startParam))) {
+    if (sceneParam) {
+      const targetCh = chapters.find(c => c.id === sceneParam);
+      if (targetCh) elapsedMs = targetCh.start_ms;
+    } else if (startParam && Number.isFinite(Number(startParam))) {
       elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
     }
     status = 'ready';
-    renderTranscript();
+    stageEl.dataset.loading = 'false';
     render();
     postState(true);
     if (params.get('autoplay') === '1' || params.get('autoplay') === 'true') {
@@ -1104,6 +1217,7 @@ async function init() {
     }
   } catch (error) {
     status = 'error';
+    stageEl.dataset.loading = 'false';
     banner.textContent = error instanceof Error ? error.message : String(error);
     banner.style.display = 'block';
     postState(true);

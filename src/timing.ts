@@ -56,7 +56,7 @@ function approximateAlignment(text: string, durationMs: number): Alignment | nul
   }));
   return { form: 'original', granularity: 'character', text, units };
 }
-export async function resolvePreviewTiming(story: Storyboard, adapters: ReadonlyMap<string, TtsAdapter>, cache?: string, options?: TimingOptions): Promise<{ schedule: Schedule; approximate: string[]; approximateCues: string[]; audio: Map<string, VerifiedSpeechAudio> }> {
+export async function resolvePreviewTiming(story: Storyboard, adapters: ReadonlyMap<string, TtsAdapter>, cache?: string, options?: TimingOptions): Promise<{ schedule: Schedule; approximate: string[]; approximateCues: string[]; audio: Map<string, VerifiedSpeechAudio>; speech: SpeechTiming[] }> {
   const assets: SpeechTiming[] = [];
   const approximate: string[] = [];
   const audio = new Map<string, VerifiedSpeechAudio>();
@@ -106,7 +106,7 @@ export async function resolvePreviewTiming(story: Storyboard, adapters: Readonly
       recordCue(overlay.id);
     }
   }
-  return { schedule, approximate, approximateCues, audio };
+  return { schedule, approximate, approximateCues, audio, speech: assets };
 }
 async function resolveSchedule(story: Storyboard, speech: SpeechTiming[], options?: TimingOptions): Promise<Schedule> {
   const media = await Promise.all(story.media.map(async item => ({ ...item, ...await probe(item.src) })));

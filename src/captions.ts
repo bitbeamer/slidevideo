@@ -1,7 +1,9 @@
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { Alignment, Schedule, SpeechManifest } from './contracts.js';
+import type { Alignment, PlayerChapter, PlayerChapterKind, PresentationInspection, Schedule, SpeechManifest, Storyboard, TranscriptBlock, TranscriptWord } from './contracts.js';
 import { requireCondition } from './errors.js';
+import { mergeSceneResources } from './resource-extract.js';
+import type { SpeechTiming } from './speech.js';
 
 export type CaptionFormat = 'vtt' | 'srt';
 export type CaptionSelection = CaptionFormat | 'both' | 'none';
@@ -255,6 +257,147 @@ export function buildCaptionCues(schedule: Schedule, speech: SpeechManifest, aud
     cues.push({ index: cues.length + 1, start_ms, end_ms, text: cue.text });
   }
   return cues;
+}
+
+export function buildTranscriptBlocks(
+  schedule: Schedule,
+  speechAssets: readonly SpeechTiming[],
+  audioOriginMs = 0,
+  approximateSegments?: ReadonlySet<string>,
+): Map<string, TranscriptBlock[]> {
+  const assets = new Map(speechAssets.map(asset => [asset.id, asset]));
+  const byScene = new Map<string, TranscriptBlock[]>();
+  for (const item of schedule.actions) {
+    if (item.action.type !== 'speak') continue;
+    const asset = assets.get(item.action.segment);
+    if (!asset) continue;
+    const segStart = item.start_ms + audioOriginMs;
+    const segEnd = item.end_ms + audioOriginMs;
+    const rawWords = asset.alignment
+      ? extractTimedWords(asset.alignment)
+      : splitProportionally(asset.transcript.original, 0, Math.max(1, segEnd - segStart));
+    const words: TranscriptWord[] = rawWords.map(w => {
+      const start = Math.max(segStart, segStart + w.start_ms);
+      const end = Math.min(segEnd, Math.max(start + 1, segStart + w.end_ms));
+      return { text: w.text, start_ms: Math.round(start), end_ms: Math.round(end) };
+    });
+    const block: TranscriptBlock = {
+      segment: asset.id,
+      start_ms: Math.round(segStart),
+      end_ms: Math.round(segEnd),
+      text: asset.transcript.original,
+      ...(approximateSegments?.has(asset.id) ? { approximate: true } : {}),
+      words,
+    };
+    const list = byScene.get(item.scene) ?? [];
+    list.push(block);
+    byScene.set(item.scene, list);
+  }
+  return byScene;
+}
+
+export function buildPlayerChapters(
+  story: Storyboard,
+  schedule: Schedule,
+  speechAssets: readonly SpeechTiming[],
+  options?: {
+    inspection?: PresentationInspection;
+    audioOriginMs?: number;
+    approximate?: readonly string[];
+  },
+): PlayerChapter[] {
+  const approximateSet = options?.approximate?.length ? new Set(options.approximate) : undefined;
+  const transcriptByScene = buildTranscriptBlocks(schedule, speechAssets, options?.audioOriginMs ?? 0, approximateSet);
+  const storySceneById = new Map(story.scenes.map(scene => [scene.id, scene]));
+  const slideResourcesById = new Map(
+    (options?.inspection?.slides ?? [])
+      .filter(slide => slide.resources)
+      .map(slide => [slide.id, slide.resources!]),
+  );
+
+  const visitedSlidesByScene = new Map<string, string[]>();
+  for (const item of schedule.actions) {
+    if (item.action.type !== 'slide') continue;
+    const list = visitedSlidesByScene.get(item.scene) ?? [];
+    if (!list.includes(item.action.target)) list.push(item.action.target);
+    visitedSlidesByScene.set(item.scene, list);
+  }
+
+  const sceneEntries: {
+    id: string;
+    sceneId: string;
+    partitionByInterval: boolean;
+    title: string;
+    kind: PlayerChapterKind;
+    start_ms: number;
+    end_ms: number;
+    slideId?: string;
+    isStart?: boolean;
+  }[] =
+    schedule.scenes?.length
+      ? schedule.scenes.map(scene => {
+          const defaultTitle = scene.kind === 'card' ? scene.card.title : scene.id;
+          return {
+            id: scene.id,
+            sceneId: scene.id,
+            partitionByInterval: false,
+            title: scene.title ?? defaultTitle,
+            kind: scene.kind,
+            start_ms: scene.start_ms,
+            end_ms: scene.end_ms,
+            ...(scene.kind === 'slide' ? { slideId: scene.slide } : {}),
+            isStart: true,
+          };
+        })
+      : (() => {
+          const slideActions = schedule.actions.filter(item => item.action.type === 'slide');
+          const seenIds = new Map<string, number>();
+          return slideActions.map((item, idx) => {
+            const target = item.action.type === 'slide' ? item.action.target : '';
+            const storyScene = storySceneById.get(item.scene);
+            const isStart = item.id === `${item.scene}:slide`;
+            const baseId = isStart ? item.scene : `${item.scene} · ${target}`;
+            const count = (seenIds.get(baseId) ?? 0) + 1;
+            seenIds.set(baseId, count);
+            return {
+              id: count === 1 ? baseId : `${baseId} (${count})`,
+              sceneId: item.scene,
+              partitionByInterval: true,
+              title: (isStart ? storyScene?.title : undefined) ?? (isStart ? item.scene : target),
+              kind: 'slide' as const,
+              start_ms: item.start_ms,
+              end_ms: slideActions[idx + 1]?.start_ms ?? schedule.duration_ms,
+              slideId: target,
+              isStart,
+            };
+          });
+        })();
+
+  return sceneEntries.map((entry, idx) => {
+    const storyScene = entry.isStart ? storySceneById.get(entry.sceneId) : undefined;
+    const slideIds = new Set<string>(entry.partitionByInterval ? [] : (visitedSlidesByScene.get(entry.sceneId) ?? []));
+    if (entry.slideId) slideIds.add(entry.slideId);
+    const autoResources = [...slideIds].map(slideId => slideResourcesById.get(slideId));
+    const merged = mergeSceneResources(autoResources, storyScene?.resources);
+    const sceneBlocks = transcriptByScene.get(entry.sceneId) ?? [];
+    const transcript = entry.partitionByInterval
+      ? sceneBlocks.filter(block =>
+          block.start_ms >= entry.start_ms
+          && (idx === sceneEntries.length - 1 ? block.start_ms <= entry.end_ms : block.start_ms < entry.end_ms),
+        )
+      : sceneBlocks;
+    return {
+      id: entry.id,
+      index: idx + 1,
+      title: entry.title,
+      kind: entry.kind,
+      start_ms: Math.round(entry.start_ms),
+      end_ms: Math.round(entry.end_ms),
+      transcript,
+      links: merged.links,
+      snippets: merged.snippets,
+    };
+  });
 }
 
 function formatTimestamp(ms: number, decimalSep: '.' | ','): string {

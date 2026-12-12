@@ -273,13 +273,33 @@ const definitions = {
       }, ['id', 'url', 'beats']),
     ],
   },
+  SceneResources: object({
+    links: {
+      type: 'array',
+      minItems: 1,
+      items: object({
+        label: {type: 'string', minLength: 1},
+        url: {type: 'string', minLength: 1},
+      }, ['label', 'url']),
+    },
+    snippets: {
+      type: 'array',
+      minItems: 1,
+      items: object({
+        label: {type: 'string', minLength: 1},
+        language: {type: 'string', minLength: 1},
+        kind: {enum: ['terminal', 'code']},
+        code: {type: 'string', minLength: 1},
+      }, ['code']),
+    },
+  }, []),
   Scene: {
     oneOf: [
-      object({id, slide: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), duration_ms: ms, actions: {type: 'array', items: ref('Action')}}, ['id', 'slide']),
-      object({id, media: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), duration_ms: ms, actions: {type: 'array', minItems: 1, items: ref('MediaSceneAction')}}, ['id', 'media']),
-      object({id, flow: id, beat: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), duration_ms: ms, actions: {type: 'array', items: ref('Action')}}, ['id', 'flow', 'beat']),
-      object({id, card: ref('CardSpec'), title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), duration_ms: ms, actions: {type: 'array', items: ref('CardSceneAction')}}, ['id', 'card']),
-      object({id, diagram: {type: 'string', minLength: 1}, theme: diagramTheme, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), duration_ms: ms, actions: {type: 'array', items: ref('CardSceneAction')}}, ['id', 'diagram']),
+      object({id, slide: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), resources: ref('SceneResources'), duration_ms: ms, actions: {type: 'array', items: ref('Action')}}, ['id', 'slide']),
+      object({id, media: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), resources: ref('SceneResources'), duration_ms: ms, actions: {type: 'array', minItems: 1, items: ref('MediaSceneAction')}}, ['id', 'media']),
+      object({id, flow: id, beat: id, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), resources: ref('SceneResources'), duration_ms: ms, actions: {type: 'array', items: ref('Action')}}, ['id', 'flow', 'beat']),
+      object({id, card: ref('CardSpec'), title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), resources: ref('SceneResources'), duration_ms: ms, actions: {type: 'array', items: ref('CardSceneAction')}}, ['id', 'card']),
+      object({id, diagram: {type: 'string', minLength: 1}, theme: diagramTheme, title: {type: 'string', minLength: 1}, branding: ref('SceneBrandingOverride'), resources: ref('SceneResources'), duration_ms: ms, actions: {type: 'array', items: ref('CardSceneAction')}}, ['id', 'diagram']),
     ],
   },
   FollowTiming: object({

@@ -7,6 +7,7 @@ import type { Action, BrandingFont, CameraAction, MediaCue, PhraseCue, Storyboar
 import { annotationHasDeckTarget, isCardScene, isDiagramScene, isFlowScene, isMediaScene, isSlideScene } from './standalone-media.js';
 import { unsupportedStampGlyph } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
+import { isSafeLinkUrl } from './resource-extract.js';
 import { hashFile, digest } from './media.js';
 const validate = new Ajv({ allErrors: true }).compile<Storyboard>(JSON.parse(await readFile(fileURLToPath(new URL('../schemas/storyboard.v1.json', import.meta.url)), 'utf8')));
 function normalizePhraseCue(cue: PhraseCue): PhraseCue {
@@ -184,6 +185,11 @@ export function validateStoryboard(data: unknown, file: string): Storyboard {
         requireCondition(actionType !== 'slide' && actionType !== 'reveal' && actionType !== 'play', 'DIAGRAM_SCENE_ACTION', `Scene ${scene.id}: diagram scene does not support ${actionType} actions`);
       }
       requireCondition(scene.actions.length > 0 || (scene.duration_ms !== undefined && scene.duration_ms > 0), 'DIAGRAM_SCENE_DURATION', `Scene ${scene.id}: diagram scene needs at least one action or a positive duration_ms`);
+    }
+    if (scene.resources?.links) {
+      for (const link of scene.resources.links) {
+        requireCondition(isSafeLinkUrl(link.url), 'SCENE_RESOURCE_URL', `Scene ${scene.id}: link "${link.label}" has unsupported URL "${link.url}"`);
+      }
     }
     for (const action of scene.actions) {
       if (action.type === 'speak') {
