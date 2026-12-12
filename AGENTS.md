@@ -51,7 +51,7 @@ Use a new run directory for each changed input revision and retain failed captur
 Keep new tests focused and lightweight using Node's built-in `node:test` under `tests/unit/` for pure logic, CLI contracts, and packaging. Do not add component, snapshot, or formal verification suites, coverage targets, third-party testing frameworks, mocks of Chromium/FFmpeg/PowerPoint, or custom verification harnesses without an explicit user request.
 
 - **Docs, comments, and skills.** Read the edited text and `git diff` only. Run no application or test commands.
-- **Website templates, styles, and scripts.** Run `node scripts/website/build.mjs`.
+- **Website templates, styles, and scripts (in `private/`).** Run `node private/scripts/website/build.mjs --cli-source .`.
 - **Build scripts or TypeScript types without runtime changes.** Run `npm run build`.
 - **Pure logic, CLI options, validation, `init`, captions, or packaging changes.** Run `npm run build && npm run test:fast`.
 - **Recording, playback, compositing, or end-to-end video production changes.** Run `npm run build && npm run test:fast`, plus only the single matching scenario in `tests/fixtures/slidev/tests/production.test.mjs`, covering successful production, required phrase-cue failure before recording, or imported-slide fingerprint invalidation:
@@ -67,7 +67,7 @@ node --test --test-name-pattern='<exact existing scenario name>' tests/fixtures/
 ## Files and artifacts
 
 - Keep credentials, `.env` files, dependencies, local settings, `.worktrees/`, `private/`, and `runs/` out of Git. Never print credentials or `.env` values. Set credential files to mode `600`.
-- Track fast unit, CLI, and packaging tests under `tests/unit/`, regression fixtures and E2E tests under `tests/fixtures/`, the starter deck and storyboard under `starter/`, and public user-facing presentations and themes under `examples/`. Private website, Ansible IaC, and internal marketing decks live in `bitbeamer/slidevideo-dev` (mounted locally under `.gitignore`d `private/`).
+- Track fast unit, CLI, and packaging tests under `tests/unit/`, regression fixtures and E2E tests under `tests/fixtures/`, the starter deck and storyboard under `starter/`, and public user-facing presentations and themes under `examples/`. Private website, Ansible IaC, release-video workflows, internal marketing decks, and roadmap issues live in `bitbeamer/slidevideo-dev`, mounted locally under `.gitignore`d `private/` (operate on it with `git -C private ...` and `gh ... --repo bitbeamer/slidevideo-dev`; never stage or copy `private/` files into the public repo).
 - Give each addon under `addons/` a `package.json` and `README.md`, each runtime tool under `tools/` dependency files and a `README.md`, and each script under `scripts/`, presentation or theme under `examples/`, and fixture under `tests/fixtures/` its own `README.md`.
 - Keep canonical project skills under `skills/` with relative symlinks in `.agents/skills/`, and workspace custom subagents under `.agents/agents/<name>/agent.md` and `.codex/agents/<name>.toml`. On Windows, if a symlink materializes as text, use a local directory junction marked with `git update-index --skip-worktree` and clear that flag before changing the tracked link.
 
@@ -75,9 +75,9 @@ node --test --test-name-pattern='<exact existing scenario name>' tests/fixtures/
 
 Read and update **only** the documentation files whose documented surface changed in your diff:
 
-- **CLI commands, flags, defaults, config paths, or credentials.** Update `src/cli.ts` help text, [README.md](README.md), [scripts/pack-cli/package-readme.md](scripts/pack-cli/package-readme.md), [website/guide.md](website/guide.md), and [website/llms.txt](website/llms.txt).
+- **CLI commands, flags, defaults, config paths, or credentials.** Update `src/cli.ts` help text, [README.md](README.md), and [scripts/pack-cli/package-readme.md](scripts/pack-cli/package-readme.md) in this repo, and when `private/` is present update `private/website/guide.md` and `private/website/llms.txt` in `bitbeamer/slidevideo-dev` separately.
 - **Storyboard schema or effects.** Update [skills/slidevideo/](skills/slidevideo/), [docs/contracts.md](docs/contracts.md), and [docs/effects-framework.md](docs/effects-framework.md).
-- **Adapters, pipeline stages, website build, or infrastructure.** Update [docs/production.md](docs/production.md), [website/README.md](website/README.md), [ansible/iaac/README.md](ansible/iaac/README.md), or the affected directory `README.md`.
+- **Adapters, pipeline stages, website build, or infrastructure.** Update [docs/production.md](docs/production.md), `private/website/README.md`, `private/ansible/iaac/README.md`, or the affected directory `README.md`.
 - **Internal refactors, bug fixes that do not change a documented surface, tests, and website copy or styling.** Read and update zero docs.
 
 Distinguish source edits from live website or Lambda deployments and report deployment gaps. GitHub runs automated PR review on push. Call Orca `bot:Pull request review` before opening a PR only when the user explicitly asks for an independent pre-PR review.
@@ -86,5 +86,5 @@ Distinguish source edits from live website or Lambda deployments and report depl
 
 - Add `CHANGELOG.md` entries under `## Unreleased` in one short user-outcome sentence only for new application functionality or application bug fixes. Omit entries for website, docs, agent instructions, refactoring, schemas, tests, dependencies, CI, packaging, and release changes.
 - Use `CHANGELOG.md` directly for website and GitHub release notes without commit-log generation or delivery metadata. Preserve published entries.
-- Website deployment builds from `main`, includes nonempty Unreleased notes, uses the `latest` npm dist-tag for stable releases, reads starter files, skill references, and schemas from the selected release tag, and takes templates, `guide.md`, `install.md`, `llms.txt`, and fonts from `main`. Upload `website/media/` assets with `ansible/iaac/website-media.yml` before deploying HTML that references them.
+- Website deployment runs from `bitbeamer/slidevideo-dev` (`private/`), builds from `main`, includes nonempty Unreleased notes, uses the `latest` npm dist-tag for stable releases, reads `starter/`, `skills/slidevideo/`, `schemas/`, `CHANGELOG.md`, and `IMPRESSUM.md` from `bitbeamer/slidevideo`, and takes templates, `guide.md`, `install.md`, `llms.txt`, and fonts from `private/website/`. Upload `private/website/media/` assets with `private/ansible/iaac/website-media.yml` before deploying HTML that references them.
 - The release workflow takes a `patch`, `minor`, or `major` bump (or an optional explicit higher stable `version` such as `0.9.0`), updates `package.json`, `package-lock.json`, and `CHANGELOG.md` on `main`, and publishes `@slidevideo/cli` with `latest` from that exact commit.
