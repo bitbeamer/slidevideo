@@ -9,6 +9,7 @@ import { WebAppAdapter } from '../adapters/webapp.js';
 import { ProductionError, requireCondition } from '../errors.js';
 import { executionScope } from '../media.js';
 import { loadStoryboard } from '../storyboard.js';
+import { buildPlayerChapters } from '../captions.js';
 import { loadOverlayImage } from '../overlay-assets.js';
 import { resolvePreviewTiming } from '../timing.js';
 import { resolveSpeechCache, type VerifiedSpeechAudio } from '../speech.js';
@@ -147,7 +148,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
     const timingOptions = flowInspections.size
       ? { flowTransitions: new Map([...flowInspections.entries()].map(([id, insp]) => [id, transitionMap(insp)])) }
       : undefined;
-    const { schedule, approximate, approximateCues, audio: verifiedAudio } = await resolvePreviewTiming(story, ttsAdapters, resolveSpeechCache(source, cache), timingOptions);
+    const { schedule, approximate, approximateCues, audio: verifiedAudio, speech: previewSpeech } = await resolvePreviewTiming(story, ttsAdapters, resolveSpeechCache(source, cache), timingOptions);
     const hasStandalone = hasStandaloneMediaSchedule(schedule) || hasFlowScenes(story) || hasCardScenes(story) || hasDiagramScenes(story);
     const projection = hasStandalone && needsDeck ? projectDeckSchedule(story, schedule) : undefined;
     if (nextAdapter && inspection) {
@@ -269,6 +270,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
     }
     const nonDeckSceneIds = new Set((schedule.scenes ?? []).filter(scene => scene.kind === 'media' || scene.kind === 'flow' || scene.kind === 'card' || scene.kind === 'diagram').map(scene => scene.id));
     const standaloneAnnotations = schedule.annotations.filter(ann => nonDeckSceneIds.has(ann.scene));
+    const chapters = buildPlayerChapters(story, schedule, previewSpeech, { inspection, approximate });
     return {
       story,
       schedule,
@@ -284,6 +286,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       flowDecls,
       diagramScenes,
       scenes,
+      chapters,
       audio,
       media,
       standaloneAnnotations,
@@ -419,6 +422,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       approximate: prepared.approximate,
       approximate_cues: prepared.approximateCues,
       scenes: scenesWithDiagrams,
+      chapters: prepared.chapters,
       audio: prepared.audio,
       media: prepared.media,
       ...(Object.keys(nextFlows).length ? { flows: nextFlows } : {}),
@@ -501,10 +505,34 @@ export async function servePreview(storyboard: string, cache: string | false | u
           }
         } catch {}
       }
+      if (responseConfig.chapters?.length) {
+        const assetBase = 'url' in responseConfig.stage ? responseConfig.stage.url : undefined;
+        responseConfig = {
+          ...responseConfig,
+          chapters: responseConfig.chapters.map(chapter => ({
+            ...chapter,
+            links: chapter.links.flatMap(link => {
+              if (/^(?:https?:|mailto:)/i.test(link.url)) return [link];
+              if (!assetBase) return [];
+              try {
+                return [{ ...link, url: new URL(link.url, assetBase).toString() }];
+              } catch {
+                return [];
+              }
+            }),
+          })),
+        };
+      }
       return send(res, 200, 'application/json', JSON.stringify(responseConfig));
     }
-    if (pathname === '/preview/player.js' || pathname === '/annotation-paint.js' || pathname === '/branding-paint.js') {
-      const file = pathname === '/preview/player.js' ? './player.js' : pathname === '/branding-paint.js' ? '../branding-paint.js' : '../annotation-paint.js';
+    if (pathname === '/preview/player.js' || pathname === '/annotation-paint.js' || pathname === '/branding-paint.js' || pathname === '/companion-ui.js') {
+      const file = pathname === '/preview/player.js'
+        ? './player.js'
+        : pathname === '/branding-paint.js'
+          ? '../branding-paint.js'
+          : pathname === '/companion-ui.js'
+            ? '../companion-ui.js'
+            : '../annotation-paint.js';
       return send(res, 200, 'text/javascript', await readFile(new URL(file, import.meta.url)));
     }
     if (pathname === '/branding-logo') {

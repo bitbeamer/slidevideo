@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { AnnotationGeometry, CardSpec, DiagramTheme, KeyframeFlowManifest, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedCamera } from '../contracts.js';
+import type { AnnotationGeometry, CardSpec, DiagramTheme, KeyframeFlowManifest, PlayerChapter, Rectangle, ResolvedAnnotation, ResolvedBranding, ResolvedCamera } from '../contracts.js';
 
 export interface NativePreview { request(req: IncomingMessage, res: ServerResponse): Promise<void> }
 export type PreviewSession = { url: string } | NativePreview;
@@ -49,6 +49,7 @@ export type PlayerConfig = {
   approximate: string[];
   approximate_cues: string[];
   scenes: PreviewScene[];
+  chapters?: PlayerChapter[];
   audio: PreviewAudioCue[];
   media?: PreviewMediaSlice[];
   flows?: Record<string, KeyframeFlowManifest>;

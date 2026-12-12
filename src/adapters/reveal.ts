@@ -12,6 +12,7 @@ import type {
   VisualArtifact,
 } from '../contracts.js';
 import { ProductionError } from '../errors.js';
+import { extractHtmlResources } from '../resource-extract.js';
 import {
   HTML_DECK_CAPABILITIES,
   discoverDeckAssetFiles,
@@ -40,7 +41,9 @@ export function parseRevealSlides(html: string): PresentationInspection['slides'
       const nameMatch = open.attrs.match(/\b(?:data-name|id)\s*=\s*["']([^"']+)["']/i);
       const id = nameMatch?.[1]?.trim() || `slide-${index}`;
       const fragments = (inner.match(/\bclass\s*=\s*["'][^"']*\bfragment\b[^"']*["']/gi) ?? []).length;
-      slides.push({ id, index, clicks: fragments, clicks_known: true });
+      const resources = extractHtmlResources(inner);
+      const hasResources = Boolean(resources.links?.length || resources.snippets?.length);
+      slides.push({ id, index, clicks: fragments, clicks_known: true, ...(hasResources ? { resources } : {}) });
     } else {
       if (stack.length > 0) stack[stack.length - 1].hasChild = true;
       stack.push({ attrs: match[1] ?? '', contentStart: tokenPattern.lastIndex, hasChild: false });

@@ -27,6 +27,8 @@ const files = [
   'addons/slidevideo/runtime/annotation-paint.js',
   'addons/slidevideo/runtime/branding-paint.d.ts',
   'addons/slidevideo/runtime/branding-paint.js',
+  'addons/slidevideo/runtime/companion-ui.d.ts',
+  'addons/slidevideo/runtime/companion-ui.js',
   'addons/slidevideo/runtime/contracts.d.ts',
   'addons/slidevideo/runtime/contracts.js',
   'addons/slidevideo/runtime/diagram-element.d.ts',

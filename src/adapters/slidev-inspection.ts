@@ -3,6 +3,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 import { normalizeSpeakerNotes, type PresentationInspection, type Storyboard, type Schedule, type Viewport } from '../contracts.js';
+import { extractMarkdownResources } from '../resource-extract.js';
 import { isSlideScene, slideSceneCues } from '../standalone-media.js';
 import { slidevInputs } from './slidev-inputs.js';
 import { resolveSlidevPackage } from './slidev-runtime.js';
@@ -45,10 +46,13 @@ export async function inspectSlidev(deck: string): Promise<PresentationInspectio
   requireCondition(parsed.errors.length === 0, 'DECK_SYNTAX', parsed.errors.join('\n'));
   const slides = parsed.slides.map((slide, index) => {
     const notes = normalizeSpeakerNotes(slide.note);
+    const resources = extractMarkdownResources(slide.content ?? '');
+    const hasResources = Boolean(resources.links?.length || resources.snippets?.length);
     return {
       id: String(slide.frontmatter.name ?? `slide-${index + 1}`), index: index + 1,
       clicks: Number(slide.frontmatter.clicks ?? 0), clicks_known: slide.frontmatter.clicks != null,
       ...(notes ? { notes } : {}),
+      ...(hasResources ? { resources } : {}),
     };
   });
   requireCondition(new Set(slides.map(s => s.id)).size === slides.length, 'SLIDE_ID', 'Slide names must be unique');

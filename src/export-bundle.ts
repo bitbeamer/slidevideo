@@ -16,7 +16,7 @@ import {
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
 import { WebAppAdapter } from './adapters/webapp.js';
 import { renderDiagramSvgAndGeometry, validateDiagramFile } from './adapters/diagram.js';
-import { buildCaptionCues, writeCaptions } from './captions.js';
+import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { requireProviderAllowed } from './executables.js';
 import { packagePath } from './installation.js';
@@ -378,6 +378,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
         await mkdir(join(stageDir, 'runtime'), { recursive: true });
         await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
         await copyFile(packagePath('dist', 'branding-paint.js'), join(stageDir, 'runtime', 'branding-paint.js'));
+        await copyFile(packagePath('dist', 'companion-ui.js'), join(stageDir, 'runtime', 'companion-ui.js'));
       }
       bundleDir = join(stageDir, 'slidevideo');
       await mkdir(bundleDir, { recursive: true });
@@ -631,6 +632,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
             }))
       : buildBundleScenes(bundleSchedule, flowManifests, diagramExports);
 
+    const chapters = buildPlayerChapters(story, bundleSchedule, speech.assets, { inspection });
     const bundle: PlayerBundle = {
       version: 1,
       format,
@@ -649,6 +651,7 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
         },
       } : {}),
       scenes,
+      chapters,
       schedule: bundleSchedule,
       audio: audioCues,
       captions: {
