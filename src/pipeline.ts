@@ -447,7 +447,13 @@ export async function produce(options: Options) {
           try {
             const { outputSha256 } = await assemble(schedule!, await json<SpeechManifest>(speechPath), await json<VisualArtifact>(visualPath), join(directory, 'assembly'), output, {
               ...production, inputHashes: run!.manifest.inputs,
+              pending: run!.manifest.output === output ? run!.manifest.pending_assembly : undefined,
+              onPrepared: async record => {
+                run!.manifest.pending_assembly = record;
+                await run!.save();
+              },
               onOutputReserved: async () => {
+                delete run!.manifest.pending_assembly;
                 run!.manifest.output = output;
                 await run!.save();
               },
@@ -494,7 +500,14 @@ export async function produce(options: Options) {
         const externalOutput = dirname(run.manifest.output) !== directory;
         const writeBesideOutput = !externalOutput || options.captions !== undefined;
         const basePath = writeBesideOutput ? run.manifest.output.replace(/\.mp4$/i, '') : join(directory, 'final');
-        const written = await writeCaptions(schedule, speech, captionSelection, basePath, audioOriginMs, { protectExisting: externalOutput && writeBesideOutput });
+        const written = await writeCaptions(schedule, speech, captionSelection, basePath, audioOriginMs, {
+          protectExisting: externalOutput && writeBesideOutput,
+          owned: run.manifest.captions,
+          onPublished: async (path, hash) => {
+            (run!.manifest.captions ??= {})[path] = hash;
+            await run!.save();
+          },
+        });
         if (written.vtt) result.artifacts.captions_vtt = written.vtt;
         if (written.srt) result.artifacts.captions_srt = written.srt;
       } else {

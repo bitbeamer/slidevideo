@@ -559,6 +559,8 @@ export type RunManifest = {
   verify_timing?: boolean;
   video?: VideoOutput;
   output?: string;
+  pending_assembly?: { output_sha256: string; report_sha256: string };
+  captions?: Record<string, string>;
 };
 export type PlayerBundleScene =
   | { id: string; kind: 'html-deck'; adapter: 'slidev' | 'reveal' | 'marp'; src: string; slide: string; start_ms: number; end_ms: number; title?: string }

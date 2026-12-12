@@ -163,6 +163,10 @@ Each command must exit zero and return JSON `status: completed`. Normal recordin
 
 Keep generated output under `runs/` or outside the presentation directory. A run binds to the storyboard, deck, rendering assets, timing-verification mode, and recorded video dimensions and frame rate. Staged `assemble` and `build --resume` inherit both `verify_timing` and `video` when those flags are omitted. Adding `--verify-timing` cannot upgrade an unverified capture, and changing `--width`, `--height`, or `--fps` cannot rescale an existing capture; start a new run and reuse cached speech automatically from `.slidevideo/speech` (or via `--cache-dir`). Scaling within the same aspect ratio preserves Slidev and PowerPoint layout and frame-fixed `overlays[].box` placement, while changing aspect ratio alters letterboxing for both Slidev and PowerPoint captures. Older recorded runs without a mode retain their verified meaning. Changed inputs require a new run directory. Failed or incomplete recordings with retained files also require a new run, so retries preserve capture evidence.
 
+If assembly published the MP4 before the run finished saving, retry with `build --resume` and the same output path. SlideVideo reuses the MP4 only when the run recorded the pending publication and both the video and assembly report match their saved checksums.
+
+Repeat the same `--captions` selection to resume an external caption export. SlideVideo reuses unchanged caption files from this run and creates missing formats. It stops with `OUTPUT_EXISTS` if a file has changed or belongs to another run.
+
 | Diagnostic | What to do |
 | --- | --- |
 | `NEW_RUN_REQUIRED` | Choose a new or empty directory. Preserve files in a directory without a run manifest. Use `build --resume` only for initialized runs with unchanged inputs. |

@@ -119,6 +119,7 @@ export async function servePreview(
   let brandingLogoFile: string | undefined;
   let activeFlowsRoot: string | undefined;
   let revision = 1;
+  let unavailable = false;
   let reloading: Promise<void> | undefined;
   let preserveDiagnostics = false;
   const source = resolve(storyboard);
@@ -324,6 +325,28 @@ export async function servePreview(
   }
 
   async function commitState(prepared: Awaited<ReturnType<typeof prepareState>>, nextRevision: number) {
+    const nextDiagramSvgs = new Map<string, string>();
+    const diagramGeometryByScene = new Map<string, NonNullable<PreviewScene['diagram_geometry']>>();
+    for (const diagramScene of prepared.diagramScenes) {
+      const rendered = await renderDiagramSvgAndGeometry(diagramScene, prepared.schedule, viewport);
+      nextDiagramSvgs.set(diagramScene.id, rendered.svg);
+      if (rendered.annotation_geometry.length) {
+        diagramGeometryByScene.set(diagramScene.id, rendered.annotation_geometry);
+      }
+    }
+    const scenesWithDiagrams = prepared.scenes.map(scene =>
+      scene.kind === 'diagram' && diagramGeometryByScene.has(scene.id)
+        ? { ...scene, diagram_geometry: diagramGeometryByScene.get(scene.id) }
+        : scene,
+    );
+    const previousAdapter = adapter;
+    const previousSessionDir = activeSessionDir;
+    const reuse = Boolean(prepared.needsDeck && adapter?.updatePreview && activeSessionDir
+      && activeDeck === prepared.story.deck && activeSlideSignature === prepared.slideSignature
+      && session && 'url' in session);
+    const exclusiveSwap = adapter?.id === 'powerpoint' && prepared.nextAdapter?.id === 'powerpoint';
+    const nextSessionDir = reuse ? activeSessionDir : prepared.needsDeck ? join(directory!, `session-${nextRevision}`) : undefined;
+    let nextSession = reuse ? session : undefined;
     const nextFlows: Record<string, KeyframeFlowManifest> = {};
     const nextFlowFrameFiles = new Map<string, string>();
     const nextFlowsRoot = join(directory!, `flows-${nextRevision}`);
@@ -362,74 +385,75 @@ export async function servePreview(
           nextFlowFrameFiles.set(frame.src, join(framesDir, filename));
         }
       }
+      if (prepared.needsDeck) {
+        const story = prepared.projection?.storyboard ?? prepared.story;
+        const schedule = prepared.projection?.schedule ?? prepared.schedule;
+        if (reuse && adapter?.updatePreview && activeSessionDir) {
+          await adapter.updatePreview(story, schedule, activeSessionDir, origin, viewport);
+        } else {
+          if (exclusiveSwap) {
+            unavailable = true;
+            session = undefined;
+            adapter = undefined;
+            await previousAdapter?.cleanup();
+          }
+          nextSession = await prepared.nextAdapter!.startPreview!(story, schedule, nextSessionDir!, origin, viewport);
+        }
+      }
+      const previewBranding = prepared.schedule.branding
+        ? {
+            ...prepared.schedule.branding,
+            ...(prepared.story.branding?.logo ? { logo: `/branding-logo?v=${nextRevision}` } : {}),
+          }
+        : undefined;
+      const previewOverlays = prepared.schedule.overlays?.length
+        ? prepared.schedule.overlays.map(ov => ({
+            ...ov,
+            src: `/overlay/${encodeURIComponent(ov.id)}?v=${nextRevision}`,
+          }))
+        : undefined;
+      const nextConfig: PlayerConfig = {
+        deck: prepared.story.deck ? basename(prepared.story.deck) : basename(source),
+        width: viewport.width,
+        height: viewport.height,
+        duration: prepared.schedule.duration_ms,
+        approximate: prepared.approximate,
+        approximate_cues: prepared.approximateCues,
+        scenes: scenesWithDiagrams,
+        chapters: prepared.chapters,
+        audio: prepared.audio,
+        ...(prepared.browserVoiceCues.length ? { browser_voice_cues: prepared.browserVoiceCues } : {}),
+        media: prepared.media,
+        ...(Object.keys(nextFlows).length ? { flows: nextFlows } : {}),
+        ...(prepared.standaloneAnnotations.length ? { standalone_annotations: prepared.standaloneAnnotations } : {}),
+        ...(prepared.schedule.camera?.length ? { camera: prepared.schedule.camera } : {}),
+        ...(previewBranding ? { branding: previewBranding } : {}),
+        ...(previewOverlays ? { overlays: previewOverlays } : {}),
+        ...(prepared.captions.length ? { captions: prepared.captions } : {}),
+        stage: !nextSession
+          ? { standalone: true }
+          : 'url' in nextSession
+            ? { url: nextSession.url }
+            : {
+                annotations: prepared.projection?.schedule.annotations ?? prepared.schedule.annotations,
+                ...((prepared.projection?.schedule.camera ?? prepared.schedule.camera)?.length
+                  ? { camera: prepared.projection?.schedule.camera ?? prepared.schedule.camera }
+                  : {}),
+              },
+      };
+      config = nextConfig;
     } catch (error) {
+      await prepared.nextAdapter?.cleanup().catch(() => {});
+      if (!reuse && nextSessionDir) await rm(nextSessionDir, { recursive: true, force: true }).catch(() => {});
       await rm(nextFlowsRoot, { recursive: true, force: true }).catch(() => {});
       throw error;
     }
-    if (prepared.needsDeck) {
-      const previewStory = prepared.projection?.storyboard ?? prepared.story;
-      const previewSchedule = prepared.projection?.schedule ?? prepared.schedule;
-      if (
-        adapter
-        && adapter.updatePreview
-        && activeDeck === prepared.story.deck!
-        && activeSlideSignature === prepared.slideSignature
-        && activeSessionDir
-        && session
-        && 'url' in session
-      ) {
-        await adapter.updatePreview(previewStory, previewSchedule, activeSessionDir, origin, viewport);
-      } else {
-        const nextSessionDir = join(directory!, `session-${nextRevision}`);
-        const exclusiveSwap = adapter?.id === 'powerpoint' && prepared.nextAdapter?.id === 'powerpoint';
-        const previousAdapter = adapter;
-        if (exclusiveSwap) {
-          adapter = undefined;
-          session = undefined;
-          activeDeck = undefined;
-          activeSlideSignature = undefined;
-          activeSessionDir = undefined;
-          await previousAdapter?.cleanup();
-        }
-        let nextSession: PreviewSession;
-        try {
-          nextSession = await prepared.nextAdapter!.startPreview!(previewStory, previewSchedule, nextSessionDir, origin, viewport);
-        } catch (error) {
-          await prepared.nextAdapter?.cleanup().catch(() => {});
-          await rm(nextSessionDir, { recursive: true, force: true }).catch(() => {});
-          await rm(nextFlowsRoot, { recursive: true, force: true }).catch(() => {});
-          throw error;
-        }
-        adapter = prepared.nextAdapter;
-        session = nextSession;
-        activeDeck = prepared.story.deck!;
-        activeSlideSignature = prepared.slideSignature;
-        activeSessionDir = nextSessionDir;
-        if (!exclusiveSwap) await previousAdapter?.cleanup().catch(() => {});
-      }
-    } else {
-      const previousAdapter = adapter;
-      adapter = undefined;
-      session = undefined;
-      activeDeck = undefined;
-      activeSlideSignature = undefined;
-      activeSessionDir = undefined;
-      await previousAdapter?.cleanup();
-    }
-    const nextDiagramSvgs = new Map<string, string>();
-    const diagramGeometryByScene = new Map<string, NonNullable<PreviewScene['diagram_geometry']>>();
-    for (const diagramScene of prepared.diagramScenes) {
-      const rendered = await renderDiagramSvgAndGeometry(diagramScene, prepared.schedule, viewport);
-      nextDiagramSvgs.set(diagramScene.id, rendered.svg);
-      if (rendered.annotation_geometry.length) {
-        diagramGeometryByScene.set(diagramScene.id, rendered.annotation_geometry);
-      }
-    }
-    const scenesWithDiagrams = prepared.scenes.map(scene =>
-      scene.kind === 'diagram' && diagramGeometryByScene.has(scene.id)
-        ? { ...scene, diagram_geometry: diagramGeometryByScene.get(scene.id) }
-        : scene,
-    );
+    session = nextSession;
+    adapter = reuse ? previousAdapter : prepared.nextAdapter;
+    activeDeck = prepared.story.deck;
+    activeSlideSignature = prepared.slideSignature;
+    activeSessionDir = nextSessionDir;
+    unavailable = false;
     const previousFlowsRoot = activeFlowsRoot;
     audioFiles = prepared.verifiedAudio;
     mediaFiles = prepared.nextMediaFiles;
@@ -438,48 +462,9 @@ export async function servePreview(
     overlayFiles = prepared.nextOverlayFiles;
     brandingLogoFile = prepared.story.branding?.logo;
     activeFlowsRoot = prepared.flowIds.length ? nextFlowsRoot : undefined;
-    revision = nextRevision;
-    const previewBranding = prepared.schedule.branding
-      ? {
-          ...prepared.schedule.branding,
-          ...(brandingLogoFile ? { logo: `/branding-logo?v=${nextRevision}` } : {}),
-        }
-      : undefined;
-    const previewOverlays = prepared.schedule.overlays?.length
-      ? prepared.schedule.overlays.map(ov => ({
-          ...ov,
-          src: `/overlay/${encodeURIComponent(ov.id)}?v=${nextRevision}`,
-        }))
-      : undefined;
-    config = {
-      deck: prepared.story.deck ? basename(prepared.story.deck) : basename(source),
-      width: viewport.width,
-      height: viewport.height,
-      duration: prepared.schedule.duration_ms,
-      approximate: prepared.approximate,
-      approximate_cues: prepared.approximateCues,
-      scenes: scenesWithDiagrams,
-      chapters: prepared.chapters,
-      audio: prepared.audio,
-      ...(prepared.browserVoiceCues.length ? { browser_voice_cues: prepared.browserVoiceCues } : {}),
-      media: prepared.media,
-      ...(Object.keys(nextFlows).length ? { flows: nextFlows } : {}),
-      ...(prepared.standaloneAnnotations.length ? { standalone_annotations: prepared.standaloneAnnotations } : {}),
-      ...(prepared.schedule.camera?.length ? { camera: prepared.schedule.camera } : {}),
-      ...(previewBranding ? { branding: previewBranding } : {}),
-      ...(previewOverlays ? { overlays: previewOverlays } : {}),
-      ...(prepared.captions.length ? { captions: prepared.captions } : {}),
-      stage: !session
-        ? { standalone: true }
-        : 'url' in session
-          ? { url: session.url }
-          : {
-              annotations: prepared.projection?.schedule.annotations ?? prepared.schedule.annotations,
-              ...((prepared.projection?.schedule.camera ?? prepared.schedule.camera)?.length
-                ? { camera: prepared.projection?.schedule.camera ?? prepared.schedule.camera }
-                : {}),
-            },
-    };
+    if (!reuse && !exclusiveSwap) await previousAdapter?.cleanup().catch(() => {});
+    if (reuse) await prepared.nextAdapter?.cleanup().catch(() => {});
+    if (!reuse && previousSessionDir) await rm(previousSessionDir, { recursive: true, force: true }).catch(() => {});
     if (previousFlowsRoot && previousFlowsRoot !== activeFlowsRoot) {
       await rm(previousFlowsRoot, { recursive: true, force: true }).catch(() => {});
     }
@@ -488,7 +473,7 @@ export async function servePreview(
   async function reloadPreview() {
     if (reloading) return reloading;
     reloading = (async () => {
-      const nextRevision = revision + 1;
+      const nextRevision = ++revision;
       const prepared = await prepareState(nextRevision);
       await commitState(prepared, nextRevision);
     })().finally(() => { reloading = undefined; });
@@ -529,6 +514,7 @@ export async function servePreview(
         return send(res, 400, 'text/plain', error instanceof Error ? error.message : String(error));
       }
     }
+    if (unavailable) return send(res, 503, 'text/plain', 'PowerPoint preview unavailable. Retry the reload.');
     if (pathname.startsWith('/native/') && session && 'request' in session) return session.request(req, res);
     if (req.method !== 'GET') return send(res, 405, 'text/plain', 'Method not allowed');
     if (pathname === '/') return send(res, 200, 'text/html; charset=utf-8', playerPage);

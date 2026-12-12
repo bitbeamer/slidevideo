@@ -292,11 +292,13 @@ export async function recordDiagramScene(
         reqs,
         cams,
         totalMs,
+        epochMs,
         sceneId,
       }: {
         reqs: ReturnType<typeof geometryRequests>;
         cams: typeof cameras;
         totalMs: number;
+        epochMs: number;
         sceneId: string;
       }) => {
         const { activeViewTransform } = await import('/runtime/annotation-paint.js' as string);
@@ -368,7 +370,7 @@ export async function recordDiagramScene(
           }
         };
 
-        const origin = performance.now();
+        const origin = epochMs - performance.timeOrigin;
         await new Promise<void>((resolve, reject) => {
           const step = () => {
             try {
@@ -398,7 +400,7 @@ export async function recordDiagramScene(
             return obs ? { index: i, ...obs } : null;
           }),
         };
-      }, { reqs: requests, cams: cameras, totalMs: durationMs, sceneId: scene.id });
+      }, { reqs: requests, cams: cameras, totalMs: durationMs, epochMs: screencast.epochMs, sceneId: scene.id });
 
       if (playbackResult.movedError) {
         throw new ProductionError('ANNOTATION_TARGET_MOVED', playbackResult.movedError, 5);

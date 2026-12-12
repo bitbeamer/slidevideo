@@ -54,6 +54,7 @@ export class Run {
     const protectedFiles = new Set([
       ...await filesIn(this.directory), ...Object.keys(this.manifest.inputs),
       ...Object.values(this.manifest.stages).flatMap(stage => stage ? Object.keys(stage.artifacts) : []),
+      ...Object.keys(this.manifest.captions ?? {}),
       ...this.manifest.output ? [this.manifest.output] : [],
     ]);
     const protectedIdentities = new Set<string>();
@@ -82,7 +83,14 @@ export class Run {
       const known = new Map(Object.entries(prehashed).map(([file, sha256]) => [resolve(file), sha256]));
       const artifacts: Record<string, string> = {};
       for (const file of new Set(files.map(file => resolve(file)))) artifacts[file] = known.get(file) ?? await hashFile(file);
-      this.manifest.stages[name] = { status: 'completed', artifacts }; await this.save();
+      this.manifest.stages[name] = { status: 'completed', artifacts };
+      const pending = this.manifest.pending_assembly;
+      if (name === 'assemble') delete this.manifest.pending_assembly;
+      try { await this.save(); }
+      catch (error) {
+        if (pending) this.manifest.pending_assembly = pending;
+        throw error;
+      }
       return;
     } catch (error) {
       const failure = error instanceof ProductionError ? error : new ProductionError('INTERNAL', String(error), 1);

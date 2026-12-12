@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Keep HTML and diagram transitions aligned with capture time when encoding slows down.
+- Stop FFmpeg when browser recording fails to start.
+- Keep shared speech audio and metadata consistent across concurrent builds.
+- Resume external caption exports without replacing edited files.
+- Keep local diagram paths out of published web bundles.
+- Preserve the active preview when a replacement diagram fails to render.
+- Recover a published MP4 after an interrupted assembly when its saved checksums match.
+
 - Narrate slides with Gemini TTS using your own API key, voice and delivery style.
 - Split authoring preview and bundle playback into `slidevideo dev [path]` (live hot-reload authoring on `slidevideo.yaml` with `--tts` and an opt-in Browser Preview Voice toggle) and `slidevideo play [path|url]` (playing built local web bundles or deployed `https://` web bundle URLs with the CLI's current player).
 - Unify static web output and merge `export` into `slidevideo build [path] [--web | --format mp4|web|mp4,web] [--offline]` so every deck source (including Slidev inside `deck/`) emits one consistent web bundle structure with live `slidevideo.dev` player updates (plus automatic local `./player.js` fallback), cross-origin `?url=` viewer support, and single-pass MP4 + web builds.
