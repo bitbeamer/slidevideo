@@ -75,7 +75,8 @@ To validate storyboards and decks on every PR without rendering video:
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `mode` | `build` | `build`, `validate`, or `export` (web bundle). |
+| `mode` | `build` | `build` or `validate`. |
+| `format` | `mp4` | Output format(s) when `mode` is `build`: `mp4`, `web`, or `mp4,web`. |
 | `storyboard` | `""` | Storyboard path (or comma/newline-separated list). Omit on PRs to auto-detect changed storyboards. |
 | `pr-draft` | `"true"` | Build `pull_request` previews at `1280x720` when `width`/`height` are unset. |
 | `width` / `height` | `""` | Even output dimensions (e.g. `1920` and `1080`). |
@@ -92,7 +93,7 @@ To validate storyboards and decks on every PR without rendering video:
 | `slidevideo-bin` | `""` | Existing `slidevideo` executable path (skips npm install). |
 | `node-version` | `"22"` | Node.js version for `actions/setup-node`. |
 | `run-dir` | `runs/ci` | Base run directory. |
-| `output` | `""` | Explicit output MP4 path (single storyboard) or export directory. |
+| `output` | `""` | Explicit output MP4 path (single-storyboard MP4 build) or web bundle directory (`format: web`). |
 | `upload-artifact` | `"true"` | Upload MP4, captions, and `report.json` as a workflow artifact. |
 | `artifact-name` | `slidevideo-output` | Workflow artifact name. |
 | `comment-on-pr` | `"true"` | Post or update the sticky PR preview comment on `pull_request` events. |
@@ -107,6 +108,7 @@ To validate storyboards and decks on every PR without rendering video:
 | `mp4_path` | Path to the produced MP4 (or first MP4 when multiple storyboards are built). |
 | `vtt_path` | Path to the produced `.vtt` caption file, if generated. |
 | `srt_path` | Path to the produced `.srt` caption file, if generated. |
+| `web_dir` | Path to the produced static web bundle directory, if generated. |
 | `run_dir` | Path to the SlideVideo run directory. |
 | `report_json` | Path to the aggregated JSON report (`report.json`). |
 | `changed_storyboards` | JSON array of storyboard paths processed in this run. |

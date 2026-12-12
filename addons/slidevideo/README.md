@@ -1,24 +1,14 @@
 # SlideVideo addon
 
-This Slidev addon executes the slide, reveal and media actions resolved by the SlideVideo CLI for recording and local browser preview.
+This Slidev addon executes the slide, reveal, and media actions resolved by the SlideVideo CLI for recording, live authoring preview (`slidevideo dev`), and static web bundle playback (`slidevideo build --web` / `slidevideo play`).
 
 ## Use with a deck
 
-The SlideVideo CLI loads its bundled addon automatically during capture and storyboard preview. The [Slidev fixture](../../tests/fixtures/slidev/slides.md) shows its slide, reveal, and media controls. The package name is `slidev-addon-slidevideo`.
-
-To ship narrated interactive playback directly inside `slidev` or `slidev build` (without recording an MP4):
-
-1. Export the static narration bundle into `public/slidevideo/` beside your `slides.md`:
-   ```sh
-   slidevideo export --storyboard slidevideo.yaml
-   ```
-2. Add `addons: ['slidevideo']` to your `slides.md` frontmatter (with `slidev-addon-slidevideo` installed in the deck project, or packed via `npm run pack:addon -- <version> <out-dir>`). If you export to a custom directory under `public/` (e.g. `--output public/narration`), also set `slidevideo: { bundle: 'narration/bundle.json' }` in the top frontmatter.
-
-When `slidevideo/bundle.json` is present, the addon displays an opt-in **Narrate** launcher in the bottom-right corner while keeping normal Slidev browsing, text selection, copyable code blocks, and links intact. Clicking **Narrate** opens the synced player bar (Play/Pause, timeline scrubber with scene ticks, scene picker, playback speed, live captions, searchable clickable transcript, Canvas 2D annotations, image overlays, video-free keyframe + animated cursor replay for Playwright web-app flow scenes, and deck/bundle drift diagnostics). If no bundle is present, the addon stays completely inert.
+The SlideVideo CLI loads its bundled addon automatically during capture, storyboard preview, and static Slidev compilation into `deck/` on `slidevideo build --web` (or `--format mp4,web`). The [Slidev fixture](../../tests/fixtures/slidev/slides.md) shows its slide, reveal, and media controls. The package name is `slidev-addon-slidevideo` (packable via `npm run pack:addon -- <version> <out-dir>`).
 
 Use slide frontmatter `name` values for storyboard targets. Give each declared video a matching HTML element ID. Ordinary `v-click` reveals use Slidev click indices. Custom effects and media targets require support from the presentation adapter.
 
-Run the existing `slidevideo` commands from the [repository README](../../README.md). The CLI prepares the deck, operates the recorder and starts automated playback. Normal presentations without an exported bundle do not activate the addon's controls.
+Run the `slidevideo` commands from the [repository README](../../README.md). The CLI prepares the deck, operates the recorder or embeds the compiled deck inside the unified web player (`deck/index.html`), and drives slide and click steps via `postMessage` (`slidevideo-html-deck-step`). Normal presentations opened directly outside the SlideVideo harness leave the addon completely inert.
 
 ## Implementation
 

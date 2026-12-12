@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
@@ -11,6 +11,7 @@ import {
   type ProgressReporter,
   type ResolvedOverlay,
   type Schedule,
+  type SpeechManifest,
   type Viewport,
 } from './contracts.js';
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
@@ -28,9 +29,10 @@ import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions
 import { ProductionError, requireCondition } from './errors.js';
 import { requireProviderAllowed } from './executables.js';
 import { packagePath } from './installation.js';
+import { json } from './media.js';
 import { loadOverlayImage } from './overlay-assets.js';
-import { generateSpeech, resolveSpeechCache, type VerifiedSpeech } from './speech.js';
-import { BUNDLED_STAMP_FONTS, bundledFontPath } from './stamp-fonts.js';
+import { generateSpeech, resolveSpeechCache, speechKey, type VerifiedSpeech } from './speech.js';
+import { BUNDLED_STAMP_FONTS, bundledFontPath, stampFontInputFiles } from './stamp-fonts.js';
 import {
   flowIdsInStoryboard,
   hasCardScenes,
@@ -53,27 +55,26 @@ import {
   type WebExportEmbedSnippets,
 } from './web-export-assets.js';
 
-export type ExportFormat = 'slidev' | 'web';
-
-export type ExportBundleOptions = {
+export type WebBundleOptions = {
   storyboard: string;
-  format?: ExportFormat;
   output?: string;
   cache?: string | false;
+  retainedSpeechManifest?: string;
   viewport?: Viewport;
+  offline?: boolean;
   progress?: ProgressReporter;
 };
 
-export type ExportBundleResult = {
+export type WebBundleResult = {
   version: 1;
-  command: 'export';
+  command: 'build';
   status: 'completed';
-  format: ExportFormat;
+  format: 'web';
   output_dir: string;
   bundle: string;
-  index?: string;
-  embed_script?: string;
-  embed?: WebExportEmbedSnippets;
+  index: string;
+  embed_script: string;
+  embed: WebExportEmbedSnippets;
   duration_ms: number;
   scenes: number;
   flows: number;
@@ -87,12 +88,230 @@ function safeFileSegment(id: string): string {
   return id.replace(/[^A-Za-z0-9._-]/g, '_');
 }
 
+type WebBundleInventory = {
+  version: 1;
+  format: 'web';
+  files: string[];
+};
+
+async function canonicalizePath(targetPath: string): Promise<string> {
+  const abs = resolve(targetPath);
+  const tail: string[] = [];
+  let current = abs;
+  while (true) {
+    try {
+      const real = await realpath(current);
+      return tail.length ? resolve(real, ...tail.reverse()) : real;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      const parent = dirname(current);
+      if (parent === current) return abs;
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+function isSameOrAncestor(candidate: string, target: string): boolean {
+  const a = process.platform === 'win32' ? candidate.toLowerCase() : candidate;
+  const b = process.platform === 'win32' ? target.toLowerCase() : target;
+  const rel = relative(a, b);
+  return rel === '' || (rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !isAbsolute(rel));
+}
+
+function isValidRelativeBundleEntry(entry: unknown): entry is string {
+  if (typeof entry !== 'string' || !entry || entry.startsWith('/') || entry.includes('\\')) return false;
+  const parts = entry.split('/');
+  return parts.every(part => part.length > 0 && part !== '.' && part !== '..');
+}
+
+async function collectBundleFiles(rootDir: string, currentDir = rootDir, out: string[] = []): Promise<string[]> {
+  const entries = await readdir(currentDir);
+  for (const name of entries) {
+    const full = join(currentDir, name);
+    const st = await lstat(full);
+    if (st.isDirectory()) {
+      await collectBundleFiles(rootDir, full, out);
+    } else if (st.isFile()) {
+      out.push(relative(rootDir, full).split(/[/\\]/).join('/'));
+    }
+  }
+  return out;
+}
+
+async function writeBundleInventory(stageDir: string): Promise<void> {
+  const files = await collectBundleFiles(stageDir);
+  if (!files.includes('slidevideo/inventory.json')) files.push('slidevideo/inventory.json');
+  files.sort();
+  const inventory: WebBundleInventory = { version: 1, format: 'web', files };
+  await writeFile(join(stageDir, 'slidevideo', 'inventory.json'), JSON.stringify(inventory, null, 2) + '\n', 'utf8');
+}
+
+async function verifyReplaceableWebOutputDir(outputDir: string): Promise<void> {
+  const topEntries = await readdir(outputDir);
+  if (topEntries.length === 0) return;
+
+  const svDir = join(outputDir, 'slidevideo');
+  const inventoryPath = join(svDir, 'inventory.json');
+  const bundlePath = join(svDir, 'bundle.json');
+  const svStat = await lstat(svDir).catch(() => undefined);
+  const invStat = await lstat(inventoryPath).catch(() => undefined);
+  const bunStat = await lstat(bundlePath).catch(() => undefined);
+  requireCondition(
+    Boolean(svStat?.isDirectory() && invStat?.isFile() && bunStat?.isFile()),
+    'OUTPUT_EXISTS',
+    `Refusing to overwrite non-empty directory without a SlideVideo web bundle inventory: ${outputDir}`,
+  );
+
+  let inventory: WebBundleInventory | undefined;
+  let bundle: { version?: unknown; format?: unknown } | undefined;
+  try {
+    inventory = JSON.parse(await readFile(inventoryPath, 'utf8')) as WebBundleInventory;
+    bundle = JSON.parse(await readFile(bundlePath, 'utf8')) as { version?: unknown; format?: unknown };
+  } catch {
+    throw new ProductionError('OUTPUT_EXISTS', `Refusing to overwrite directory with unreadable bundle inventory: ${outputDir}`);
+  }
+  requireCondition(
+    bundle?.version === 1
+      && bundle?.format === 'web'
+      && inventory?.version === 1
+      && inventory?.format === 'web'
+      && Array.isArray(inventory.files)
+      && inventory.files.length > 0
+      && inventory.files.every(isValidRelativeBundleEntry),
+    'OUTPUT_EXISTS',
+    `Refusing to overwrite non-empty directory with invalid bundle inventory: ${outputDir}`,
+  );
+
+  const allowedFiles = new Set(inventory.files);
+  requireCondition(
+    allowedFiles.has('slidevideo/inventory.json')
+      && allowedFiles.has('slidevideo/bundle.json')
+      && allowedFiles.has('index.html'),
+    'OUTPUT_EXISTS',
+    `Refusing to overwrite directory with incomplete bundle inventory: ${outputDir}`,
+  );
+
+  const allowedDirs = new Set<string>();
+  for (const file of allowedFiles) {
+    const parts = file.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      allowedDirs.add(parts.slice(0, i).join('/'));
+    }
+  }
+
+  const walk = async (curDir: string): Promise<void> => {
+    const entries = await readdir(curDir);
+    for (const name of entries) {
+      const full = join(curDir, name);
+      const relPosix = relative(outputDir, full).split(/[/\\]/).join('/');
+      const st = await lstat(full);
+      if (st.isDirectory()) {
+        requireCondition(
+          allowedDirs.has(relPosix),
+          'OUTPUT_EXISTS',
+          `Refusing to overwrite ${outputDir}: contains unrelated directory ${relPosix}`,
+        );
+        await walk(full);
+      } else if (st.isFile()) {
+        requireCondition(
+          allowedFiles.has(relPosix),
+          'OUTPUT_EXISTS',
+          `Refusing to overwrite ${outputDir}: contains unrelated file ${relPosix}`,
+        );
+      } else {
+        throw new ProductionError(
+          'OUTPUT_EXISTS',
+          `Refusing to overwrite ${outputDir}: contains non-bundle entry ${relPosix}`,
+        );
+      }
+    }
+  };
+  await walk(outputDir);
+}
+
+async function assertSafeWebOutputDestination(
+  outputDir: string,
+  protectedPaths: readonly string[],
+  speechCacheDir?: string,
+): Promise<boolean> {
+  const outputParent = dirname(outputDir);
+  requireCondition(
+    outputParent !== outputDir,
+    'OUTPUT_PROTECTED',
+    `Web build output directory cannot be a filesystem root: ${outputDir}`,
+  );
+
+  const canonicalOutput = await canonicalizePath(outputDir);
+  for (const protectedPath of protectedPaths) {
+    const canonicalProtected = await canonicalizePath(protectedPath);
+    requireCondition(
+      !isSameOrAncestor(canonicalOutput, canonicalProtected),
+      'OUTPUT_PROTECTED',
+      `Web build output directory ${outputDir} cannot be or contain source path ${protectedPath}`,
+    );
+  }
+  if (speechCacheDir) {
+    const canonicalCache = await canonicalizePath(speechCacheDir);
+    requireCondition(
+      !isSameOrAncestor(canonicalCache, canonicalOutput),
+      'OUTPUT_PROTECTED',
+      `Web build output directory ${outputDir} cannot be inside speech cache ${speechCacheDir}`,
+    );
+  }
+
+  let outputStat;
+  try {
+    outputStat = await lstat(outputDir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+    outputStat = undefined;
+  }
+
+  if (outputStat) {
+    requireCondition(
+      outputStat.isDirectory(),
+      'OUTPUT_INVALID',
+      `Web build output path exists and is not a directory: ${outputDir}`,
+    );
+    await verifyReplaceableWebOutputDir(outputDir);
+    return true;
+  }
+
+  let ancestor = outputParent;
+  while (true) {
+    let lstatEntry;
+    try {
+      lstatEntry = await lstat(ancestor);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      const parent = dirname(ancestor);
+      if (parent === ancestor) break;
+      ancestor = parent;
+      continue;
+    }
+    const targetStat = lstatEntry.isSymbolicLink()
+      ? await stat(ancestor).catch(() => undefined)
+      : lstatEntry;
+    requireCondition(
+      Boolean(targetStat?.isDirectory()),
+      'OUTPUT_INVALID',
+      `Cannot create web build output inside non-directory path: ${ancestor}`,
+    );
+    break;
+  }
+  return false;
+}
+
 function buildBundleScenes(
   schedule: Schedule,
   flowManifests: Map<string, string>,
   diagramExports: Map<string, { svg: string; annotation_geometry?: import('./contracts.js').AnnotationGeometry[] }> = new Map(),
   mediaExports: Map<string, string> = new Map(),
-  htmlDeckAdapter?: 'reveal' | 'marp',
+  deckAdapterId: 'slidev' | 'reveal' | 'marp' = 'slidev',
 ): PlayerBundleScene[] {
   if (schedule.scenes?.length) {
     return schedule.scenes.map(scene => {
@@ -149,48 +368,29 @@ function buildBundleScenes(
         };
       }
       if (scene.kind === 'slide') {
-        if (htmlDeckAdapter) {
-          return {
-            id: scene.id,
-            kind: 'html-deck' as const,
-            adapter: htmlDeckAdapter,
-            src: 'deck/index.html',
-            slide: scene.slide,
-            start_ms: scene.start_ms,
-            end_ms: scene.end_ms,
-            ...titleField,
-          };
-        }
         return {
           id: scene.id,
-          kind: 'slidev' as const,
+          kind: 'html-deck' as const,
+          adapter: deckAdapterId,
+          src: 'deck/index.html',
           slide: scene.slide,
           start_ms: scene.start_ms,
           end_ms: scene.end_ms,
           ...titleField,
         };
       }
-      throw new ProductionError('EXPORT_CAPABILITY', 'Unsupported scene kind in static export.', 3);
+      throw new ProductionError('EXPORT_CAPABILITY', 'Unsupported scene kind in static web build.', 3);
     });
   }
   const slideActions = schedule.actions.filter(item => item.action.type === 'slide');
   return slideActions.map((item, index) => {
     const target = item.action.type === 'slide' ? item.action.target : '';
     const isSceneStart = item.id === `${item.scene}:slide`;
-    if (htmlDeckAdapter) {
-      return {
-        id: isSceneStart ? item.scene : `${item.scene} · ${target}`,
-        kind: 'html-deck' as const,
-        adapter: htmlDeckAdapter,
-        src: 'deck/index.html',
-        slide: target,
-        start_ms: item.start_ms,
-        end_ms: slideActions[index + 1]?.start_ms ?? schedule.duration_ms,
-      };
-    }
     return {
       id: isSceneStart ? item.scene : `${item.scene} · ${target}`,
-      kind: 'slidev' as const,
+      kind: 'html-deck' as const,
+      adapter: deckAdapterId,
+      src: 'deck/index.html',
       slide: target,
       start_ms: item.start_ms,
       end_ms: slideActions[index + 1]?.start_ms ?? schedule.duration_ms,
@@ -236,11 +436,10 @@ async function runSlidevStaticBuild(entry: string, outDir: string): Promise<void
   });
 }
 
-export async function exportBundle(options: ExportBundleOptions): Promise<ExportBundleResult> {
-  const format: ExportFormat = options.format ?? 'slidev';
+export async function buildWebBundle(options: WebBundleOptions): Promise<WebBundleResult> {
   const source = resolve(options.storyboard);
   const viewport = options.viewport ?? defaultViewport;
-  options.progress?.(format === 'web' ? 'Validating storyboard for static web export' : 'Validating storyboard and Slidev deck');
+  options.progress?.('Validating storyboard for static web build');
   const story = await loadStoryboard(source);
 
   const deckAdapter = story.deck ? presentationAdapter(story.deck) : undefined;
@@ -249,55 +448,27 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
   const htmlDeckAdapter: 'reveal' | 'marp' | undefined =
     deckAdapter?.id === 'reveal' || deckAdapter?.id === 'marp' ? deckAdapter.id : undefined;
   const isHtmlDeck = Boolean(htmlDeckAdapter);
+  const deckAdapterId: 'slidev' | 'reveal' | 'marp' = htmlDeckAdapter ?? 'slidev';
 
-  if (format === 'slidev') {
+  if (deckAdapter) {
     requireCondition(
-      !hasStandaloneMedia(story),
+      isSlidevDeck || isWebAppDeck || isHtmlDeck,
       'EXPORT_CAPABILITY',
-      'Standalone MP4 scenes are not supported in Slidev export. Use slidevideo export --web or slidevideo build.',
-      3,
-    );
-    requireCondition(
-      Boolean(story.deck) && (hasSlideScenes(story) || hasFlowScenes(story)),
-      'EXPORT_CAPABILITY',
-      'Slidev static export requires a Slidev (.md) presentation deck.',
-      3,
-    );
-    requireCondition(
-      isSlidevDeck,
-      'EXPORT_CAPABILITY',
-      `Adapter ${deckAdapter?.id ?? 'unknown'} is not supported by Slidev static export. Use slidevideo export --web or slidevideo build.`,
-      3,
-    );
-  } else {
-    if (deckAdapter) {
-      requireCondition(
-        isSlidevDeck || isWebAppDeck || isHtmlDeck,
-        'EXPORT_CAPABILITY',
-        `Adapter ${deckAdapter.id} is not supported by static web export. Use slidevideo build for MP4 output.`,
-        3,
-      );
-    }
-    if (isSlidevDeck) {
-      requireCondition(
-        !hasStandaloneMedia(story),
-        'EXPORT_CAPABILITY',
-        'Standalone MP4 scenes combined with a Slidev deck are not yet supported in static web export. Use slidevideo build for MP4 output.',
-        3,
-      );
-    }
-    requireCondition(
-      ((isSlidevDeck || isHtmlDeck) && hasSlideScenes(story))
-        || hasFlowScenes(story)
-        || hasCardScenes(story)
-        || hasDiagramScenes(story)
-        || hasStandaloneMedia(story)
-        || isWebAppDeck,
-      'EXPORT_CAPABILITY',
-      'Static web export requires a Slidev, Reveal.js, or Marp deck, Playwright flow scenes, card scenes, diagram scenes, or standalone media scenes.',
+      `Adapter ${deckAdapter.id} is not supported by static web build. Use slidevideo build --format mp4 for MP4 output.`,
       3,
     );
   }
+  requireCondition(
+    ((isSlidevDeck || isHtmlDeck) && hasSlideScenes(story))
+      || hasFlowScenes(story)
+      || hasCardScenes(story)
+      || hasDiagramScenes(story)
+      || hasStandaloneMedia(story)
+      || isWebAppDeck,
+    'EXPORT_CAPABILITY',
+    'Static web build requires a Slidev, Reveal.js, or Marp deck, Playwright flow scenes, card scenes, diagram scenes, or standalone media scenes.',
+    3,
+  );
 
   if (story.voice) requireProviderAllowed(story.voice.provider);
   for (const segment of story.narration) {
@@ -342,27 +513,69 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
 
   const warnings: string[] = [];
   if (inspection?.slides.some(slide => slide.clicks_known === false)) {
-    warnings.push('Some slides have dynamic click bounds; verify click reveals in slidev or slidevideo play.');
+    warnings.push('Some slides have dynamic click bounds; verify click reveals in slidev or slidevideo dev.');
   }
 
-  const outputDir = resolve(
-    options.output ?? (format === 'web' ? join(dirname(source), 'slidevideo-web') : join(dirname(story.deck!), 'public', 'slidevideo')),
-  );
+  const outputDir = resolve(options.output ?? join(dirname(source), 'slidevideo-web'));
   const outputParent = dirname(outputDir);
-  const workDir = await mkdtemp(join(tmpdir(), 'slidevideo-export-'));
+  const speechCacheDir = resolveSpeechCache(source, options.cache);
+  const protectedPaths = [
+    source,
+    dirname(source),
+    ...(story.deck ? [resolve(story.deck), dirname(resolve(story.deck))] : []),
+    ...(inspection?.files ?? []),
+    ...[...flowInspections.values()].flatMap(item => item.files),
+    ...diagramScenes.map(scene => scene.diagram),
+    ...story.media.map(media => media.src),
+    ...(story.overlays ?? []).map(overlay => overlay.src),
+    ...(story.branding?.logo ? [story.branding.logo] : []),
+    ...stampFontInputFiles(story.annotations, story.branding, story.scenes),
+    ...(speechCacheDir ? [speechCacheDir] : []),
+    ...(options.retainedSpeechManifest ? [resolve(options.retainedSpeechManifest)] : []),
+  ];
+  await assertSafeWebOutputDestination(outputDir, protectedPaths, speechCacheDir);
+
+  const workDir = await mkdtemp(join(tmpdir(), 'slidevideo-web-build-'));
   let stageDir: string | undefined;
-  let backupDir: string | undefined;
   try {
-    const speechDir = join(workDir, 'speech');
     const verifiedSpeech: VerifiedSpeech = new Map();
-    const speech = await generateSpeech(
-      story,
-      speechDir,
-      ttsAdapters,
-      resolveSpeechCache(source, options.cache),
-      options.progress,
-      verifiedSpeech,
-    );
+    let speech: SpeechManifest;
+    if (options.retainedSpeechManifest) {
+      options.progress?.('Reusing verified run speech');
+      const manifestPath = resolve(options.retainedSpeechManifest);
+      const manifestDir = dirname(manifestPath);
+      const loaded = await json<SpeechManifest>(manifestPath);
+      requireCondition(
+        loaded?.version === 1 && Array.isArray(loaded.assets),
+        'SPEECH_INPUT',
+        `Invalid retained speech manifest: ${manifestPath}`,
+      );
+      const loadedById = new Map(loaded.assets.map(asset => [asset.id, asset]));
+      const assets = story.narration.map(segment => {
+        const voice = segment.voice ?? story.voice!;
+        const adapter = ttsAdapters.get(voice.provider)!;
+        const asset = loadedById.get(segment.id);
+        requireCondition(asset, 'SPEECH_INPUT', `Retained speech manifest is missing segment ${segment.id}`);
+        const expectedKey = speechKey(segment, voice, adapter);
+        requireCondition(
+          asset.key === expectedKey && asset.transcript.original === segment.text,
+          'SPEECH_MISMATCH',
+          `Retained speech does not match segment ${segment.id}`,
+        );
+        return { ...asset, audio: resolve(manifestDir, asset.audio) };
+      });
+      speech = { version: 1, assets };
+    } else {
+      const speechDir = join(workDir, 'speech');
+      speech = await generateSpeech(
+        story,
+        speechDir,
+        ttsAdapters,
+        speechCacheDir,
+        options.progress,
+        verifiedSpeech,
+      );
+    }
 
     options.progress?.('Resolving storyboard timing');
     const deckFlowInspection = flowInspections.get('__deck__');
@@ -416,99 +629,97 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
     }
 
     await mkdir(outputParent, { recursive: true });
-    stageDir = await mkdtemp(join(outputParent, '.slidevideo-export-stage-'));
+    stageDir = await mkdtemp(join(outputParent, '.slidevideo-web-stage-'));
 
-    let bundleDir = stageDir;
-    if (format === 'web') {
-      if (isSlidevDeck) {
-        options.progress?.('Building static Slidev web app');
-        await runSlidevStaticBuild(story.deck!, stageDir);
-        await rm(join(stageDir, 'slidevideo'), { recursive: true, force: true });
-      } else {
-        options.progress?.('Writing static interactive web player');
-        const pageTitle = basename(source, extname(source));
-        const html = buildFlowWebPlayerHtml(pageTitle, viewport);
-        await writeFile(join(stageDir, 'index.html'), html, 'utf8');
-        await writeFile(join(stageDir, '404.html'), html, 'utf8');
-        await writeFile(join(stageDir, 'player.js'), buildFlowWebPlayerScript(), 'utf8');
-        await mkdir(join(stageDir, 'runtime'), { recursive: true });
-        await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
-        await copyFile(packagePath('dist', 'branding-paint.js'), join(stageDir, 'runtime', 'branding-paint.js'));
-        await copyFile(packagePath('dist', 'browser-stage.js'), join(stageDir, 'runtime', 'browser-stage.js'));
-        await copyFile(packagePath('dist', 'companion-ui.js'), join(stageDir, 'runtime', 'companion-ui.js'));
-        if (isHtmlDeck && htmlDeckAdapter && story.deck) {
-          options.progress?.(`Bundling static ${htmlDeckAdapter} deck`);
-          const deckOutDir = join(stageDir, 'deck');
-          await mkdir(deckOutDir, { recursive: true });
-          const rawDeckPath = resolve(story.deck);
-          const rawDeckDir = dirname(rawDeckPath);
-          const rawSource = await readFile(rawDeckPath, 'utf8');
-          const renderedHtml = htmlDeckAdapter === 'marp'
-            ? await compileMarpHtml(rawDeckPath)
-            : rawSource;
-          const usesDiagrams = renderedHtml.includes('<slidevideo-diagram');
-          let diagramRuntime: StaticHtmlDeckDiagramRuntime | undefined;
-          if (usesDiagrams) {
-            await copyFile(packagePath('dist', 'diagram-element.js'), join(stageDir, 'runtime', 'diagram-element.js'));
-            let mermaidPath: string | undefined;
-            let excalidrawBundle: { path: string; isModule: boolean } | undefined;
-            try { mermaidPath = resolveMermaidBundle(rawDeckDir); } catch {}
-            try { excalidrawBundle = resolveExcalidrawBundle(rawDeckDir); } catch {}
-            if (mermaidPath || excalidrawBundle) {
-              await mkdir(join(stageDir, 'runtime', 'vendor'), { recursive: true });
-            }
-            if (mermaidPath) {
-              await copyFile(mermaidPath, join(stageDir, 'runtime', 'vendor', 'mermaid.js'));
-            }
-            if (excalidrawBundle) {
-              await copyFile(excalidrawBundle.path, join(stageDir, 'runtime', 'vendor', 'excalidraw.js'));
-            }
-            diagramRuntime = {
-              hasMermaid: Boolean(mermaidPath),
-              mermaidIsModule: Boolean(mermaidPath?.endsWith('.mjs')),
-              hasExcalidraw: Boolean(excalidrawBundle),
-              excalidrawIsModule: Boolean(excalidrawBundle?.isModule),
-            };
-          }
-          const canonicalDeckDir = await realpath(rawDeckDir);
-          const bridgedHtml = rebaseRootRelativeDeckUrls(
-            injectStaticHtmlDeckBridge(renderedHtml, htmlDeckAdapter, diagramRuntime),
-            'index.html',
-            canonicalDeckDir,
-          );
-          await writeFile(join(deckOutDir, 'index.html'), bridgedHtml, 'utf8');
-          const textAssetExts = new Set(['.css', '.js', '.mjs', '.html', '.htm', '.svg']);
-          const discovered = discoverDeckAssetFiles(rawDeckPath, rawSource);
-          for (const assetPath of discovered.slice(1)) {
-            const rel = relative(rawDeckDir, assetPath);
-            if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue;
-            const normalizedRel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
-            if (normalizedRel.toLowerCase() === 'index.html') continue;
-            let canonicalAsset: string;
-            try {
-              canonicalAsset = await realpath(assetPath);
-            } catch {
-              continue;
-            }
-            const canonicalRel = relative(canonicalDeckDir, canonicalAsset);
-            if (!canonicalRel || canonicalRel.startsWith('..') || isAbsolute(canonicalRel)) continue;
-            const dest = join(deckOutDir, rel);
-            await mkdir(dirname(dest), { recursive: true });
-            if (textAssetExts.has(extname(canonicalAsset).toLowerCase())) {
-              const assetText = await readFile(canonicalAsset, 'utf8');
-              await writeFile(dest, rebaseRootRelativeDeckUrls(assetText, rel, canonicalDeckDir), 'utf8');
-            } else {
-              await copyFile(canonicalAsset, dest);
-            }
-          }
+    options.progress?.('Writing static interactive web player');
+    const pageTitle = basename(source, extname(source));
+    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline });
+    await writeFile(join(stageDir, 'index.html'), html, 'utf8');
+    await writeFile(join(stageDir, '404.html'), html, 'utf8');
+    await writeFile(join(stageDir, 'player.js'), buildFlowWebPlayerScript(), 'utf8');
+    await mkdir(join(stageDir, 'runtime'), { recursive: true });
+    await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
+    await copyFile(packagePath('dist', 'branding-paint.js'), join(stageDir, 'runtime', 'branding-paint.js'));
+    await copyFile(packagePath('dist', 'browser-stage.js'), join(stageDir, 'runtime', 'browser-stage.js'));
+    await copyFile(packagePath('dist', 'companion-ui.js'), join(stageDir, 'runtime', 'companion-ui.js'));
+
+    if (isSlidevDeck && story.deck && hasSlideScenes(story)) {
+      options.progress?.('Building static Slidev deck');
+      const deckOutDir = join(stageDir, 'deck');
+      await runSlidevStaticBuild(story.deck, deckOutDir);
+      await rm(join(deckOutDir, 'slidevideo'), { recursive: true, force: true });
+    } else if (isHtmlDeck && htmlDeckAdapter && story.deck && hasSlideScenes(story)) {
+      options.progress?.(`Bundling static ${htmlDeckAdapter} deck`);
+      const deckOutDir = join(stageDir, 'deck');
+      await mkdir(deckOutDir, { recursive: true });
+      const rawDeckPath = resolve(story.deck);
+      const rawDeckDir = dirname(rawDeckPath);
+      const rawSource = await readFile(rawDeckPath, 'utf8');
+      const renderedHtml = htmlDeckAdapter === 'marp'
+        ? await compileMarpHtml(rawDeckPath)
+        : rawSource;
+      const usesDiagrams = renderedHtml.includes('<slidevideo-diagram');
+      let diagramRuntime: StaticHtmlDeckDiagramRuntime | undefined;
+      if (usesDiagrams) {
+        await copyFile(packagePath('dist', 'diagram-element.js'), join(stageDir, 'runtime', 'diagram-element.js'));
+        let mermaidPath: string | undefined;
+        let excalidrawBundle: { path: string; isModule: boolean } | undefined;
+        try { mermaidPath = resolveMermaidBundle(rawDeckDir); } catch {}
+        try { excalidrawBundle = resolveExcalidrawBundle(rawDeckDir); } catch {}
+        if (mermaidPath || excalidrawBundle) {
+          await mkdir(join(stageDir, 'runtime', 'vendor'), { recursive: true });
+        }
+        if (mermaidPath) {
+          await copyFile(mermaidPath, join(stageDir, 'runtime', 'vendor', 'mermaid.js'));
+        }
+        if (excalidrawBundle) {
+          await copyFile(excalidrawBundle.path, join(stageDir, 'runtime', 'vendor', 'excalidraw.js'));
+        }
+        diagramRuntime = {
+          hasMermaid: Boolean(mermaidPath),
+          mermaidIsModule: Boolean(mermaidPath?.endsWith('.mjs')),
+          hasExcalidraw: Boolean(excalidrawBundle),
+          excalidrawIsModule: Boolean(excalidrawBundle?.isModule),
+        };
+      }
+      const canonicalDeckDir = await realpath(rawDeckDir);
+      const bridgedHtml = rebaseRootRelativeDeckUrls(
+        injectStaticHtmlDeckBridge(renderedHtml, htmlDeckAdapter, diagramRuntime),
+        'index.html',
+        canonicalDeckDir,
+      );
+      await writeFile(join(deckOutDir, 'index.html'), bridgedHtml, 'utf8');
+      const textAssetExts = new Set(['.css', '.js', '.mjs', '.html', '.htm', '.svg']);
+      const discovered = discoverDeckAssetFiles(rawDeckPath, rawSource);
+      for (const assetPath of discovered.slice(1)) {
+        const rel = relative(rawDeckDir, assetPath);
+        if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue;
+        const normalizedRel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+        if (normalizedRel.toLowerCase() === 'index.html') continue;
+        let canonicalAsset: string;
+        try {
+          canonicalAsset = await realpath(assetPath);
+        } catch {
+          continue;
+        }
+        const canonicalRel = relative(canonicalDeckDir, canonicalAsset);
+        if (!canonicalRel || canonicalRel.startsWith('..') || isAbsolute(canonicalRel)) continue;
+        const dest = join(deckOutDir, rel);
+        await mkdir(dirname(dest), { recursive: true });
+        if (textAssetExts.has(extname(canonicalAsset).toLowerCase())) {
+          const assetText = await readFile(canonicalAsset, 'utf8');
+          await writeFile(dest, rebaseRootRelativeDeckUrls(assetText, rel, canonicalDeckDir), 'utf8');
+        } else {
+          await copyFile(canonicalAsset, dest);
         }
       }
-      bundleDir = join(stageDir, 'slidevideo');
-      await mkdir(bundleDir, { recursive: true });
-      await writeFile(join(stageDir, 'embed.js'), buildEmbedScript(viewport), 'utf8');
     }
 
-    options.progress?.(format === 'web' ? 'Writing static web playback bundle' : 'Writing static Slidev playback bundle');
+    const bundleDir = join(stageDir, 'slidevideo');
+    await mkdir(bundleDir, { recursive: true });
+    await writeFile(join(stageDir, 'embed.js'), buildEmbedScript(viewport), 'utf8');
+
+    options.progress?.('Writing static web playback bundle');
 
     const flowManifests = new Map<string, string>();
     if (isWebAppDeck && hasSlideScenes(story)) {
@@ -772,8 +983,8 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
               }
               throw new ProductionError('EXPORT_CAPABILITY', 'Unsupported scene kind in static export.', 3);
             })
-          : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, htmlDeckAdapter).map(scene => {
-              if (scene.kind === 'webapp-keyframes' || scene.kind === 'card' || scene.kind === 'diagram' || scene.kind === 'media' || scene.kind === 'html-deck') return scene;
+          : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, deckAdapterId).map(scene => {
+              if (scene.kind === 'webapp-keyframes' || scene.kind === 'card' || scene.kind === 'diagram' || scene.kind === 'media') return scene;
               return {
                 id: scene.id,
                 kind: 'webapp-keyframes' as const,
@@ -784,12 +995,12 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
                 end_ms: scene.end_ms,
               };
             }))
-      : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, htmlDeckAdapter);
+      : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, deckAdapterId);
 
     const chapters = buildPlayerChapters(story, bundleSchedule, speech.assets, { inspection });
     const bundle: PlayerBundle = {
       version: 1,
-      format,
+      format: 'web',
       generated_at: new Date().toISOString(),
       viewport,
       duration_ms: bundleSchedule.duration_ms,
@@ -818,49 +1029,61 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
     };
 
     await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
+    await writeBundleInventory(stageDir);
 
-    const managedEntries = new Set(['audio', 'media', 'overlays', 'branding', 'fonts', 'flows', 'diagrams', 'captions.vtt', 'bundle.json']);
-    const outputExists = await stat(outputDir).then(() => true, () => false);
-    if (outputExists) {
-      if (format === 'slidev') {
-        for (const entry of await readdir(outputDir)) {
-          if (managedEntries.has(entry)) continue;
-          await cp(join(outputDir, entry), join(stageDir, entry), { recursive: true });
-        }
+    const lockDir = join(outputParent, `.${basename(outputDir)}.slidevideo-lock`);
+    let acquiredLock = false;
+    try {
+      await mkdir(lockDir);
+      acquiredLock = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new ProductionError('OUTPUT_LOCKED', `Another build owns web output destination ${outputDir} (or remove stale lock ${lockDir}).`);
       }
-      backupDir = `${outputDir}.bak-${process.pid}-${Date.now()}`;
-      await rename(outputDir, backupDir);
-      try {
+      throw error;
+    }
+    try {
+      const outputExists = await assertSafeWebOutputDestination(outputDir, protectedPaths, speechCacheDir);
+      if (outputExists) {
+        const swapBackup = `${outputDir}.bak-${process.pid}-${Date.now()}`;
+        await rename(outputDir, swapBackup);
+        try {
+          await rename(stageDir, outputDir);
+          stageDir = undefined;
+        } catch (swapError) {
+          try {
+            await rename(swapBackup, outputDir);
+          } catch (restoreError) {
+            const swapMsg = swapError instanceof Error ? swapError.message : String(swapError);
+            const restoreMsg = restoreError instanceof Error ? restoreError.message : String(restoreError);
+            throw new ProductionError(
+              'EXPORT_SWAP_FAILED',
+              `Failed to install web bundle at ${outputDir} (${swapMsg}) and could not restore backup (${restoreMsg}). Previous contents remain at ${swapBackup}`,
+              2,
+              { backup_dir: swapBackup },
+            );
+          }
+          throw swapError;
+        }
+        await rm(swapBackup, { recursive: true, force: true }).catch(() => {});
+      } else {
         await rename(stageDir, outputDir);
         stageDir = undefined;
-      } catch (error) {
-        await rename(backupDir, outputDir).catch(() => {});
-        backupDir = undefined;
-        throw error;
       }
-      await rm(backupDir, { recursive: true, force: true }).catch(() => {});
-      backupDir = undefined;
-    } else {
-      await rename(stageDir, outputDir);
-      stageDir = undefined;
+    } finally {
+      if (acquiredLock) await rm(lockDir, { recursive: true, force: true }).catch(() => {});
     }
-
-    const bundlePath = format === 'web'
-      ? join(outputDir, 'slidevideo', 'bundle.json')
-      : join(outputDir, 'bundle.json');
 
     return {
       version: 1,
-      command: 'export',
+      command: 'build',
       status: 'completed',
-      format,
+      format: 'web',
       output_dir: outputDir,
-      bundle: bundlePath,
-      ...(format === 'web' ? {
-        index: join(outputDir, 'index.html'),
-        embed_script: join(outputDir, 'embed.js'),
-        embed: buildEmbedSnippets(viewport),
-      } : {}),
+      bundle: join(outputDir, 'slidevideo', 'bundle.json'),
+      index: join(outputDir, 'index.html'),
+      embed_script: join(outputDir, 'embed.js'),
+      embed: buildEmbedSnippets(viewport),
       duration_ms: bundle.duration_ms,
       scenes: bundle.scenes.length,
       flows: flowManifests.size,
@@ -871,11 +1094,6 @@ export async function exportBundle(options: ExportBundleOptions): Promise<Export
     };
   } finally {
     if (stageDir) await rm(stageDir, { recursive: true, force: true }).catch(() => {});
-    if (backupDir) await rm(backupDir, { recursive: true, force: true }).catch(() => {});
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
-}
-
-export async function exportSlidevBundle(options: Omit<ExportBundleOptions, 'format'>): Promise<ExportBundleResult> {
-  return exportBundle({ ...options, format: 'slidev' });
 }

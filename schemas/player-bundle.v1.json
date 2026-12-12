@@ -896,10 +896,7 @@
       "const": 1
     },
     "format": {
-      "enum": [
-        "slidev",
-        "web"
-      ]
+      "const": "web"
     },
     "generated_at": {
       "type": "string"
@@ -983,43 +980,11 @@
                 "type": "string"
               },
               "kind": {
-                "const": "slidev"
-              },
-              "slide": {
-                "type": "string"
-              },
-              "start_ms": {
-                "type": "number",
-                "minimum": 0
-              },
-              "end_ms": {
-                "type": "number",
-                "minimum": 0
-              },
-              "title": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "kind",
-              "slide",
-              "start_ms",
-              "end_ms"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "kind": {
                 "const": "html-deck"
               },
               "adapter": {
                 "enum": [
+                  "slidev",
                   "reveal",
                   "marp"
                 ]

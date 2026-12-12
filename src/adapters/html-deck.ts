@@ -163,10 +163,15 @@ export function injectStaticHtmlDeckBridge(
   adapter: 'reveal' | 'marp',
   diagramRuntime?: StaticHtmlDeckDiagramRuntime,
 ): string {
-  const bridge = `<script>
+  const bridge = `<script type="module">
+import { measureHtmlDeckRequests } from '../runtime/browser-stage.js';
 (() => {
   const adapter = ${JSON.stringify(adapter)};
+  let currentSlideIndex = 1;
+  let currentClick = 0;
   function applyStep(idx, frag) {
+    currentSlideIndex = idx;
+    currentClick = frag;
     if (adapter === 'marp') {
       const slides = Array.from(document.querySelectorAll('.marpit > svg[data-marpit-svg], .marpit > section'));
       const targetIdx = Math.max(0, Math.min(slides.length - 1, idx - 1));
@@ -214,18 +219,178 @@ export function injectStaticHtmlDeckBridge(
       });
     }
   }
+  let mediaAudioCtx = null;
+  const mediaGainNodes = new WeakMap();
+  let lastDeckMedia = null;
+  let deckPlaying = false;
+  const pausedDeckAnimations = new Set();
+  function syncDeckAnimations(playing) {
+    deckPlaying = playing;
+    for (const anim of Array.from(pausedDeckAnimations)) {
+      const target = anim.effect && anim.effect.target;
+      if (anim.playState === 'finished' || anim.playState === 'idle' || (target instanceof Node && !target.isConnected)) {
+        pausedDeckAnimations.delete(anim);
+      }
+    }
+    if (playing) {
+      for (const anim of pausedDeckAnimations) {
+        try { anim.play(); } catch {}
+      }
+      pausedDeckAnimations.clear();
+      return;
+    }
+    if (typeof document.getAnimations !== 'function') return;
+    for (const anim of document.getAnimations()) {
+      if (anim.playState === 'running' || anim.pending) {
+        try {
+          anim.pause();
+          pausedDeckAnimations.add(anim);
+        } catch {}
+      }
+    }
+  }
+  function reconstructDeckAnimations(elapsedSinceVisualMs, shouldPlay) {
+    deckPlaying = shouldPlay;
+    if (typeof document.getAnimations !== 'function') return;
+    const elapsed = Math.max(0, elapsedSinceVisualMs);
+    const seen = new Set();
+    for (const anim of [...document.getAnimations(), ...pausedDeckAnimations]) {
+      if (seen.has(anim)) continue;
+      seen.add(anim);
+      const target = anim.effect && anim.effect.target;
+      if (target instanceof Node && !target.isConnected) {
+        pausedDeckAnimations.delete(anim);
+        continue;
+      }
+      if (anim.playState === 'idle') {
+        pausedDeckAnimations.delete(anim);
+        continue;
+      }
+      const timing = anim.effect && typeof anim.effect.getComputedTiming === 'function' ? anim.effect.getComputedTiming() : null;
+      const endTime = timing && typeof timing.endTime === 'number' ? timing.endTime : Infinity;
+      if (Number.isFinite(endTime) && elapsed >= endTime) {
+        try { anim.finish(); } catch {}
+        pausedDeckAnimations.delete(anim);
+      } else {
+        try { anim.currentTime = elapsed; } catch {}
+        if (shouldPlay) {
+          try { anim.play(); } catch {}
+          pausedDeckAnimations.delete(anim);
+        } else {
+          try {
+            anim.pause();
+            pausedDeckAnimations.add(anim);
+          } catch {}
+        }
+      }
+    }
+  }
+  function applyMediaAudio(el, shouldMute, volume) {
+    const wantAudio = !shouldMute && volume > 0;
+    el.muted = !wantAudio;
+    const existing = mediaGainNodes.get(el);
+    if (!wantAudio) { if (existing) existing.gain.value = 0; return; }
+    if (volume > 1 || existing) {
+      let node = existing;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!node && AudioCtx) {
+        try {
+          mediaAudioCtx = mediaAudioCtx || new AudioCtx();
+          const src = mediaAudioCtx.createMediaElementSource(el);
+          node = mediaAudioCtx.createGain();
+          src.connect(node);
+          node.connect(mediaAudioCtx.destination);
+          mediaGainNodes.set(el, node);
+        } catch {}
+      }
+      if (node) {
+        if (mediaAudioCtx && mediaAudioCtx.state === 'suspended') mediaAudioCtx.resume().catch(() => {});
+        el.volume = 1;
+        node.gain.value = volume;
+        return;
+      }
+    }
+    el.volume = Math.max(0, Math.min(1, volume));
+  }
+  function applyDeckMediaElements(playing, items) {
+    for (const item of items) {
+      if (!item || typeof item.id !== 'string') continue;
+      const el = document.getElementById(item.id);
+      if (!(el instanceof HTMLMediaElement)) continue;
+      const rate = Number.isFinite(item.rate) && item.rate > 0 ? item.rate : 1;
+      if (Math.abs(el.playbackRate - rate) > 0.01) el.playbackRate = rate;
+      const wantPlay = Boolean(playing && item.active);
+      applyMediaAudio(el, Boolean(item.muted || !wantPlay), Number.isFinite(item.volume) ? item.volume : 1);
+      const sec = Math.max(0, Number(item.sourceSec) || 0);
+      const thresh = wantPlay && !el.paused ? 0.3 : 0.05;
+      if (el.readyState >= 1) {
+        if (Math.abs(el.currentTime - sec) > thresh) { try { el.currentTime = sec; } catch {} }
+      } else {
+        el.addEventListener('loadedmetadata', () => { try { el.currentTime = sec; } catch {} }, { once: true });
+      }
+      if (wantPlay) { if (el.paused) el.play().catch(() => {}); }
+      else if (!el.paused) { el.pause(); }
+    }
+  }
+  function applyDeckMedia(playing, items) {
+    lastDeckMedia = { playing, items };
+    syncDeckAnimations(playing);
+    applyDeckMediaElements(playing, items);
+  }
   window.addEventListener('message', event => {
     const data = event.data;
-    if (!data || typeof data !== 'object' || data.type !== 'slidevideo-html-deck-step') return;
-    const idx = Number(data.index) || 1;
-    const frag = Math.max(0, Number(data.click) || 0);
-    applyStep(idx, frag);
-    notifyApplied(idx, frag);
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'slidevideo-html-deck-step') {
+      const idx = Number(data.index) || 1;
+      const frag = Math.max(0, Number(data.click) || 0);
+      const isSeek = Boolean(data.seek);
+      const elapsedMs = Math.max(0, Number(data.elapsedSinceVisualMs) || 0);
+      if (typeof data.playing === 'boolean') deckPlaying = data.playing;
+      applyStep(idx, frag);
+      if (lastDeckMedia) applyDeckMediaElements(lastDeckMedia.playing, lastDeckMedia.items);
+      if (isSeek || elapsedMs >= 50) reconstructDeckAnimations(elapsedMs, deckPlaying);
+      else syncDeckAnimations(deckPlaying);
+      notifyApplied(idx, frag);
+    } else if (data.type === 'slidevideo-html-deck-media') {
+      applyDeckMedia(Boolean(data.playing), Array.isArray(data.media) ? data.media : []);
+    } else if (data.type === 'slidevideo-html-deck-measure' && window.parent && window.parent !== window) {
+      const idx = Math.max(1, Number(data.index) || currentSlideIndex || 1);
+      const vp = data.viewport && Number(data.viewport.width) > 0 && Number(data.viewport.height) > 0
+        ? { width: Number(data.viewport.width), height: Number(data.viewport.height) }
+        : { width: 1920, height: 1080 };
+      const reqs = Array.isArray(data.requests) ? data.requests : [];
+      window.parent.postMessage({
+        type: 'slidevideo-html-deck-geometry',
+        requestKey: String(data.requestKey || ''),
+        ...(typeof data.generation === 'number' ? { generation: data.generation } : {}),
+        geometry: measureHtmlDeckRequests(document, adapter, idx, vp, reqs),
+      }, '*');
+    }
   });
-  window.addEventListener('DOMContentLoaded', () => {
+  window.addEventListener('slidevideo-diagram:ready', () => {
+    notifyApplied(currentSlideIndex, currentClick);
+  });
+  if (window.parent && window.parent !== window) {
+    const guardNav = event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.type === 'keydown' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        window.parent.postMessage({ type: 'slidevideo-html-deck-key', key: event.key, code: event.code }, '*');
+      }
+    };
+    for (const type of ['keydown', 'pointerdown', 'click', 'dblclick', 'wheel', 'touchstart']) {
+      document.addEventListener(type, guardNav, { capture: true, passive: false });
+    }
+  }
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => {
+      applyStep(1, 0);
+      notifyApplied(1, 0);
+    }, { once: true });
+  } else {
     applyStep(1, 0);
     notifyApplied(1, 0);
-  });
+  }
 })();
 </script>`;
   const withDiagrams = diagramRuntime

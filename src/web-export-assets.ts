@@ -6,6 +6,29 @@ export type WebExportEmbedSnippets = {
   web_component: string;
 };
 
+export function resolveScopedBundleUrl(rel: string, base: string): string {
+  if (typeof rel !== 'string') throw new Error('Invalid bundle asset path');
+  const cleaned = rel.replace(/[\u0000-\u0020]+/g, '');
+  if (!cleaned) throw new Error('Empty bundle asset path');
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned) || cleaned.startsWith('//') || cleaned.startsWith('\\\\')) {
+    throw new Error(`Disallowed absolute or scheme-prefixed bundle path: ${rel}`);
+  }
+  const trimmed = rel.trim();
+  const baseObj = new URL(base);
+  const resolved = new URL(trimmed.replace(/^\/+/, ''), baseObj);
+  if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+    throw new Error(`Disallowed bundle asset protocol: ${resolved.protocol}`);
+  }
+  if (resolved.origin !== baseObj.origin) {
+    throw new Error(`Disallowed cross-origin bundle asset path: ${rel}`);
+  }
+  const basePrefix = baseObj.pathname.endsWith('/') ? baseObj.pathname : `${baseObj.pathname}/`;
+  if (!resolved.pathname.startsWith(basePrefix)) {
+    throw new Error(`Bundle asset path escapes bundle root: ${rel}`);
+  }
+  return resolved.toString();
+}
+
 export function buildEmbedSnippets(viewport: Viewport): WebExportEmbedSnippets {
   const ratio = `${viewport.width} / ${viewport.height}`;
   const iframe = [
@@ -125,6 +148,9 @@ class SlideVideoPlayerElement extends HTMLElement {
     const raw = (this.getAttribute('src') || 'index.html').trim();
     const base = this.ownerDocument?.baseURI || SCRIPT_BASE;
     const url = new URL(raw, base);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new Error(\`Unsupported SlideVideo embed protocol: \${url.protocol}\`);
+    }
     if (!url.searchParams.has('embed')) url.searchParams.set('embed', '1');
     if (this.hasAttribute('autoplay') && this.getAttribute('autoplay') !== 'false') {
       url.searchParams.set('autoplay', '1');
@@ -165,7 +191,12 @@ class SlideVideoPlayerElement extends HTMLElement {
     const frame = this.shadowRoot?.querySelector('.frame');
     if (frame) frame.style.setProperty('--sv-aspect-ratio', ratio);
     this.#iframe.title = this.getAttribute('title') || 'SlideVideo interactive presentation';
-    const url = this.#buildFrameUrl();
+    let url;
+    try {
+      url = this.#buildFrameUrl();
+    } catch {
+      return;
+    }
     this.#targetOrigin = url.origin && url.origin !== 'null' ? url.origin : '*';
     const nextSrc = url.toString();
     if (this.#iframe.src !== nextSrc) {
@@ -196,13 +227,28 @@ export { SlideVideoPlayerElement };
 `;
 }
 
-export function buildFlowWebPlayerHtml(title: string, viewport: Viewport): string {
+export type WebPlayerHtmlOptions = {
+  offline?: boolean;
+};
+
+export function buildFlowWebPlayerHtml(title: string, viewport: Viewport, options?: WebPlayerHtmlOptions): string {
   const escapedTitle = title
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
   const ratio = `${viewport.width} / ${viewport.height}`;
+  const loaderScript = options?.offline
+    ? `<script type="module" src="./player.js"></script>`
+    : `<script type="module">
+const mode = new URLSearchParams(location.search).get('player');
+const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === '[::1]';
+if (mode === 'local' || (isLocalHost && mode !== 'live')) {
+  await import('./player.js');
+} else {
+  await import('https://slidevideo.dev/player/v1/player.js').catch(() => import('./player.js'));
+}
+</script>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -210,118 +256,13 @@ export function buildFlowWebPlayerHtml(title: string, viewport: Viewport): strin
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapedTitle}</title>
 <style>
-:root { color-scheme: dark; font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f8fafc; background: #0b0f19; --svc-accent: #60a5fa; }
-* { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; }
-body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
-#workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
-#workspace.panel-open { grid-template-columns: minmax(0, 1fr) 380px; }
-#stage-wrap { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; background: #0b0f19; overflow: hidden; container-type: size; }
-#stage { position: relative; width: min(100cqi, calc(100cqb * (${ratio}))); max-height: 100cqb; aspect-ratio: ${ratio}; overflow: hidden; background: #0b0f19; }
-#stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: url("${loadingSplashUri}") center / min(360px, 72%) no-repeat, radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
-#stage:fullscreen, #stage:-webkit-full-screen { width: min(100vw, calc(100vh * (${ratio}))); height: min(100vh, calc(100vw / (${ratio}))); max-height: 100vh; margin: auto; }
-#stage-content { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
-#zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
-#frame-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
-#media-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-#deck-frame { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
-#card-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
-#hero-play { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 0; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 70%); color: #f8fafc; cursor: pointer; padding: 24px; transition: background 0.16s ease; }
-#hero-play:hover { background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%); }
-#hero-play .hero-circle { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #2563eb; color: #ffffff; font-size: 28px; padding-left: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.14s ease; }
-#hero-play:hover .hero-circle { transform: scale(1.06); }
-#hero-play .hero-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
-#hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-#hero-dur { font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
-#diagram-container { display: none; position: absolute; inset: 0; box-sizing: border-box; align-items: center; justify-content: center; }
-#diagram-container svg { width: 100%; height: 100%; display: block; }
-#overlay-spotlight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#overlay-blend-layers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#overlay-blend-layers canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#overlay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#cursor-wrap { position: absolute; pointer-events: none; z-index: 3; display: none; }
-#cursor-ripple { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 999px; border: 3px solid #785cbe; pointer-events: none; display: none; }
-#cursor-svg { display: block; transform: translate(-3px, -2px); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
-#branding-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
-#overlays-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.sv-overlay-item { position: absolute; object-fit: contain; pointer-events: none; }
-#banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; display: none; z-index: 12; }
-#captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
-#companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
-#workspace.panel-open #companion-host { display: block; }
-#footer { background: rgba(15, 23, 42, 0.96); border-top: 1px solid rgba(148, 163, 184, 0.22); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
-#bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sv-btn, .sv-select { border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 7px; background: rgba(30, 41, 59, 0.9); color: #f8fafc; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; cursor: pointer; }
-.sv-btn:hover:not(:disabled), .sv-select:hover { background: rgba(51, 65, 85, 0.95); }
-.sv-btn:disabled { opacity: 0.42; cursor: default; }
-.sv-btn-primary { background: #2563eb; border-color: #3b82f6; min-width: 34px; }
-.sv-btn-on { background: rgba(37, 99, 235, 0.35); border-color: #60a5fa; }
-#chapter-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-#time-label { font-size: 12px; font-variant-numeric: tabular-nums; color: #cbd5e1; white-space: nowrap; }
-.sv-spacer { flex: 1; min-width: 8px; }
-@media (max-width: 960px) {
-  #workspace.panel-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 48vh) minmax(0, 1fr); }
-  #companion-host { border-left: 0; border-top: 1px solid rgba(148, 163, 184, 0.22); }
-}
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; color: #f8fafc; color-scheme: dark; }
+#slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 </style>
 </head>
 <body>
-<div id="workspace">
-  <div id="stage-wrap">
-    <div id="stage" data-loading="true">
-      <div id="stage-content">
-        <div id="zoom-layer">
-          <img id="frame-img" alt="">
-          <video id="media-video" playsinline preload="metadata"></video>
-          <iframe id="deck-frame" title="Presentation slides"></iframe>
-          <canvas id="card-canvas"></canvas>
-          <div id="diagram-container"></div>
-          <canvas id="overlay-spotlight-canvas"></canvas>
-          <div id="overlay-blend-layers"></div>
-          <canvas id="overlay-canvas"></canvas>
-          <div id="cursor-wrap" aria-hidden="true">
-            <span id="cursor-ripple"></span>
-            <svg id="cursor-svg" width="24" height="24" viewBox="0 0 24 24">
-              <path id="cursor-path" d="M4 2 L4 19 L9.2 14.4 L12.8 21 L15.4 19.6 L11.8 13 L18.5 13 Z" fill="#785cbe" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-      <canvas id="branding-canvas" aria-hidden="true"></canvas>
-      <div id="overlays-layer" aria-hidden="true"></div>
-      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">▶</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
-    </div>
-    <div id="banner" role="status"></div>
-    <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
-  </div>
-  <div id="companion-host"></div>
-</div>
-<footer id="footer">
-  <div id="timeline-host"></div>
-  <div id="bar" role="region" aria-label="SlideVideo playback controls">
-    <button id="play-btn" type="button" class="sv-btn sv-btn-primary" aria-label="Play">▶</button>
-    <button id="restart-btn" type="button" class="sv-btn" aria-label="Restart" title="Restart">↺</button>
-    <button id="prev-ch-btn" type="button" class="sv-btn" aria-label="Previous chapter" title="Previous chapter ([)">⏮</button>
-    <button id="chapter-pill" type="button" class="sv-btn" title="Open chapters">Chapters</button>
-    <button id="next-ch-btn" type="button" class="sv-btn" aria-label="Next chapter" title="Next chapter (])">⏭</button>
-    <span id="time-label">0:00 / 0:00</span>
-    <span class="sv-spacer"></span>
-    <select id="rate-select" class="sv-select" aria-label="Playback speed">
-      <option value="0.75">0.75×</option>
-      <option value="1" selected>1×</option>
-      <option value="1.25">1.25×</option>
-      <option value="1.5">1.5×</option>
-      <option value="2">2×</option>
-    </select>
-    <button id="cc-btn" type="button" class="sv-btn sv-btn-on" aria-pressed="true" title="Toggle captions">CC</button>
-    <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle companion panel (T)">Companion</button>
-    <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute (M)">🔊</button>
-    <button id="share-btn" type="button" class="sv-btn" aria-label="Copy timestamped link" title="Copy timestamped link">🔗</button>
-    <button id="fs-stage-btn" type="button" class="sv-btn" aria-label="Slides-only fullscreen" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button>
-    <button id="fs-btn" type="button" class="sv-btn" aria-label="Fullscreen player and companion" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Full</button>
-  </div>
-</footer>
-<script type="module" src="./player.js"></script>
+<div id="slidevideo-root" data-aspect="${ratio}"></div>
+${loaderScript}
 </body>
 </html>
 `;
@@ -360,16 +301,204 @@ import {
   paintBrandingChrome,
   paintCard,
 } from './runtime/branding-paint.js';
-import { extractNormalizedText } from './runtime/browser-stage.js';
+import { extractNormalizedText, measureHtmlDeckRequests } from './runtime/browser-stage.js';
 import {
   activeChapterAt,
   createCompanionPanel,
   createSegmentedScrubber,
 } from './runtime/companion-ui.js';
 
+function mountPlayerShell() {
+  let root = document.getElementById('slidevideo-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'slidevideo-root';
+    document.body.replaceChildren(root);
+  }
+  const initialRatio = (root.getAttribute('data-aspect') || '1920 / 1080').trim();
+  if (!document.getElementById('sv-player-styles')) {
+    const style = document.createElement('style');
+    style.id = 'sv-player-styles';
+    style.textContent = \`:root { color-scheme: dark; font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f8fafc; background: #0b0f19; --svc-accent: #60a5fa; --sv-stage-ratio: \${initialRatio}; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; }
+#slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
+#workspace.panel-open { grid-template-columns: minmax(0, 1fr) 380px; }
+#stage-wrap { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; background: #0b0f19; overflow: hidden; container-type: size; }
+#stage { position: relative; width: min(100cqi, calc(100cqb * (var(--sv-stage-ratio)))); max-height: 100cqb; aspect-ratio: var(--sv-stage-ratio); overflow: hidden; background: #0b0f19; }
+#stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: url("${loadingSplashUri}") center / min(360px, 72%) no-repeat, radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
+#stage:fullscreen, #stage:-webkit-full-screen { width: min(100vw, calc(100vh * (var(--sv-stage-ratio)))); height: min(100vh, calc(100vw / (var(--sv-stage-ratio)))); max-height: 100vh; margin: auto; }
+#stage-content { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+#zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
+#frame-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+#media-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#deck-frame { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
+#card-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+#hero-play { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 0; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 70%); color: #f8fafc; cursor: pointer; padding: 24px; transition: background 0.16s ease; }
+#hero-play:hover { background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%); }
+#hero-play .hero-circle { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #2563eb; color: #ffffff; font-size: 28px; padding-left: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.14s ease; }
+#hero-play:hover .hero-circle { transform: scale(1.06); }
+#hero-play .hero-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
+#hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+#hero-dur { font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
+#diagram-container { display: none; position: absolute; inset: 0; box-sizing: border-box; align-items: center; justify-content: center; }
+#diagram-container svg { width: 100%; height: 100%; display: block; }
+#overlay-spotlight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay-blend-layers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay-blend-layers canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#cursor-wrap { position: absolute; pointer-events: none; z-index: 3; display: none; }
+#cursor-ripple { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 999px; border: 3px solid #785cbe; pointer-events: none; display: none; }
+#cursor-svg { display: block; transform: translate(-3px, -2px); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
+#branding-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+#overlays-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.sv-overlay-item { position: absolute; object-fit: contain; pointer-events: none; }
+#banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; display: none; z-index: 12; }
+#captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
+#companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
+#workspace.panel-open #companion-host { display: block; }
+#footer { background: rgba(15, 23, 42, 0.96); border-top: 1px solid rgba(148, 163, 184, 0.22); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
+#bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sv-btn, .sv-select { border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 7px; background: rgba(30, 41, 59, 0.9); color: #f8fafc; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; cursor: pointer; text-decoration: none; }
+.sv-btn:hover:not(:disabled), .sv-select:hover { background: rgba(51, 65, 85, 0.95); }
+.sv-btn:disabled { opacity: 0.42; cursor: default; }
+.sv-btn-primary { background: #2563eb; border-color: #3b82f6; min-width: 34px; }
+.sv-btn-on { background: rgba(37, 99, 235, 0.35); border-color: #60a5fa; }
+.sv-source-pill { color: #93c5fd; border-color: rgba(96, 165, 250, 0.38); font-weight: 500; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chapter-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+#time-label { font-size: 12px; font-variant-numeric: tabular-nums; color: #cbd5e1; white-space: nowrap; }
+.sv-spacer { flex: 1; min-width: 8px; }
+@media (max-width: 960px) {
+  #workspace.panel-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 48vh) minmax(0, 1fr); }
+  #companion-host { border-left: 0; border-top: 1px solid rgba(148, 163, 184, 0.22); }
+}\`;
+    document.head.appendChild(style);
+  }
+  if (!document.getElementById('stage')) {
+    root.innerHTML = \`<div id="workspace">
+  <div id="stage-wrap">
+    <div id="stage" data-loading="true">
+      <div id="stage-content">
+        <div id="zoom-layer">
+          <img id="frame-img" alt="">
+          <video id="media-video" playsinline preload="metadata"></video>
+          <iframe id="deck-frame" tabindex="-1" title="Presentation slides" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe>
+          <canvas id="card-canvas"></canvas>
+          <div id="diagram-container"></div>
+          <canvas id="overlay-spotlight-canvas"></canvas>
+          <div id="overlay-blend-layers"></div>
+          <canvas id="overlay-canvas"></canvas>
+          <div id="cursor-wrap" aria-hidden="true">
+            <span id="cursor-ripple"></span>
+            <svg id="cursor-svg" width="24" height="24" viewBox="0 0 24 24">
+              <path id="cursor-path" d="M4 2 L4 19 L9.2 14.4 L12.8 21 L15.4 19.6 L11.8 13 L18.5 13 Z" fill="#785cbe" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <canvas id="branding-canvas" aria-hidden="true"></canvas>
+      <div id="overlays-layer" aria-hidden="true"></div>
+      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">▶</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
+    </div>
+    <div id="banner" role="status"></div>
+    <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
+  </div>
+  <div id="companion-host"></div>
+</div>
+<footer id="footer">
+  <div id="timeline-host"></div>
+  <div id="bar" role="region" aria-label="SlideVideo playback controls">
+    <button id="play-btn" type="button" class="sv-btn sv-btn-primary" aria-label="Play">▶</button>
+    <button id="restart-btn" type="button" class="sv-btn" aria-label="Restart" title="Restart">↺</button>
+    <button id="prev-ch-btn" type="button" class="sv-btn" aria-label="Previous chapter" title="Previous chapter ([)">⏮</button>
+    <button id="chapter-pill" type="button" class="sv-btn" title="Open chapters">Chapters</button>
+    <button id="next-ch-btn" type="button" class="sv-btn" aria-label="Next chapter" title="Next chapter (])">⏭</button>
+    <span id="time-label">0:00 / 0:00</span>
+    <a id="source-pill" class="sv-btn sv-source-pill" target="_blank" rel="noopener noreferrer" hidden></a>
+    <span class="sv-spacer"></span>
+    <select id="rate-select" class="sv-select" aria-label="Playback speed">
+      <option value="0.75">0.75×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.25">1.25×</option>
+      <option value="1.5">1.5×</option>
+      <option value="2">2×</option>
+    </select>
+    <button id="cc-btn" type="button" class="sv-btn sv-btn-on" aria-pressed="true" title="Toggle captions">CC</button>
+    <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle companion panel (T)">Companion</button>
+    <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute (M)">🔊</button>
+    <button id="share-btn" type="button" class="sv-btn" aria-label="Copy timestamped link" title="Copy timestamped link">🔗</button>
+    <button id="fs-stage-btn" type="button" class="sv-btn" aria-label="Slides-only fullscreen" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button>
+    <button id="fs-btn" type="button" class="sv-btn" aria-label="Fullscreen player and companion" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Full</button>
+  </div>
+</footer>\`;
+  }
+}
+
+mountPlayerShell();
+
 const params = new URLSearchParams(location.search);
-const bundleUrl = new URL('./slidevideo/bundle.json', location.href);
-const bundleBase = new URL('./', bundleUrl).toString();
+function resolveBundleEndpoints(rawTargetUrl) {
+  if (!rawTargetUrl || !rawTargetUrl.trim()) {
+    const bUrl = new URL('./slidevideo/bundle.json', location.href);
+    return {
+      rootBase: new URL('./', location.href).toString(),
+      bundleUrl: bUrl,
+      bundleBase: new URL('./', bUrl).toString(),
+      externalHost: '',
+    };
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawTargetUrl.trim(), location.href);
+  } catch {
+    throw new Error('Invalid bundle URL');
+  }
+  const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    throw new Error('External bundle URLs must use https:// (or http://localhost for local development).');
+  }
+  let bUrl;
+  let rBase;
+  if (/\\/bundle\\.json$/i.test(parsed.pathname)) {
+    bUrl = parsed;
+    const bDir = new URL('./', parsed);
+    rBase = /\\/slidevideo\\/$/i.test(bDir.pathname) ? new URL('../', bDir).toString() : bDir.toString();
+  } else {
+    const clean = new URL(parsed.toString());
+    clean.search = '';
+    clean.hash = '';
+    if (/\\/index\\.html?$/i.test(clean.pathname)) {
+      rBase = new URL('./', clean).toString();
+    } else {
+      if (!clean.pathname.endsWith('/')) clean.pathname += '/';
+      rBase = clean.toString();
+    }
+    bUrl = new URL('slidevideo/bundle.json', rBase);
+  }
+  const externalHost = bUrl.origin !== location.origin ? bUrl.host : '';
+  return {
+    rootBase: rBase,
+    bundleUrl: bUrl,
+    bundleBase: new URL('./', bUrl).toString(),
+    externalHost,
+  };
+}
+
+let endpointError = '';
+let rootBase = new URL('./', location.href).toString();
+let bundleUrl = new URL('./slidevideo/bundle.json', location.href);
+let bundleBase = new URL('./', bundleUrl).toString();
+let externalHost = '';
+try {
+  const resolved = resolveBundleEndpoints(params.get('url'));
+  rootBase = resolved.rootBase;
+  bundleUrl = resolved.bundleUrl;
+  bundleBase = resolved.bundleBase;
+  externalHost = resolved.externalHost;
+} catch (err) {
+  endpointError = err instanceof Error ? err.message : String(err);
+}
 
 const stageEl = document.getElementById('stage');
 const stageContent = document.getElementById('stage-content');
@@ -380,7 +509,14 @@ const heroPlayBtn = document.getElementById('hero-play');
 const heroTitleEl = document.getElementById('hero-title');
 const heroDurEl = document.getElementById('hero-dur');
 const shareBtn = document.getElementById('share-btn');
+const sourcePill = document.getElementById('source-pill');
 const cardCanvas = document.getElementById('card-canvas');
+if (externalHost && sourcePill) {
+  sourcePill.textContent = \`Source: \${externalHost}\`;
+  sourcePill.href = rootBase;
+  sourcePill.title = \`External bundle loaded from \${rootBase}\`;
+  sourcePill.hidden = false;
+}
 let activeMediaSrc = '';
 let pendingMediaSeekSec = null;
 let bufferingMedia = false;
@@ -389,6 +525,7 @@ let mediaAudioCtx = null;
 let mediaGainNode = null;
 let activeDeckSrc = '';
 let lastDeckStepKey = '';
+let pendingDeckSeek = false;
 let deckFrameLoaded = false;
 let hasInteracted = false;
 const audioPromises = new Map();
@@ -458,124 +595,161 @@ function setMediaAudioGain(shouldMute, vol) {
   }
 }
 
-function measureHtmlDeckGeometry(scene, ms) {
-  const doc = deckFrame.contentDocument;
-  const win = deckFrame.contentWindow;
-  if (!doc || !win || !bundle) return [];
-  const vw = win.innerWidth || deckFrame.clientWidth || bundle.viewport.width;
-  const vh = win.innerHeight || deckFrame.clientHeight || bundle.viewport.height;
-  if (vw <= 0 || vh <= 0) return [];
-  const toNorm = rect => ({
-    x: rect.left / vw,
-    y: rect.top / vh,
-    width: rect.width / vw,
-    height: rect.height / vh,
-  });
-  const activeSlide = scene.adapter === 'marp'
-    ? (doc.querySelector('.marpit > svg[data-marpit-svg].sv-active, .marpit > section.sv-active') || doc.body)
-    : (doc.querySelector('.reveal .slides section.present:not(.stack)') || doc.body);
-  const contentRect = { x: 0, y: 0, width: bundle.viewport.width, height: bundle.viewport.height };
-  const requests = geometryRequests({
-    annotations: (bundle.schedule?.annotations ?? []).filter(a => a.scene === scene.id),
-    camera: (bundle.schedule?.camera ?? []).filter(c => c.scene === scene.id),
-  });
-  const results = [];
-  for (const req of requests) {
-    const t = req.target;
-    const fragments = [];
-    if (t.type === 'slide') {
-      fragments.push({ x: 0, y: 0, width: 1, height: 1 });
-    } else if (t.type === 'region') {
-      fragments.push({ x: t.x, y: t.y, width: t.width, height: t.height });
-    } else if (t.type === 'element') {
-      try {
-        const matches = Array.from(activeSlide.querySelectorAll(t.selector));
-        const el = matches[(t.occurrence ?? 1) - 1] || matches[0];
-        if (el) {
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
-        }
-      } catch {}
-    } else if (t.type === 'text') {
-      const containerSelector = typeof t.container === 'string'
-        ? t.container
-        : (t.container?.type === 'element' ? t.container.selector : '');
-      const containerOccurrence = typeof t.container === 'object' && t.container?.type === 'element'
-        ? (t.container.occurrence ?? 1)
-        : 1;
-      let root = activeSlide;
-      if (containerSelector) {
-        try {
-          const containerMatches = Array.from(activeSlide.querySelectorAll(containerSelector));
-          root = containerMatches[containerOccurrence - 1] || containerMatches[0] || activeSlide;
-        } catch {
-          root = activeSlide;
-        }
+const remoteDeckGeometryCache = new Map();
+const pendingRemoteDeckGeometry = new Set();
+let remoteDeckGeometryGeneration = 0;
+function invalidateRemoteDeckGeometry() {
+  remoteDeckGeometryGeneration += 1;
+  remoteDeckGeometryCache.clear();
+  pendingRemoteDeckGeometry.clear();
+}
+
+function sanitizeSvgElement(svg) {
+  const forbiddenTags = 'script, iframe, frame, frameset, object, embed, applet, base, meta, link, form, input, button, select, textarea, audio, video, portal';
+  for (const forbidden of Array.from(svg.querySelectorAll(forbiddenTags))) {
+    forbidden.remove();
+  }
+  const nodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
+  for (const el of nodes) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith('on') || name === 'srcdoc') {
+        el.removeAttribute(attr.name);
+        continue;
       }
-      const needle = (t.text || '').trim().replace(/\\s+/g, ' ');
-      if (needle) {
-        const { text: norm, map } = extractNormalizedText(root);
-        const matches = [];
-        let pos = norm.indexOf(needle);
-        while (pos >= 0) {
-          matches.push(pos);
-          pos = norm.indexOf(needle, pos + 1);
+      if (name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action' || name === 'formaction' || name === 'data' || name === 'poster') {
+        const val = attr.value.replace(/[\\u0000-\\u0020]+/g, '').toLowerCase();
+        if (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:text/html')) {
+          el.removeAttribute(attr.name);
         }
-        const matchPos = matches[(t.occurrence ?? 1) - 1];
-        if (matchPos !== undefined) {
-          let startIdx = matchPos + (t.slice?.start ?? 0);
-          let endIdx = matchPos + (t.slice?.end ?? needle.length);
-          while (startIdx < endIdx && norm[startIdx] === ' ') startIdx++;
-          while (endIdx > startIdx && norm[endIdx - 1] === ' ') endIdx--;
-          if (startIdx < endIdx && endIdx <= map.length) {
-            const runs = [];
-            const addNodeSlice = (node, start, end) => {
-              if (start >= end) return;
-              const prev = runs[runs.length - 1];
-              if (prev && prev.node === node && end >= prev.end) {
-                prev.end = Math.max(prev.end, end);
-              } else {
-                runs.push({ node, start, end });
-              }
-            };
-            for (let i = startIdx; i < endIdx; i++) {
-              const span = map[i];
-              if (span.startNode === span.endNode) {
-                addNodeSlice(span.startNode, span.startOffset, span.endOffset);
-              } else if (norm[i] !== ' ') {
-                addNodeSlice(span.startNode, span.startOffset, span.startNode.data.length);
-                addNodeSlice(span.endNode, 0, span.endOffset);
-              }
-            }
-            const range = doc.createRange();
-            for (const run of runs) {
-              range.setStart(run.node, run.start);
-              range.setEnd(run.node, run.end);
-              for (const r of Array.from(range.getClientRects())) {
-                if (r.width > 0 && r.height > 0) fragments.push(toNorm(r));
-              }
-            }
-          }
+      } else if (name === 'style') {
+        if (/expression\\s*\\(|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text\\/html|@import/i.test(attr.value)) {
+          el.removeAttribute(attr.name);
         }
       }
     }
-    if (fragments.length) {
-      results.push({
-        key: req.key,
-        target: t,
-        scene: req.scene,
-        slide: req.slide,
-        visit: req.visit,
-        click: req.click,
-        start_ms: req.start_ms,
-        end_ms: req.end_ms,
-        viewport: bundle.viewport,
-        content: contentRect,
-        fragments,
-      });
+    if (el.tagName.toLowerCase() === 'style' && el.textContent) {
+      if (/expression\\s*\\(|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text\\/html|@import/i.test(el.textContent)) {
+        el.textContent = '';
+      }
     }
   }
-  return results;
+  return svg;
+}
+
+function baseDeckSceneId(sceneId) {
+  return typeof sceneId === 'string' && sceneId.includes(' · ') ? sceneId.split(' · ')[0] : sceneId;
+}
+
+function measureHtmlDeckGeometry(scene, ms) {
+  if (!bundle) return [];
+  const win = deckFrame.contentWindow;
+  if (!win) return [];
+  const st = deckStateAt(ms);
+  const rawSceneId = baseDeckSceneId(scene.id);
+  const requests = geometryRequests({
+    annotations: (bundle.schedule?.annotations ?? []).filter(a => a.scene === rawSceneId),
+    camera: (bundle.schedule?.camera ?? []).filter(c => c.scene === rawSceneId),
+  });
+  if (!requests.length) return [];
+  let doc = null;
+  try {
+    doc = deckFrame.contentDocument;
+  } catch {
+    doc = null;
+  }
+  if (!doc) {
+    const geomKey = \`\${rawSceneId}:\${st.index}:\${st.click}\`;
+    if (!remoteDeckGeometryCache.has(geomKey) && !pendingRemoteDeckGeometry.has(geomKey)) {
+      pendingRemoteDeckGeometry.add(geomKey);
+      win.postMessage({
+        type: 'slidevideo-html-deck-measure',
+        requestKey: geomKey,
+        generation: remoteDeckGeometryGeneration,
+        index: st.index,
+        click: st.click,
+        viewport: bundle.viewport,
+        requests,
+      }, '*');
+    }
+    return remoteDeckGeometryCache.get(geomKey) || [];
+  }
+  return measureHtmlDeckRequests(doc, scene.adapter, st.index, bundle.viewport, requests);
+}
+
+let lastDeckMediaSignature = '';
+let lastDeckMediaPostAt = 0;
+
+function deckMediaStatesAt(ms) {
+  if (!bundle?.schedule?.actions) return [];
+  const standaloneMediaSceneIds = new Set(
+    (bundle.scenes ?? []).filter(s => s.kind === 'media').map(s => s.id),
+  );
+  const byMediaId = new Map();
+  for (const item of bundle.schedule.actions) {
+    if (item.action.type !== 'play' || standaloneMediaSceneIds.has(item.scene)) continue;
+    const mediaId = item.action.media;
+    const rate = item.action.rate ?? 1;
+    const trimStartMs = item.action.trim_start_ms ?? 0;
+    const trimEndMs = item.action.trim_end_ms ?? (trimStartMs + (item.end_ms - item.start_ms) * rate);
+    if (ms >= item.start_ms && ms < item.end_ms) {
+      const sourceSec = (trimStartMs + (ms - item.start_ms) * rate) / 1000;
+      byMediaId.set(mediaId, {
+        id: mediaId,
+        active: true,
+        sourceSec,
+        rate: Math.max(0.25, Math.min(4, rate * playbackRate)),
+        muted: Boolean(muted || item.action.audio === 'muted'),
+        volume: Math.max(0, item.action.volume ?? 1),
+      });
+    } else if (!byMediaId.has(mediaId) || !byMediaId.get(mediaId).active) {
+      if (ms >= item.end_ms) {
+        byMediaId.set(mediaId, {
+          id: mediaId,
+          active: false,
+          sourceSec: trimEndMs / 1000,
+          rate: 1,
+          muted: true,
+          volume: 0,
+        });
+      } else if (!byMediaId.has(mediaId)) {
+        byMediaId.set(mediaId, {
+          id: mediaId,
+          active: false,
+          sourceSec: trimStartMs / 1000,
+          rate: 1,
+          muted: true,
+          volume: 0,
+        });
+      }
+    }
+  }
+  return Array.from(byMediaId.values());
+}
+
+function syncHtmlDeckMedia(deckVisible, force = false) {
+  if (!deckFrameLoaded || !deckFrame.contentWindow) return;
+  const media = deckMediaStatesAt(elapsedMs);
+  const playing = Boolean(deckVisible && status === 'playing' && !bufferingAudio && !bufferingMedia);
+  const anyActive = media.some(m => m.active);
+  const sig = JSON.stringify({
+    playing,
+    items: media.map(m => ({
+      id: m.id,
+      active: m.active,
+      rate: m.rate,
+      muted: m.muted,
+      volume: m.volume,
+      secBucket: playing && m.active ? 0 : Math.round(m.sourceSec * 20),
+    })),
+  });
+  const now = performance.now();
+  if (!force && sig === lastDeckMediaSignature && !(playing && anyActive && now - lastDeckMediaPostAt >= 250)) {
+    return;
+  }
+  lastDeckMediaSignature = sig;
+  lastDeckMediaPostAt = now;
+  deckFrame.contentWindow.postMessage({ type: 'slidevideo-html-deck-media', playing, media }, '*');
 }
 const cardCtx = cardCanvas.getContext('2d');
 const diagramContainer = document.getElementById('diagram-container');
@@ -717,8 +891,14 @@ function formatTime(ms) {
   return h > 0 ? \`\${h}:\${String(m).padStart(2, '0')}:\${String(s).padStart(2, '0')}\` : \`\${m}:\${String(s).padStart(2, '0')}\`;
 }
 
+${resolveScopedBundleUrl.toString()}
+
 function assetUrl(rel) {
-  return new URL(rel.replace(/^\\/+/, ''), bundleBase).toString();
+  return resolveScopedBundleUrl(rel, bundleBase);
+}
+
+function deckSceneUrl(rel) {
+  return resolveScopedBundleUrl(rel, rootBase);
 }
 
 function activeSceneAt(ms) {
@@ -1067,17 +1247,20 @@ function deckStateAt(ms) {
   const slideIndexById = new Map(slides.map(s => [s.id, s.index]));
   let slideIdx = 1;
   let click = 0;
+  let lastVisualStartMs = 0;
   for (const item of bundle?.schedule?.actions ?? []) {
     if (item.start_ms > ms) break;
     if (item.action.type === 'slide') {
       const target = item.action.target;
       slideIdx = slideIndexById.get(target) ?? (Number(target.replace(/^slide-/, '')) || slideIdx);
       click = 0;
+      lastVisualStartMs = item.start_ms;
     } else if (item.action.type === 'reveal') {
       click = item.action.click;
+      lastVisualStartMs = item.start_ms;
     }
   }
-  return { index: slideIdx, click };
+  return { index: slideIdx, click, elapsedSinceVisualMs: Math.max(0, ms - lastVisualStartMs) };
 }
 
 function mediaPlayAt(sceneId, ms) {
@@ -1132,6 +1315,7 @@ function postEvent(eventName, detail) {
 let resizeRenderRaf = 0;
 function scheduleLayoutRender() {
   if (!bundle) return;
+  invalidateRemoteDeckGeometry();
   if (resizeRenderRaf) cancelAnimationFrame(resizeRenderRaf);
   resizeRenderRaf = requestAnimationFrame(() => {
     resizeRenderRaf = 0;
@@ -1190,6 +1374,7 @@ function render() {
   }
   if (!scene || scene.kind !== 'html-deck') {
     deckFrame.style.display = 'none';
+    syncHtmlDeckMedia(false);
   }
   const activeCh = activeChapterAt(chapters, elapsedMs);
   if (activeCh) {
@@ -1372,35 +1557,72 @@ function render() {
     cardCanvas.style.display = 'none';
     diagramContainer.style.display = 'none';
     cursorWrap.style.display = 'none';
+    let deckUrl;
+    try {
+      deckUrl = deckSceneUrl(scene.src);
+    } catch (err) {
+      deckFrame.style.display = 'none';
+      status = 'error';
+      cancelAnimationFrame(rafId);
+      syncAudio(false);
+      banner.textContent = err instanceof Error ? err.message : String(err);
+      banner.style.display = 'block';
+      postState(true);
+      return;
+    }
     deckFrame.style.display = 'block';
-    const deckUrl = new URL(scene.src, location.href).toString();
     if (activeDeckSrc !== deckUrl) {
       activeDeckSrc = deckUrl;
       deckFrameLoaded = false;
       lastDeckStepKey = '';
+      pendingDeckSeek = false;
+      lastDeckMediaSignature = '';
+      invalidateRemoteDeckGeometry();
       deckFrame.onload = () => {
         deckFrameLoaded = true;
         const st = deckStateAt(elapsedMs);
+        const isPlaying = Boolean(status === 'playing' && !bufferingAudio && !bufferingMedia);
         lastDeckStepKey = \`\${st.index}:\${st.click}\`;
-        deckFrame.contentWindow?.postMessage({ type: 'slidevideo-html-deck-step', index: st.index, click: st.click }, '*');
+        pendingDeckSeek = false;
+        deckFrame.contentWindow?.postMessage({
+          type: 'slidevideo-html-deck-step',
+          index: st.index,
+          click: st.click,
+          seek: elapsedMs > 0,
+          elapsedSinceVisualMs: st.elapsedSinceVisualMs,
+          playing: isPlaying,
+        }, '*');
+        syncHtmlDeckMedia(true, true);
         render();
       };
       deckFrame.src = deckUrl;
     } else if (deckFrameLoaded) {
       const st = deckStateAt(elapsedMs);
       const key = \`\${st.index}:\${st.click}\`;
-      if (key !== lastDeckStepKey) {
+      if (key !== lastDeckStepKey || pendingDeckSeek) {
+        const isSeek = pendingDeckSeek;
+        const isPlaying = Boolean(status === 'playing' && !bufferingAudio && !bufferingMedia);
         lastDeckStepKey = key;
-        deckFrame.contentWindow?.postMessage({ type: 'slidevideo-html-deck-step', index: st.index, click: st.click }, '*');
+        pendingDeckSeek = false;
+        deckFrame.contentWindow?.postMessage({
+          type: 'slidevideo-html-deck-step',
+          index: st.index,
+          click: st.click,
+          seek: isSeek,
+          elapsedSinceVisualMs: st.elapsedSinceVisualMs,
+          playing: isPlaying,
+        }, '*');
       }
+      syncHtmlDeckMedia(true);
     }
     const w = bundle.viewport.width;
     const h = bundle.viewport.height;
+    const rawSceneId = baseDeckSceneId(scene.id);
     resetOverlayCanvases(w, h);
     const htmlGeometry = deckFrameLoaded ? measureHtmlDeckGeometry(scene, elapsedMs) : [];
     const effects = htmlGeometry.length
-      ? flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: htmlGeometry }, scene.id, elapsedMs)
-      : cardEffectsAt(scene.id, elapsedMs);
+      ? flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: htmlGeometry }, rawSceneId, elapsedMs)
+      : cardEffectsAt(rawSceneId, elapsedMs);
     const view = activeViewTransform(effects, elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;
@@ -1422,7 +1644,7 @@ function render() {
         const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
         const svg = doc.documentElement;
         if (svg && svg.tagName.toLowerCase() === 'svg') {
-          const adopted = document.importNode(svg, true);
+          const adopted = sanitizeSvgElement(document.importNode(svg, true));
           diagramContainer.replaceChildren(adopted);
         }
       };
@@ -1523,7 +1745,10 @@ function tick(now) {
 function play() {
   if (!bundle) return;
   hasInteracted = true;
-  if (status === 'ended' || elapsedMs >= bundle.duration_ms) elapsedMs = 0;
+  if (status === 'ended' || elapsedMs >= bundle.duration_ms) {
+    elapsedMs = 0;
+    pendingDeckSeek = true;
+  }
   status = 'playing';
   lastTick = performance.now();
   prefetchAround(elapsedMs);
@@ -1548,6 +1773,7 @@ function seek(ms) {
   if (!bundle) return;
   hasInteracted = true;
   elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(ms) || 0));
+  pendingDeckSeek = true;
   if (status === 'ended' && elapsedMs < bundle.duration_ms) status = 'paused';
   prefetchAround(elapsedMs);
   syncAudio(status === 'playing');
@@ -1571,6 +1797,8 @@ chapterPill.addEventListener('click', () => {
 rateSelect.addEventListener('change', () => {
   playbackRate = Number(rateSelect.value) || 1;
   syncAudio(status === 'playing');
+  const sc = activeSceneAt(elapsedMs);
+  syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
   postState(true);
 });
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
@@ -1646,32 +1874,52 @@ shareBtn?.addEventListener('click', async () => {
     setTimeout(() => { shareBtn.textContent = prev || '🔗'; }, 1400);
   } catch {}
 });
+function applyPlayerShortcut(key, code) {
+  if (code === 'Space') { status === 'playing' ? pause() : play(); return true; }
+  if (key === 'ArrowLeft') { seek(elapsedMs - 5000); return true; }
+  if (key === 'ArrowRight') { seek(elapsedMs + 5000); return true; }
+  if (key === 'c' || key === 'C') { captionsOn = !captionsOn; render(); return true; }
+  if (key === 'm' || key === 'M') { muted = !muted; syncAudio(status === 'playing'); render(); postState(true); return true; }
+  if (key === 'f' || key === 'F') { void toggleFullscreenTarget(document.documentElement); return true; }
+  if (key === 's' || key === 'S') { void toggleFullscreenTarget(stageEl); return true; }
+  if (key === 't' || key === 'T') { setPanelOpen(!panelOpen); return true; }
+  if (key === '[') { jumpChapter(-1); return true; }
+  if (key === ']') { jumpChapter(1); return true; }
+  if (key === '/') { setPanelOpen(true); companionUi?.focusSearch(); return true; }
+  return false;
+}
 window.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
-  if (event.code === 'Space') {
-    if (target?.closest?.('button, a, summary, [role="button"], [role="tab"]')) return;
-    event.preventDefault();
-    status === 'playing' ? pause() : play();
-  }
-  else if (event.key === 'ArrowLeft') { event.preventDefault(); seek(elapsedMs - 5000); }
-  else if (event.key === 'ArrowRight') { event.preventDefault(); seek(elapsedMs + 5000); }
-  else if (event.key === 'c' || event.key === 'C') { event.preventDefault(); captionsOn = !captionsOn; render(); }
-  else if (event.key === 'm' || event.key === 'M') { event.preventDefault(); muted = !muted; syncAudio(status === 'playing'); render(); postState(true); }
-  else if (event.key === 'f' || event.key === 'F') { event.preventDefault(); void toggleFullscreenTarget(document.documentElement); }
-  else if (event.key === 's' || event.key === 'S') { event.preventDefault(); void toggleFullscreenTarget(stageEl); }
-  else if (event.key === 't' || event.key === 'T') { event.preventDefault(); setPanelOpen(!panelOpen); }
-  else if (event.key === '[') { event.preventDefault(); jumpChapter(-1); }
-  else if (event.key === ']') { event.preventDefault(); jumpChapter(1); }
-  else if (event.key === '/') { event.preventDefault(); setPanelOpen(true); companionUi?.focusSearch(); }
+  if (event.code === 'Space' && target?.closest?.('button, a, summary, [role="button"], [role="tab"]')) return;
+  if (applyPlayerShortcut(event.key, event.code)) event.preventDefault();
 });
 
 window.addEventListener('message', event => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
+  if (data.type === 'slidevideo-html-deck-key' && event.source === deckFrame.contentWindow) {
+    applyPlayerShortcut(typeof data.key === 'string' ? data.key : '', typeof data.code === 'string' ? data.code : '');
+    return;
+  }
   if (data.type === 'slidevideo-html-deck-step-applied' && event.source === deckFrame.contentWindow) {
-    if (bundle) render();
+    invalidateRemoteDeckGeometry();
+    if (bundle) {
+      const sc = activeSceneAt(elapsedMs);
+      syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
+      render();
+    }
+    return;
+  }
+  if (data.type === 'slidevideo-html-deck-geometry' && event.source === deckFrame.contentWindow) {
+    if (typeof data.generation === 'number' && data.generation !== remoteDeckGeometryGeneration) return;
+    const reqKey = typeof data.requestKey === 'string' ? data.requestKey : '';
+    if (reqKey) {
+      pendingRemoteDeckGeometry.delete(reqKey);
+      remoteDeckGeometryCache.set(reqKey, Array.isArray(data.geometry) ? data.geometry : []);
+      if (bundle) render();
+    }
     return;
   }
   if (data.type !== 'slidevideo-embed-command') return;
@@ -1681,6 +1929,8 @@ window.addEventListener('message', event => {
   else if (data.action === 'seek') seek(data.ms);
   else if (data.action === 'setRate' && applyPlaybackRate(data.rate)) {
     syncAudio(status === 'playing');
+    const sc = activeSceneAt(elapsedMs);
+    syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
     postState(true);
   } else if (data.action === 'setMuted') {
     muted = Boolean(data.muted);
@@ -1692,9 +1942,30 @@ window.addEventListener('message', event => {
 
 async function init() {
   try {
-    const res = await fetch(bundleUrl.toString());
+    if (endpointError) throw new Error(endpointError);
+    let res;
+    try {
+      res = await fetch(bundleUrl.toString());
+    } catch {
+      throw new Error(externalHost
+        ? \`Could not fetch \${bundleUrl} (check the URL and CORS headers, or open \${rootBase} directly).\`
+        : \`Failed to fetch \${bundleUrl}\`);
+    }
     if (!res.ok) throw new Error(\`Failed to load bundle.json (\${res.status})\`);
     bundle = await res.json();
+    for (const sc of bundle?.scenes ?? []) {
+      if (sc.kind === 'html-deck') deckSceneUrl(sc.src);
+      else if (sc.kind === 'media') assetUrl(sc.src);
+      else if (sc.kind === 'diagram') assetUrl(sc.svg);
+      else if (sc.kind === 'webapp-keyframes') assetUrl(sc.manifest);
+    }
+    for (const cue of bundle?.audio ?? []) assetUrl(cue.src);
+    for (const ov of bundle?.overlays ?? []) assetUrl(ov.src);
+    if (bundle?.branding?.logo) assetUrl(bundle.branding.logo);
+    if (bundle?.fonts) assetUrl(bundle.fonts);
+    if (bundle?.viewport?.width > 0 && bundle?.viewport?.height > 0) {
+      document.documentElement.style.setProperty('--sv-stage-ratio', \`\${bundle.viewport.width} / \${bundle.viewport.height}\`);
+    }
     chapters = bundle.chapters?.length
       ? bundle.chapters
       : (bundle.scenes ?? []).map((s, idx) => ({
@@ -1737,7 +2008,8 @@ async function init() {
           for (const file of spec.files) {
             const descriptors = { weight: '400 800', style: file.style || 'normal' };
             if (file.unicodeRange) descriptors.unicodeRange = file.unicodeRange;
-            const face = new FontFace(spec.family, \`url(\${new URL(file.file, fontBase).toString()})\`, descriptors);
+            const fontFileUrl = resolveScopedBundleUrl(file.file, fontBase);
+            const face = new FontFace(spec.family, \`url("\${fontFileUrl.replace(/["\\\\]/g, '\\\\$&')}")\`, descriptors);
             document.fonts.add(await face.load());
           }
         }
@@ -1754,6 +2026,7 @@ async function init() {
         const mRes = await fetch(assetUrl(scene.manifest));
         if (!mRes.ok) throw new Error(\`Failed to load flow manifest \${scene.manifest}\`);
         const manifest = await mRes.json();
+        for (const fr of manifest.frames ?? []) assetUrl(fr.src);
         flowManifests.set(scene.manifest, manifest);
       }
     }

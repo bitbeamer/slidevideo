@@ -16,7 +16,7 @@ import { requireProviderAllowed } from './executables.js';
 import { stampFontInputFiles } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
 export type InspectInput = { kind: 'storyboard'; storyboard: string; viewport?: Viewport } | { kind: 'deck'; deck: string; viewport?: Viewport };
-export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void };
+export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void; onVideoResolved?: (video: VideoOutput) => void };
 const baseStageTimeoutMs = 180_000;
 function defaultStageTimeoutMs(stage: Stage, story: Storyboard, options: { schedule?: Schedule; video: VideoOutput; verifyTiming: boolean }): number {
   if (stage === 'tts') return Math.max(baseStageTimeoutMs, 60_000 + story.narration.length * 90_000);
@@ -251,6 +251,7 @@ export async function produce(options: Options) {
       height: options.viewport?.height ?? recordedVideo?.height ?? defaultVideoOutput.height,
       fps: options.fps ?? recordedVideo?.fps ?? defaultVideoOutput.fps,
     };
+    options.onVideoResolved?.(video);
     const production: ProductionOptions = { verify_timing: options.verify_timing ?? recordedMode ?? false, output: video, watermark: options.watermark === true };
     if (['build', 'record', 'assemble'].includes(options.command)) {
       if (['build', 'record'].includes(options.command) && production.verify_timing) {

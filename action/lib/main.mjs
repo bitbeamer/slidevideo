@@ -55,9 +55,16 @@ export async function runAction(env = process.env) {
     : resolve(env.ACTION_WORKING_DIRECTORY || '.');
   const outputRoot = workspaceRoot ?? rootDir;
   const mode = (env.ACTION_MODE || 'build').trim().toLowerCase();
-  if (!['build', 'validate', 'export'].includes(mode)) {
-    throw new Error(`Unsupported mode "${mode}". Expected build, validate, or export.`);
+  if (!['build', 'validate'].includes(mode)) {
+    throw new Error(`Unsupported mode "${mode}". Expected build or validate.`);
   }
+  const rawFormat = (env.ACTION_FORMAT || 'mp4').trim().toLowerCase();
+  const formatParts = rawFormat.split(',').map((part) => part.trim()).filter(Boolean);
+  if (formatParts.length === 0 || !formatParts.every((part) => part === 'mp4' || part === 'web')) {
+    throw new Error(`Unsupported format "${rawFormat}". Expected mp4, web, or mp4,web.`);
+  }
+  const formatSet = new Set(formatParts);
+  const isWebOnly = !formatSet.has('mp4');
 
   const eventName = env.GITHUB_EVENT_NAME || '';
   const isPullRequest = eventName === 'pull_request' || eventName === 'pull_request_target';
@@ -115,6 +122,7 @@ export async function runAction(env = process.env) {
       mp4_path: '',
       vtt_path: '',
       srt_path: '',
+      web_dir: '',
       run_dir: toWorkspaceRelative(outputRoot, runDirBase),
       report_json: toWorkspaceRelative(outputRoot, reportPath),
       changed_storyboards: '[]',
@@ -169,15 +177,15 @@ export async function runAction(env = process.env) {
       continue;
     }
 
-    if (mode === 'export') {
-      const exportArgs = ['export', '--storyboard', storyboard, '--web', '--json', '--quiet'];
-      if (width && height) exportArgs.push('--width', width, '--height', height);
-      if (cacheDir) exportArgs.push('--cache-dir', cacheDir);
-      if (explicitOutput && storyboards.length === 1) exportArgs.push('--output', explicitOutput);
-      const exported = await runSlidevideo({ bin, args: exportArgs, cwd: rootDir, env: cliEnv });
-      if (!exported.ok) {
+    if (isWebOnly) {
+      const webArgs = ['build', '--storyboard', storyboard, '--web', '--run', sbRunDir, '--json', '--quiet'];
+      if (width && height) webArgs.push('--width', width, '--height', height);
+      if (cacheDir) webArgs.push('--cache-dir', cacheDir);
+      if (explicitOutput && storyboards.length === 1) webArgs.push('--output', explicitOutput);
+      const webBuilt = await runSlidevideo({ bin, args: webArgs, cwd: rootDir, env: cliEnv });
+      if (!webBuilt.ok) {
         hasFailure = true;
-        const errorText = formatCliError(exported);
+        const errorText = formatCliError(webBuilt);
         process.stderr.write(`::error::[${storyboard}] ${errorText}\n`);
         entries.push({
           storyboard,
@@ -185,7 +193,7 @@ export async function runAction(env = process.env) {
           status: 'failed',
           timing_status: 'not_evaluated',
           viewport,
-          draft: false,
+          draft: draftApplied,
           error: errorText,
         });
       } else {
@@ -195,21 +203,22 @@ export async function runAction(env = process.env) {
           status: 'completed',
           timing_status: 'not_evaluated',
           viewport,
-          draft: false,
-          output_dir: toWorkspaceRelative(outputRoot, exported.json?.output_dir),
-          warnings: exported.json?.warnings ?? [],
+          draft: draftApplied,
+          web_dir: toWorkspaceRelative(outputRoot, webBuilt.json?.output_dir),
+          warnings: webBuilt.json?.warnings ?? [],
         });
       }
       continue;
     }
 
-    // mode === 'build'
+    // mode === 'build' with mp4 (or mp4,web)
     const buildArgs = ['build', '--storyboard', storyboard, '--run', sbRunDir, '--captions', captions, '--json', '--quiet'];
+    if (formatSet.has('web')) buildArgs.push('--format', 'mp4,web');
     if (width && height) buildArgs.push('--width', width, '--height', height);
     if (fps) buildArgs.push('--fps', fps);
     if (cacheDir) buildArgs.push('--cache-dir', cacheDir);
     if (verifyTiming) buildArgs.push('--verify-timing');
-    if (explicitOutput && storyboards.length === 1) buildArgs.push('--output', explicitOutput);
+    if (explicitOutput && storyboards.length === 1 && !formatSet.has('web')) buildArgs.push('--output', explicitOutput);
 
     const built = await runSlidevideo({ bin, args: buildArgs, cwd: rootDir, env: cliEnv });
     if (!built.ok) {
@@ -262,6 +271,7 @@ export async function runAction(env = process.env) {
       mp4_path: toWorkspaceRelative(outputRoot, artifacts.video),
       vtt_path: toWorkspaceRelative(outputRoot, artifacts.captions_vtt),
       srt_path: toWorkspaceRelative(outputRoot, artifacts.captions_srt),
+      ...(artifacts.web_dir ? { web_dir: toWorkspaceRelative(outputRoot, artifacts.web_dir) } : {}),
       warnings: built.json?.warnings ?? [],
       diff,
     });
@@ -282,6 +292,7 @@ export async function runAction(env = process.env) {
       mp4_path: entry.mp4_path ? resolve(outputRoot, entry.mp4_path) : undefined,
       vtt_path: entry.vtt_path ? resolve(outputRoot, entry.vtt_path) : undefined,
       srt_path: entry.srt_path ? resolve(outputRoot, entry.srt_path) : undefined,
+      web_dir: entry.web_dir ? resolve(outputRoot, entry.web_dir) : undefined,
     }));
     await stageArtifacts({ entries: resolvedEntries, artifactDir, reportPath });
   }
@@ -314,11 +325,12 @@ export async function runAction(env = process.env) {
     }
   }
 
-  const firstBuilt = entries.find((entry) => entry.mp4_path) ?? entries[0];
+  const firstBuilt = entries.find((entry) => entry.mp4_path || entry.web_dir) ?? entries[0];
   await writeGitHubOutputs(env.GITHUB_OUTPUT, {
     mp4_path: firstBuilt?.mp4_path ?? '',
     vtt_path: firstBuilt?.vtt_path ?? '',
     srt_path: firstBuilt?.srt_path ?? '',
+    web_dir: firstBuilt?.web_dir ?? '',
     run_dir: firstBuilt?.run_dir ?? toWorkspaceRelative(outputRoot, runDirBase),
     report_json: toWorkspaceRelative(outputRoot, reportPath),
     changed_storyboards: JSON.stringify(storyboards),

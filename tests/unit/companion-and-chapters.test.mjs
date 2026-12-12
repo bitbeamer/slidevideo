@@ -14,7 +14,7 @@ import {
 } from '../../dist/resource-extract.js';
 import { buildPlayerChapters, buildTranscriptBlocks } from '../../dist/captions.js';
 import { validateStoryboard } from '../../dist/storyboard.js';
-import { exportBundle } from '../../dist/export-bundle.js';
+import { buildWebBundle } from '../../dist/export-bundle.js';
 import { buildEmbedScript } from '../../dist/web-export-assets.js';
 
 test('extractMarkdownResources extracts safe links, terminal commands with prompt stripping, and code blocks', () => {
@@ -173,7 +173,7 @@ test('validateStoryboard rejects unsafe scenes[].resources link URLs', () => {
   );
 });
 
-test('exportBundle --web writes schema-valid chapters, copies companion-ui.js, and exposes embed attributes/events', async () => {
+test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and exposes embed attributes/events', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'sv-companion-export-'));
   try {
     const storyPath = join(dir, 'slidevideo.yaml');
@@ -195,7 +195,7 @@ test('exportBundle --web writes schema-valid chapters, copies companion-ui.js, a
       '      - { id: h1, type: hold, duration_ms: 1500 }',
     ].join('\n'), 'utf8');
 
-    const result = await exportBundle({ storyboard: storyPath, format: 'web', output: outDir, cache: false });
+    const result = await buildWebBundle({ storyboard: storyPath, output: outDir, cache: false });
     assert.equal(result.status, 'completed');
 
     const bundle = JSON.parse(await readFile(result.bundle, 'utf8'));

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { servePreview } from './preview/server.js';
 import { produce, type InspectInput } from './pipeline.js';
 import type { CaptionSelection } from './captions.js';
@@ -10,13 +11,17 @@ import { json } from './media.js';
 import type { FrameRate, RunManifest, Viewport } from './contracts.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath, userConfigFile } from './installation.js';
-import { withExecutables } from './executables.js';
+import { requireProviderAllowed, withExecutables } from './executables.js';
 import { setup, type SetupReadiness } from './setup.js';
 import { installSkill } from './skill-install.js';
 import { initStoryboard } from './init.js';
-import { exportBundle, type ExportFormat } from './export-bundle.js';
+import { buildWebBundle } from './export-bundle.js';
+import { resolvePlayTarget, resolveStoryboardTarget, serveWebBundle } from './play-target.js';
+import { generateSpeech, resolveSpeechCache } from './speech.js';
+import { loadStoryboard } from './storyboard.js';
+import { ttsAdapters } from './adapters/registry.js';
 import { notifyUpdate } from './update-check.js';
-const commands = ['inspect', 'validate', 'play', 'export', 'tts', 'resolve', 'record', 'assemble', 'build'];
+const commands = ['inspect', 'validate', 'dev', 'play', 'tts', 'resolve', 'record', 'assemble', 'build'];
 const documents = new Map([
   ['skill', 'skills/slidevideo/SKILL.md'],
   ['skill storyboard', 'skills/slidevideo/references/storyboard.md'],
@@ -79,19 +84,6 @@ or create a starter slidevideo.yaml from an existing Slidev, PowerPoint, or Play
 --json                              Print structured result as JSON.
 --quiet                             Suppress progress on stderr.
 `;
-const exportHelp = `slidevideo export --storyboard <file> [options]
-Export a static narrated playback bundle (default: slidev) or a self-contained embeddable web app (--web / --format web) without recording video.
-
---storyboard <file>                 Required storyboard file.
---web                               Shorthand for --format web (builds a standalone static web bundle with index.html and embed.js).
---format <slidev|web>               Export target format (default: slidev).
---output <directory>                Destination directory (default: public/slidevideo beside slides.md for slidev; slidevideo-web beside storyboard for web).
---cache-dir <dir>                   Speech cache directory (default: .slidevideo/speech beside storyboard).
---no-cache                          Disable speech cache reading and writing.
---width/--height <px>               Even target viewport size (default: 1920x1080).
---json                              Print structured result as JSON.
---quiet                             Suppress progress on stderr.
-`;
 function setupChecklist(report: SetupReadiness) {
   const labels: Record<string, string> = {
     ffmpeg: 'FFmpeg', ffprobe: 'ffprobe', browser: 'Chromium', python: 'Python environment',
@@ -130,7 +122,7 @@ try {
     storyboard: { type: 'string' }, deck: { type: 'string' }, format: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, fps: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, run: { type: 'string' }, 'cache-dir': { type: 'string' }, output: { type: 'string' }, captions: { type: 'string' }, export: { type: 'string' }, 'timeout-minutes': { type: 'string' },
     browser: { type: 'string' }, python: { type: 'string' }, ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     presentation: { type: 'string' }, provider: { type: 'string' }, 'voice-id': { type: 'string' }, voice: { type: 'string' }, force: { type: 'boolean' }, install: { type: 'boolean' }, project: { type: 'boolean' }, manual: { type: 'boolean' },
-    web: { type: 'boolean' },
+    web: { type: 'boolean' }, offline: { type: 'boolean' }, tts: { type: 'boolean' },
     json: { type: 'boolean' }, quiet: { type: 'boolean' }, resume: { type: 'boolean' }, 'no-cache': { type: 'boolean' }, 'verify-timing': { type: 'boolean' }, watermark: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
   }, allowPositionals: true });
   command = positionals[0] ?? 'help';
@@ -146,28 +138,30 @@ try {
     console.log(values.json ? JSON.stringify({ version: 1, package_version: version }) : version);
   }
   else if (values.help || command === 'help') {
-    const help = command === 'setup' ? setupHelp : command === 'skill' ? skillHelp : command === 'init' ? initHelp : command === 'export' ? exportHelp : `slidevideo <setup|init|inspect|validate|play|export|tts|resolve|record|assemble|build|skill>
+    const help = command === 'setup' ? setupHelp : command === 'skill' ? skillHelp : command === 'init' ? initHelp : `slidevideo <setup|init|inspect|validate|dev|build|play|tts|resolve|record|assemble|skill>
 
---storyboard <file>   Required for presentation commands except assemble; inspect and init accept --deck.
---deck <file>         Deck file (.md, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
---format <slidev|web> Export target format for export (default: slidev).
---web                 Shorthand for --format web on export (standalone static web app + embed.js).
+--storyboard <file>   Storyboard file (required for validate, tts, resolve, record; optional for dev [path], build [path], and inspect; assemble reads from --run).
+--deck <file>         Deck file (.md, .html, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
+--format <mp4|web|mp4,web>  Output format(s) for build (default: mp4; pass mp4,web to produce both in one pass).
+--web                 Shorthand for --format web on build (standalone static web bundle + embed.js).
+--offline             Use only the local bundled player.js on web builds (disables loading live player updates from slidevideo.dev).
 --width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
---fps <15|24|30|60>   Output frame rate for record, assemble, or build (default: 30).
---run <directory>     Run directory (default: runs/YYYYMMDD-HHmmss for build and tts; required for resolve, record, assemble, and build --resume).
---cache-dir <dir>     Speech cache directory for play, export, tts, or build (default: .slidevideo/speech beside storyboard).
---no-cache            Disable speech cache reading and writing for play, export, tts, or build.
---host <addr>         Bind address for play server (default: 127.0.0.1; use 0.0.0.0 for LAN access).
---port <number>       Local play server port (default: auto).
---output <file>       Output path: new final MP4 for assemble/build, storyboard path for init, or bundle directory for export.
---captions <vtt|srt|both|none>  Caption export (default: both for build/assemble with narration; optional for resolve).
---resume              Reuse intact build stages with matching inputs and mode.
---verify-timing       Opt in to decoded timing proof for build or record; assemble checks the recorded mode.
---watermark           Add a subtle slidevideo.dev corner watermark on assemble or build (disabled by default).
---export <file>       Optional resolved schedule export.
+--fps <15|24|30|60>   Output frame rate for record, assemble, or MP4 build (default: 30).
+--run <directory>     Run directory (default: runs/YYYYMMDD-HHmmss for MP4 build and tts; optional for build --web to write <run>/web; required for resolve, record, assemble, and build --resume).
+--cache-dir <dir>     Speech cache directory for dev, tts, or build (default: .slidevideo/speech beside storyboard).
+--no-cache            Disable speech cache reading and writing for dev, tts, or build.
+--host <addr>         Bind address for dev or play server (default: 127.0.0.1; use 0.0.0.0 for LAN access).
+--port <number>       Local dev or play server port (default: auto).
+--tts                 Synthesize missing narration segments before starting dev.
+--output <path>       Output path: final MP4 for assemble/build (--format mp4), web bundle directory for build --web (default: slidevideo-web beside storyboard), or starter/storyboard path for init.
+--captions <vtt|srt|both|none>  Caption export (default: both for MP4 build/assemble with narration; optional for resolve).
+--resume              Reuse intact MP4 build stages with matching inputs and mode.
+--verify-timing       Opt in to decoded timing proof for MP4 build or record; assemble checks the recorded mode.
+--watermark           Add a subtle slidevideo.dev corner watermark on assemble or MP4 build (disabled by default).
+--export <file>       Optional resolved schedule export for resolve or MP4 build.
 --timeout-minutes <min>  Stage timeout override in minutes; defaults scale with project duration.
 --browser/--python/--ffmpeg/--ffprobe <path>  Override a tool for this command.
---json                One JSON result on stdout (play reports its URL at readiness).
+--json                One JSON result on stdout (dev and play report their URL at readiness).
 --quiet               Suppress progress on stderr.
 --version             Package version.
 
@@ -176,8 +170,9 @@ init scaffolds the bundled Slidev starter project, or creates slidevideo.yaml fr
 Normal production leaves timing unevaluated and the video for user review.
 inspect lists slide targets, click counts, speaker notes, media IDs and annotation targets from --deck or --storyboard without recording.
 validate checks inputs without recording.
-play --storyboard <file> serves slides and annotations (with cached audio when available) with Play, Pause and Replay. Ctrl+C stops the server.
-export --storyboard <file> exports a static narrated playback bundle (public/slidevideo/) or standalone embeddable web app (--web) without recording video (see export --help).
+dev [path] serves a live authoring preview for a local directory (default .) or storyboard file with hot reload (R), cached or preview voiceover, and optional --tts synthesis. Ctrl+C stops the server.
+build [path] produces a narrated MP4 (default), a standalone static web bundle (--web / --format web), or both (--format mp4,web).
+play [path|url] serves a built web bundle locally (default ./slidevideo-web in .) or from a deployed https:// URL using the CLI's current player. Ctrl+C stops the server.
 skill displays or registers (--install) the bundled coding-agent skill; see skill --help for references and options.
 `;
     console.log(values.json ? JSON.stringify({ version: 1, command, help }) : help);
@@ -221,8 +216,8 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         ...(needsCd ? [`cd ${JSON.stringify(targetDir)}`] : []),
         'npm install -D @slidev/cli @slidev/theme-default',
         'slidevideo validate --storyboard slidevideo.yaml',
-        'slidevideo play --storyboard slidevideo.yaml',
-        'slidevideo build --storyboard slidevideo.yaml',
+        'slidevideo dev',
+        'slidevideo build',
       ];
       console.log(`Created starter project:\n  ${result.deck}\n  ${result.output}`);
       for (const warning of result.warnings) console.log(`Warning: ${warning}`);
@@ -230,10 +225,10 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     } else {
       console.log(`Created ${result.output} (${result.slides} slide${result.slides === 1 ? '' : 's'}, ${result.narrated_slides} narrated).`);
       for (const warning of result.warnings) console.log(`Warning: ${warning}`);
-      console.log(`Next steps:\n  slidevideo play --storyboard ${result.output}\n  slidevideo build --storyboard ${result.output}`);
+      console.log(`Next steps:\n  slidevideo dev --storyboard ${result.output}\n  slidevideo build --storyboard ${result.output}`);
     }
   } else if (command === 'setup') {
-    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'width', 'height', 'fps', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
+    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'tts', 'width', 'height', 'fps', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
     let initialChecklist: string | undefined;
     const report = await withExecutables(values, () => setup(values, current => {
       initialChecklist = setupChecklist(current);
@@ -278,9 +273,50 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     }
     if (report.status !== 'ready') process.exitCode = 3;
   } else {
-    requireCondition(commands.includes(command) && positionals.length === 1, 'COMMAND', 'Run slidevideo --help for available commands');
+    requireCondition(
+      commands.includes(command) && (['dev', 'play', 'build'].includes(command) ? positionals.length <= 2 : positionals.length === 1),
+      'COMMAND',
+      'Run slidevideo --help for available commands',
+    );
+    requireCondition(!values.tts || command === 'dev', 'OPTION', '--tts requires dev');
     requireCondition(!values.project, 'OPTION', '--project requires slidevideo skill --install');
     requireCondition(!['presentation', 'provider', 'voice-id', 'voice', 'force', 'install', 'manual'].some(key => key in values), 'OPTION', 'Presentation, provider, voice, force and install options require setup or init');
+    requireCondition(values.format === undefined || command === 'build', 'OPTION', '--format requires build');
+    requireCondition(!values.web || command === 'build', 'OPTION', '--web requires build');
+    let buildFormats = new Set<'mp4' | 'web'>([values.web ? 'web' : 'mp4']);
+    if (values.format !== undefined) {
+      const parts = values.format.split(',').map(part => part.trim().toLowerCase());
+      requireCondition(
+        parts.length > 0 && parts.every(part => part === 'mp4' || part === 'web'),
+        'OPTION',
+        '--format must be mp4, web, or mp4,web',
+      );
+      buildFormats = new Set(parts as Array<'mp4' | 'web'>);
+      requireCondition(!(values.web && !buildFormats.has('web')), 'OPTION', 'Cannot combine --web with --format mp4');
+    }
+    requireCondition(!values.offline || (command === 'build' && buildFormats.has('web')), 'OPTION', '--offline requires build --web or --format mp4,web');
+    const isWebOnlyBuild = command === 'build' && !buildFormats.has('mp4');
+    const isCombinedBuild = command === 'build' && buildFormats.has('mp4') && buildFormats.has('web');
+    if (isWebOnlyBuild) {
+      requireCondition(
+        values.fps === undefined
+          && values.captions === undefined
+          && !values.resume
+          && !values['verify-timing']
+          && !values.watermark
+          && values.export === undefined
+          && values['timeout-minutes'] === undefined,
+        'OPTION',
+        '--fps, --captions, --resume, --verify-timing, --watermark, --export, and --timeout-minutes require MP4 build',
+      );
+    }
+    if (isCombinedBuild) {
+      requireCondition(
+        values.output === undefined,
+        'OPTION',
+        'Cannot combine --output with --format mp4,web; pass --run <directory> to write <run>/final.mp4 and <run>/web',
+      );
+    }
     let timeout: number | undefined;
     if (values['timeout-minutes'] !== undefined) {
       const raw = values['timeout-minutes'].trim();
@@ -289,16 +325,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       timeout = Math.ceil(minutes * 60_000);
     }
     requireCondition(values.run === undefined || values.run.trim().length > 0, 'OPTION', '--run requires a directory path');
-    requireCondition(values.format === undefined || command === 'export', 'OPTION', '--format requires export');
-    requireCondition(!values.web || command === 'export', 'OPTION', '--web requires export');
-    let exportFormat: ExportFormat = values.web ? 'web' : 'slidev';
-    if (values.format !== undefined) {
-      const normalizedFormat = values.format.trim().toLowerCase();
-      requireCondition(normalizedFormat === 'slidev' || normalizedFormat === 'web', 'OPTION', '--format must be slidev or web');
-      requireCondition(!(values.web && normalizedFormat !== 'web'), 'OPTION', 'Cannot combine --web with --format slidev');
-      exportFormat = normalizedFormat;
-    }
-    requireCondition(!values.output || ['assemble', 'build', 'export'].includes(command), 'OPTION', '--output requires assemble, build or export');
+    requireCondition(!values.output || ['assemble', 'build'].includes(command), 'OPTION', '--output requires assemble or build');
     requireCondition(values.output === undefined || values.output.trim().length > 0, 'OPTION', '--output requires a path');
     requireCondition(values.captions === undefined || ['resolve', 'assemble', 'build'].includes(command), 'OPTION', '--captions requires resolve, assemble or build');
     let captions: CaptionSelection | undefined;
@@ -308,16 +335,17 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       captions = normalized;
     }
     requireCondition(!values.resume || command === 'build', 'OPTION', '--resume requires build');
-    requireCondition(values['cache-dir'] === undefined || ['tts', 'build', 'play', 'export'].includes(command), 'OPTION', '--cache-dir requires play, export, tts or build');
+    requireCondition(values['cache-dir'] === undefined || ['tts', 'build', 'dev'].includes(command), 'OPTION', '--cache-dir requires dev, tts or build');
     requireCondition(values['cache-dir'] === undefined || values['cache-dir'].trim().length > 0, 'OPTION', '--cache-dir requires a directory path');
-    requireCondition(!values['no-cache'] || ['tts', 'build', 'play', 'export'].includes(command), 'OPTION', '--no-cache requires play, export, tts or build');
+    requireCondition(!values['no-cache'] || ['tts', 'build', 'dev'].includes(command), 'OPTION', '--no-cache requires dev, tts or build');
     requireCondition(!(values['cache-dir'] !== undefined && values['no-cache']), 'OPTION', 'Cannot combine --cache-dir and --no-cache');
     requireCondition(!values.export || ['resolve', 'build'].includes(command), 'OPTION', '--export requires resolve or build');
     requireCondition(!values['verify-timing'] || ['record', 'assemble', 'build'].includes(command), 'OPTION', '--verify-timing requires record, assemble or build');
     requireCondition(!values.watermark || ['assemble', 'build'].includes(command), 'OPTION', '--watermark requires assemble or build');
-    requireCondition(values.port === undefined || command === 'play', 'OPTION', '--port requires play');
+    requireCondition(values.host === undefined || ['dev', 'play'].includes(command), 'OPTION', '--host requires dev or play');
+    requireCondition(values.port === undefined || ['dev', 'play'].includes(command), 'OPTION', '--port requires dev or play');
     requireCondition((values.width === undefined) === (values.height === undefined), 'OPTION', 'Pass --width and --height together');
-    requireCondition((values.width === undefined && values.height === undefined) || ['inspect', 'validate', 'play', 'export', 'record', 'assemble', 'build'].includes(command), 'OPTION', '--width and --height require inspect, validate, play, export, record, assemble or build');
+    requireCondition((values.width === undefined && values.height === undefined) || ['inspect', 'validate', 'dev', 'record', 'assemble', 'build'].includes(command), 'OPTION', '--width and --height require inspect, validate, dev, record, assemble or build');
     requireCondition(values.fps === undefined || ['record', 'assemble', 'build'].includes(command), 'OPTION', '--fps requires record, assemble or build');
     let viewport: Viewport | undefined;
     if (values.width !== undefined && values.height !== undefined) {
@@ -346,54 +374,129 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     } else {
       requireCondition(values.deck === undefined, 'OPTION', '--deck requires inspect');
     }
+    if (command === 'dev' || command === 'build') {
+      requireCondition(!(positionals[1] && values.storyboard), 'OPTION', `Pass either a positional path or --storyboard to ${command}, not both`);
+    }
+    if (command === 'play') {
+      requireCondition(values.storyboard === undefined, 'OPTION', 'play takes a built web bundle [path|url]; use slidevideo dev for storyboards');
+    }
     const cache: string | false | undefined = values['no-cache'] ? false : values['cache-dir'];
     await withExecutables(values, async () => {
       if (existsSync('.env')) process.loadEnvFile('.env');
-      if (command === 'play') {
-        requireCondition(values.storyboard, 'STORYBOARD_REQUIRED', 'play requires --storyboard');
-        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'play takes --storyboard, --cache-dir, --no-cache, --host, --port, --width and --height; Ctrl+C stops the server');
+      if (command === 'dev') {
+        const positionalTarget = positionals[1];
+        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'dev takes [path] or --storyboard, --cache-dir, --no-cache, --tts, --host, --port, --width and --height; Ctrl+C stops the server');
         const host = values.host ?? '127.0.0.1';
         const port = Number(values.port ?? 0);
         requireCondition(values.port === undefined || /^\d+$/.test(values.port) && Number.isInteger(port) && port <= 65535, 'PREVIEW_PORT', '--port must be between 0 and 65535');
-        await servePreview(values.storyboard, cache, port, viewport, (url, approximate, approximateCues) => {
-          previewReady = true;
-          if (values.json) {
-            console.log(JSON.stringify({ version: 1, command, status: 'ready', url, approximate, approximate_cues: approximateCues, timing_status: 'not_evaluated' }));
-          } else {
-            console.log(`Open ${url} to preview the storyboard. Press Ctrl+C to stop.`);
-            if (approximate.length) {
-              const cueNote = approximateCues.length
-                ? `; approximate phrase cues (not synthesized alignment): ${approximateCues.join(', ')}. Run tts or build for synthesized alignment.`
-                : '.';
-              console.log(`Estimated timing (150 words/min, uncached speech): ${approximate.join(', ')}${cueNote}`);
+        const progress = values.quiet ? undefined : (message: string) => { process.stderr.write(`[slidevideo] ${message}\n`); };
+        const targetStoryboard = values.storyboard
+          ? resolve(values.storyboard)
+          : resolveStoryboardTarget(positionalTarget);
+        let effectiveCache: string | false | undefined = cache;
+        let sessionTtsCache: string | undefined;
+        try {
+          if (values.tts) {
+            const story = await loadStoryboard(targetStoryboard);
+            if (story.voice) requireProviderAllowed(story.voice.provider);
+            for (const segment of story.narration) {
+              const voice = segment.voice ?? story.voice;
+              if (voice) requireProviderAllowed(voice.provider);
+            }
+            if (story.narration.length > 0) {
+              const ttsWorkDir = await mkdtemp(join(tmpdir(), 'slidevideo-dev-tts-'));
+              try {
+                let synthCache: string | undefined;
+                if (effectiveCache === false) {
+                  sessionTtsCache = await mkdtemp(join(tmpdir(), 'slidevideo-dev-session-cache-'));
+                  synthCache = sessionTtsCache;
+                } else {
+                  synthCache = resolveSpeechCache(targetStoryboard, effectiveCache);
+                }
+                await generateSpeech(story, ttsWorkDir, ttsAdapters, synthCache, progress);
+                if (sessionTtsCache) effectiveCache = sessionTtsCache;
+              } finally {
+                await rm(ttsWorkDir, { recursive: true, force: true });
+              }
             }
           }
-        }, host);
-      } else if (command === 'export') {
-        requireCondition(values.storyboard, 'STORYBOARD_REQUIRED', 'export requires --storyboard');
-        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'export takes --storyboard, --web, --format, --output, --cache-dir, --no-cache, --width and --height');
+          await servePreview(targetStoryboard, effectiveCache, port, viewport, (url, approximate, approximateCues) => {
+            previewReady = true;
+            if (values.json) {
+              console.log(JSON.stringify({ version: 1, command, status: 'ready', url, approximate, approximate_cues: approximateCues, timing_status: 'not_evaluated' }));
+            } else {
+              console.log(`Open ${url} to preview the storyboard. Press Ctrl+C to stop.`);
+              if (approximate.length) {
+                const cueNote = approximateCues.length
+                  ? `; approximate phrase cues (not synthesized alignment): ${approximateCues.join(', ')}. Run dev --tts or build for synthesized alignment.`
+                  : '.';
+                console.log(`Estimated timing (150 words/min, uncached speech): ${approximate.join(', ')}${cueNote}`);
+              }
+            }
+          }, host);
+        } finally {
+          if (sessionTtsCache) await rm(sessionTtsCache, { recursive: true, force: true });
+        }
+      } else if (command === 'play') {
+        const positionalTarget = positionals[1];
+        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'play takes [path|url], --host, and --port; Ctrl+C stops the server');
+        const host = values.host ?? '127.0.0.1';
+        const port = Number(values.port ?? 0);
+        requireCondition(values.port === undefined || /^\d+$/.test(values.port) && Number.isInteger(port) && port <= 65535, 'PREVIEW_PORT', '--port must be between 0 and 65535');
+        const resolvedTarget = resolvePlayTarget(positionalTarget);
+        if (resolvedTarget.kind === 'bundle') {
+          await serveWebBundle({ kind: 'local', rootDir: resolvedTarget.rootDir, bundlePath: resolvedTarget.bundlePath }, port, host, url => {
+            previewReady = true;
+            if (values.json) {
+              console.log(JSON.stringify({ version: 1, command, status: 'ready', mode: 'bundle', url, timing_status: 'not_evaluated' }));
+            } else {
+              console.log(`Open ${url} to play the built web bundle. Press Ctrl+C to stop.`);
+            }
+          });
+        } else {
+          await serveWebBundle({ kind: 'remote', baseUrl: resolvedTarget.baseUrl, bundleUrl: resolvedTarget.bundleUrl }, port, host, url => {
+            previewReady = true;
+            if (values.json) {
+              console.log(JSON.stringify({ version: 1, command, status: 'ready', mode: 'remote-bundle', source_url: resolvedTarget.baseUrl, url, timing_status: 'not_evaluated' }));
+            } else {
+              console.log(`Open ${url} to play ${resolvedTarget.baseUrl} with the local SlideVideo player. Press Ctrl+C to stop.`);
+            }
+          });
+        }
+      } else if (isWebOnlyBuild) {
+        const buildStoryboard = values.storyboard ?? resolveStoryboardTarget(positionals[1]);
         const progress = values.quiet ? undefined : (message: string) => { process.stderr.write(`[slidevideo] ${message}\n`); };
-        const result = await exportBundle({
-          storyboard: values.storyboard,
-          format: exportFormat,
-          output: values.output,
+        const webOutput = values.output ?? (values.run ? join(resolve(values.run), 'web') : undefined);
+        let webViewport = viewport;
+        if (!webViewport && values.run) {
+          try {
+            const savedRun = await json<RunManifest>(join(resolve(values.run), 'manifest.json'));
+            if (savedRun?.video?.width && savedRun?.video?.height) {
+              webViewport = { width: savedRun.video.width, height: savedRun.video.height };
+            }
+          } catch {}
+        }
+        const result = await buildWebBundle({
+          storyboard: buildStoryboard,
+          output: webOutput,
           cache,
-          viewport,
+          viewport: webViewport,
+          offline: Boolean(values.offline),
           progress,
         });
         if (values.json) {
           console.log(JSON.stringify(result));
         } else {
           const flowNote = result.flows ? `, ${result.flows} web flow${result.flows === 1 ? '' : 's'}` : '';
-          const label = result.format === 'web' ? 'standalone web bundle' : 'Slidev playback bundle';
-          console.log(`Exported ${label} to ${result.output_dir} (${result.scenes} scene${result.scenes === 1 ? '' : 's'}${flowNote}, ${result.audio_cues} audio cue${result.audio_cues === 1 ? '' : 's'}).`);
-          if (result.format === 'web' && result.index && result.embed_script) {
-            console.log(`  Entry: ${result.index}`);
-            console.log(`  Embed component: ${result.embed_script}`);
-          }
+          console.log(`Built web bundle at ${result.output_dir} (${result.scenes} scene${result.scenes === 1 ? '' : 's'}${flowNote}, ${result.audio_cues} audio cue${result.audio_cues === 1 ? '' : 's'}).`);
+          console.log(`  Entry: ${result.index}`);
+          console.log(`  Embed component: ${result.embed_script}`);
           for (const warning of result.warnings) console.log(`Warning: ${warning}`);
         }
       } else {
+        const targetStoryboard = command === 'build'
+          ? (values.storyboard ?? resolveStoryboardTarget(positionals[1]))
+          : values.storyboard;
         let operation = `${command} started`;
         let started = Date.now();
         const progress = values.quiet ? undefined : (message: string) => {
@@ -403,22 +506,81 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         progress?.(operation);
         const heartbeat = progress ? setInterval(() => process.stderr.write(`[slidevideo] ${operation} (${Math.floor((Date.now() - started) / 1000)}s elapsed)\n`), 5000) : undefined;
         try {
-          const result = await produce({ command, storyboard: values.storyboard, inspect: inspectInput, viewport, fps, run: values.run, cache, output: values.output, captions, export: values.export, resume: values.resume, verify_timing: values['verify-timing'], watermark: values.watermark, timeout_ms: timeout, progress, onRunResolved: directory => { runDirectory = directory; } });
-          progress?.(`${command} completed`);
-          const captionFiles = [result.artifacts.captions_vtt, result.artifacts.captions_srt].filter(Boolean);
-          const details = [
-            ...(result.run_dir ? [`run: ${result.run_dir}`] : []),
-            ...(captionFiles.length ? [`captions: ${captionFiles.join(', ')}`] : []),
-          ];
-          const suffix = details.length ? ` (${details.join('; ')})` : '';
-          const summary = result.artifacts.video
-            ? `${command} completed: ${result.artifacts.video}${suffix}`
-            : `${command} completed${suffix}`;
-          console.log(values.json || command === 'inspect' ? JSON.stringify(result) : summary);
+          let resolvedViewport: Viewport | undefined = viewport;
+          const result = await produce({
+            command,
+            storyboard: targetStoryboard,
+            inspect: inspectInput,
+            viewport,
+            fps,
+            run: values.run,
+            cache,
+            output: values.output,
+            captions,
+            export: values.export,
+            resume: values.resume,
+            verify_timing: values['verify-timing'],
+            watermark: values.watermark,
+            timeout_ms: timeout,
+            progress,
+            onRunResolved: directory => { runDirectory = directory; },
+            onVideoResolved: video => { resolvedViewport = { width: video.width, height: video.height }; },
+          });
+          if (isCombinedBuild) {
+            const webResult = await buildWebBundle({
+              storyboard: targetStoryboard!,
+              output: join(result.run_dir!, 'web'),
+              cache,
+              retainedSpeechManifest: result.artifacts.speech,
+              viewport: resolvedViewport,
+              offline: Boolean(values.offline),
+              progress,
+            });
+            progress?.(`${command} completed`);
+            const mergedWarnings = [...new Set([...result.warnings, ...webResult.warnings])];
+            const combined = {
+              ...result,
+              formats: ['mp4', 'web'] as const,
+              artifacts: {
+                ...result.artifacts,
+                web_dir: webResult.output_dir,
+                web_bundle: webResult.bundle,
+                web_index: webResult.index,
+                web_embed_script: webResult.embed_script,
+              },
+              web: webResult,
+              warnings: mergedWarnings,
+            };
+            if (values.json) {
+              console.log(JSON.stringify(combined));
+            } else {
+              const captionFiles = [result.artifacts.captions_vtt, result.artifacts.captions_srt].filter(Boolean);
+              const details = [
+                `web: ${webResult.output_dir}`,
+                ...(result.run_dir ? [`run: ${result.run_dir}`] : []),
+                ...(captionFiles.length ? [`captions: ${captionFiles.join(', ')}`] : []),
+              ];
+              console.log(`build completed: ${result.artifacts.video} (${details.join('; ')})`);
+            }
+          } else {
+            progress?.(`${command} completed`);
+            const captionFiles = [result.artifacts.captions_vtt, result.artifacts.captions_srt].filter(Boolean);
+            const details = [
+              ...(result.run_dir ? [`run: ${result.run_dir}`] : []),
+              ...(captionFiles.length ? [`captions: ${captionFiles.join(', ')}`] : []),
+            ];
+            const suffix = details.length ? ` (${details.join('; ')})` : '';
+            const summary = result.artifacts.video
+              ? `${command} completed: ${result.artifacts.video}${suffix}`
+              : `${command} completed${suffix}`;
+            console.log(values.json || command === 'inspect' ? JSON.stringify(result) : summary);
+          }
         } catch (error) {
           progress?.(`${command} failed`);
           throw error;
-        } finally { clearInterval(heartbeat); }
+        } finally {
+          clearInterval(heartbeat);
+        }
       }
     });
   }

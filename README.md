@@ -38,7 +38,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 | --- | --- |
 | **Presentations** | Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native PowerPoint (`.pptx` on Windows desktop) |
 | **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
-| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, interactive browser preview (`slidevideo play`), standalone static web bundles (`slidevideo export --web`) |
+| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, live authoring server (`slidevideo dev`), standalone static web bundles (`slidevideo build --web`, or `--format mp4,web` for both in one pass), local & remote bundle playback (`slidevideo play`) |
 | **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
 | **Voices** | Built-in **Edge TTS** (free, zero API key) or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
 | **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
@@ -68,14 +68,19 @@ mkdir my-video && cd my-video
 slidevideo init
 npm install -D @slidev/cli @slidev/theme-default
 slidevideo validate --storyboard slidevideo.yaml
-slidevideo play --storyboard slidevideo.yaml
-slidevideo build --storyboard slidevideo.yaml
+slidevideo dev
+slidevideo build
 ```
 
-To export a standalone, embeddable interactive web player instead of an MP4:
+Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
+
+To build a standalone, embeddable interactive web bundle (auto-updating its player UI from `slidevideo.dev/player/v1/` with offline fallback to `./player.js`, or `--offline` for 100% air-gapped local-only bundles), or both MP4 and web bundle in one command—and then play the built web bundle locally or from a deployed `https://` URL:
 
 ```sh
-slidevideo export --web --storyboard slidevideo.yaml --output dist-web
+slidevideo build --web
+slidevideo play
+slidevideo build --format mp4,web --run runs/release
+slidevideo play https://org.github.io/my-video/
 ```
 
 ### Example `slidevideo.yaml`

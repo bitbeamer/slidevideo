@@ -31,7 +31,7 @@ slidevideo validate --storyboard examples/reference/slidevideo-pptx.yaml --json
 slidevideo build --storyboard examples/reference/slidevideo-pptx.yaml --run runs/ref-pptx-001 --cache-dir examples/reference/fixtures/speech --json
 ```
 
-The baseline timeline resolves to `13688 ms` across three scenes, one phrase-cued slide cut, two sequential click reveals, one `2000 ms` embedded video play, one repeat visit to the first slide, four `highlight` annotations, and two frame-fixed `overlays`. Because `slidevideo play` rejects storyboards that declare `overlays`, test silent browser preview with a copy that omits `overlays`.
+The baseline timeline resolves to `13688 ms` across three scenes, one phrase-cued slide cut, two sequential click reveals, one `2000 ms` embedded video play, one repeat visit to the first slide, four `highlight` annotations, and two frame-fixed `overlays`. Preview the Slidev storyboard interactively before rendering an MP4 with `slidevideo dev --storyboard examples/reference/slidevideo.yaml`.
 
 ## Files
 

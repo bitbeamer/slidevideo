@@ -27,5 +27,5 @@ slidevideo build --storyboard examples/hands-on/slidevideo.yaml --run runs/hands
 To preview the storyboard interactively in a browser without rendering an MP4:
 
 ```sh
-slidevideo play --storyboard examples/hands-on/slidevideo.yaml
+slidevideo dev --storyboard examples/hands-on/slidevideo.yaml
 ```

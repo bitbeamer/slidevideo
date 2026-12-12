@@ -8,9 +8,13 @@ branding:
 
 inputs:
   mode:
-    description: "Execution mode: build, validate, or export."
+    description: "Execution mode: build or validate."
     required: false
     default: build
+  format:
+    description: "Output format(s) when mode is build: mp4, web, or mp4,web."
+    required: false
+    default: mp4
   storyboard:
     description: "Path (or comma/newline-separated paths) to slidevideo.yaml. Omit on pull_request events to auto-detect changed storyboards."
     required: false
@@ -80,7 +84,7 @@ inputs:
     required: false
     default: runs/ci
   output:
-    description: "Optional output MP4 file path (single-storyboard build) or export directory."
+    description: "Optional output MP4 file path (single-storyboard MP4 build) or web bundle directory (format: web)."
     required: false
     default: ""
   upload-artifact:
@@ -118,6 +122,9 @@ outputs:
   srt_path:
     description: "Path to the produced SRT caption file, if generated."
     value: ${{ steps.run.outputs.srt_path }}
+  web_dir:
+    description: "Path to the produced static web bundle directory, if generated."
+    value: ${{ steps.run.outputs.web_dir }}
   run_dir:
     description: "Path to the SlideVideo run directory."
     value: ${{ steps.run.outputs.run_dir }}
@@ -256,6 +263,7 @@ runs:
       shell: bash
       env:
         ACTION_MODE: ${{ inputs.mode }}
+        ACTION_FORMAT: ${{ inputs.format }}
         ACTION_STORYBOARD: ${{ inputs.storyboard }}
         ACTION_PR_DRAFT: ${{ inputs.pr-draft }}
         ACTION_WIDTH: ${{ inputs.width }}

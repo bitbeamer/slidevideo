@@ -532,3 +532,74 @@ process.exit(1);
     await rm(wsDir, { recursive: true, force: true });
   }
 });
+
+test('runAction with format: web stages the produced web bundle directory for artifact upload', async () => {
+  const wsDir = await mkdtemp(join(tmpdir(), 'sv-action-web-stage-'));
+  try {
+    await writeFile(join(wsDir, 'slidevideo.yaml'), 'version: 1\nscenes: []\n', 'utf8');
+    const fakeBin = join(wsDir, 'fake-slidevideo.mjs');
+    await writeFile(
+      fakeBin,
+      `#!/usr/bin/env node
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const idx = args.indexOf(name);
+  return idx >= 0 ? args[idx + 1] : undefined;
+};
+if (args[0] === 'validate') {
+  console.log(JSON.stringify({ version: 1, command: 'validate', status: 'completed', warnings: [] }));
+  process.exit(0);
+}
+if (args[0] === 'build' && args.includes('--web')) {
+  const runDir = resolve(flag('--run'));
+  const webDir = join(runDir, 'web');
+  mkdirSync(join(webDir, 'slidevideo'), { recursive: true });
+  writeFileSync(join(webDir, 'index.html'), '<!doctype html>');
+  writeFileSync(join(webDir, 'slidevideo', 'bundle.json'), '{"version":1}');
+  console.log(JSON.stringify({
+    version: 1,
+    command: 'build',
+    status: 'completed',
+    format: 'web',
+    output_dir: webDir,
+    bundle: join(webDir, 'slidevideo', 'bundle.json'),
+    index: join(webDir, 'index.html'),
+    warnings: [],
+  }));
+  process.exit(0);
+}
+process.exit(1);
+`,
+      'utf8',
+    );
+    await chmod(fakeBin, 0o755);
+
+    const outputFile = join(wsDir, 'github_output.txt');
+    const artifactDir = join(wsDir, 'staged-web');
+    await writeFile(outputFile, '', 'utf8');
+
+    const result = await runAction({
+      ...process.env,
+      GITHUB_WORKSPACE: wsDir,
+      ACTION_MODE: 'build',
+      ACTION_FORMAT: 'web',
+      ACTION_STORYBOARD: 'slidevideo.yaml',
+      ACTION_RUN_DIR: 'runs/ci',
+      ACTION_ARTIFACT_DIR: artifactDir,
+      ACTION_COMMENT_ON_PR: 'false',
+      ACTION_SLIDEVIDEO_BIN: fakeBin,
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_OUTPUT: outputFile,
+    });
+
+    assert.equal(result.status, 'completed');
+    const outputsText = await readFile(outputFile, 'utf8');
+    assert.match(outputsText, /^web_dir=runs\/ci\/web$/m);
+    assert.equal(await readFile(join(artifactDir, 'web', 'index.html'), 'utf8'), '<!doctype html>');
+    assert.equal(await readFile(join(artifactDir, 'web', 'slidevideo', 'bundle.json'), 'utf8'), '{"version":1}');
+  } finally {
+    await rm(wsDir, { recursive: true, force: true });
+  }
+});

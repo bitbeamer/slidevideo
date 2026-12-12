@@ -16,7 +16,7 @@ import { resolveSpeechCache, type VerifiedSpeechAudio } from '../speech.js';
 import { flowIdsInStoryboard, hasCardScenes, hasDiagramScenes, hasFlowScenes, hasSlideScenes, hasStandaloneMediaSchedule, isDiagramScene, projectDeckSchedule, projectFlowSchedule, projectFlowStoryboard } from '../standalone-media.js';
 import { renderDiagramSvgAndGeometry, validateDiagramFile } from '../adapters/diagram.js';
 import { BUNDLED_STAMP_FONTS, bundledFontPath } from '../stamp-fonts.js';
-import type { PlayerConfig, PreviewAudioCue, PreviewMediaSlice, PreviewScene, PreviewSession } from './contracts.js';
+import type { PlayerConfig, PreviewAudioCue, PreviewBrowserVoiceCue, PreviewMediaSlice, PreviewScene, PreviewSession } from './contracts.js';
 import { playerPage } from './view.js';
 
 function send(res: ServerResponse, status: number, contentType: string, body: string | Buffer) {
@@ -95,7 +95,14 @@ async function sendRangeFile(req: IncomingMessage, res: ServerResponse, filePath
   pipeStream(0, size - 1);
 }
 
-export async function servePreview(storyboard: string, cache: string | false | undefined, port: number, viewport: Viewport = defaultViewport, ready: (url: string, approximate: string[], approximateCues: string[]) => void, bindHost = '127.0.0.1') {
+export async function servePreview(
+  storyboard: string,
+  cache: string | false | undefined,
+  port: number,
+  viewport: Viewport = defaultViewport,
+  ready: (url: string, approximate: string[], approximateCues: string[]) => void,
+  bindHost = '127.0.0.1',
+) {
   let origin = '';
   let config: PlayerConfig | undefined;
   let session: PreviewSession | undefined;
@@ -244,14 +251,28 @@ export async function servePreview(storyboard: string, cache: string | false | u
       });
     }
     const audio: PreviewAudioCue[] = [];
+    const browserVoiceCues: PreviewBrowserVoiceCue[] = [];
+    const narrationById = new Map(story.narration.map(seg => [seg.id, seg.text]));
     for (const item of schedule.actions) {
-      if (item.action.type === 'speak' && verifiedAudio.has(item.action.segment)) {
-        audio.push({
-          segment: item.action.segment,
-          start_ms: item.start_ms,
-          end_ms: item.end_ms,
-          url: `/audio/${encodeURIComponent(item.action.segment)}?v=${nextRevision}`,
-        });
+      if (item.action.type === 'speak') {
+        if (verifiedAudio.has(item.action.segment)) {
+          audio.push({
+            segment: item.action.segment,
+            start_ms: item.start_ms,
+            end_ms: item.end_ms,
+            url: `/audio/${encodeURIComponent(item.action.segment)}?v=${nextRevision}`,
+          });
+        } else {
+          const text = narrationById.get(item.action.segment);
+          if (text) {
+            browserVoiceCues.push({
+              segment: item.action.segment,
+              start_ms: item.start_ms,
+              end_ms: item.end_ms,
+              text,
+            });
+          }
+        }
       }
     }
     const media: PreviewMediaSlice[] = [];
@@ -296,6 +317,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       chapters,
       captions,
       audio,
+      browserVoiceCues,
       media,
       standaloneAnnotations,
     };
@@ -439,6 +461,7 @@ export async function servePreview(storyboard: string, cache: string | false | u
       scenes: scenesWithDiagrams,
       chapters: prepared.chapters,
       audio: prepared.audio,
+      ...(prepared.browserVoiceCues.length ? { browser_voice_cues: prepared.browserVoiceCues } : {}),
       media: prepared.media,
       ...(Object.keys(nextFlows).length ? { flows: nextFlows } : {}),
       ...(prepared.standaloneAnnotations.length ? { standalone_annotations: prepared.standaloneAnnotations } : {}),
