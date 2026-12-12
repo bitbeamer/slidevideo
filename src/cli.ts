@@ -164,7 +164,7 @@ try {
 --captions <vtt|srt|both|none>  Caption export (default: both for build/assemble with narration; optional for resolve).
 --resume              Reuse intact build stages with matching inputs and mode.
 --verify-timing       Opt in to decoded timing proof for build or record; assemble checks the recorded mode.
---watermark           Add a subtle slidevideo.io corner watermark on assemble or build (disabled by default).
+--watermark           Add a subtle slidevideo.dev corner watermark on assemble or build (disabled by default).
 --export <file>       Optional resolved schedule export.
 --timeout-minutes <min>  Stage timeout override in minutes; defaults scale with project duration.
 --browser/--python/--ffmpeg/--ffprobe <path>  Override a tool for this command.

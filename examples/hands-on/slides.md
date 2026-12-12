@@ -47,7 +47,7 @@ windowBadge: Interactive
 
 # One prompt installs and verifies *your local setup.*
 
-Point your coding agent at `slidevideo.io/llms.txt`. It inspects your environment, asks for your speech provider, requests approval before installing the CLI, and verifies every dependency.
+Point your coding agent at `slidevideo.dev/llms.txt`. It inspects your environment, asks for your speech provider, requests approval before installing the CLI, and verifies every dependency.
 
 <SvCallout badge="Safe by design" style="margin-top: 14px;">
   The agent explains each command and asks for explicit approval before making changes.
@@ -57,7 +57,7 @@ Point your coding agent at `slidevideo.io/llms.txt`. It inspects your environmen
 
 <div style="font-family: var(--sv-font-mono, monospace); font-size: 12px; line-height: 1.5; color: #E2E8F0; display: flex; flex-direction: column; gap: 9px;">
   <div id="term-install-prompt" style="padding: 6px 8px; border-radius: 6px; background: rgba(216, 255, 105, 0.08); border-left: 3px solid #D8FF69;">
-    <span style="color: #D8FF69; font-weight: 700;">&gt;</span> Install and verify SlideVideo by following https://slidevideo.io/llms.txt
+    <span style="color: #D8FF69; font-weight: 700;">&gt;</span> Install and verify SlideVideo by following https://slidevideo.dev/llms.txt
   </div>
 
   <div v-click="1" id="term-install-probe" style="display: flex; flex-direction: column; gap: 3px;">
@@ -296,6 +296,6 @@ Iterate on feedback with cached speech and translate slides and narration togeth
 
 <SvCard id="card-start" pill="Get started" tone="lime" tag="llms.txt" title="Try the first prompt">
 
-Paste `Install and verify SlideVideo by following https://slidevideo.io/llms.txt` into your coding agent and build your first deck free.
+Paste `Install and verify SlideVideo by following https://slidevideo.dev/llms.txt` into your coding agent and build your first deck free.
 
 </SvCard>

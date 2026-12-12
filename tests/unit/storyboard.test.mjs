@@ -442,10 +442,10 @@ test('v1 schema cleanup: minimal storyboard, omitted defaults, locator occurrenc
     error => error?.code === 'SCHEMA',
   );
 
-  // 6. Schema $id uses slidevideo.io and definitions/$ref keep storyboard.v1.json compact
+  // 6. Schema $id uses slidevideo.dev and definitions/$ref keep storyboard.v1.json compact
   const schemaText = await readFile(resolve(process.cwd(), 'schemas/storyboard.v1.json'), 'utf8');
   const schema = JSON.parse(schemaText);
-  assert.equal(schema.$id, 'https://slidevideo.io/schemas/storyboard.v1.json');
+  assert.equal(schema.$id, 'https://slidevideo.dev/schemas/storyboard.v1.json');
   assert.ok(schema.definitions && Object.keys(schema.definitions).length >= 20);
   assert.ok(schemaText.length < 120_000, `Expected compact schema, got ${schemaText.length} bytes`);
 });

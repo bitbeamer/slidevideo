@@ -281,7 +281,7 @@ const artifacts = {
 for (const [name, schema] of Object.entries(artifacts)) {
   await writeFile(
     `schemas/${name}.v1.json`,
-    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://slidevideo.io/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
+    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://slidevideo.dev/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
   );
 }
 
@@ -304,7 +304,7 @@ const geometry = {
 };
 await writeFile(
   'schemas/annotation-geometry.v1.json',
-  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://slidevideo.io/schemas/annotation-geometry.v1.json', type: 'array', items: geometry}, null, 2) + '\n',
+  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://slidevideo.dev/schemas/annotation-geometry.v1.json', type: 'array', items: geometry}, null, 2) + '\n',
 );
 
 const keyframeFrame = object({at_ms: ms, src: string, sha256: string, beat: string, click: integer});
@@ -320,5 +320,5 @@ const keyframeFlow = object({
 }, ['version', 'flow', 'viewport', 'frames', 'cursor', 'annotation_geometry']);
 await writeFile(
   'schemas/keyframe-flow.v1.json',
-  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://slidevideo.io/schemas/keyframe-flow.v1.json', ...keyframeFlow}, null, 2) + '\n',
+  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://slidevideo.dev/schemas/keyframe-flow.v1.json', ...keyframeFlow}, null, 2) + '\n',
 );
