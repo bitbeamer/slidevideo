@@ -8,7 +8,7 @@ import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { injectStaticHtmlDeckBridge } from '../../dist/adapters/html-deck.js';
 import { buildWebBundle } from '../../dist/export-bundle.js';
-import { resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
+import { narrationTime, resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
 
 async function loadBundleValidator() {
   const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/player-bundle.v1.json'), 'utf8'));
@@ -405,4 +405,17 @@ test('buildWebBundle refuses source ancestors, unrelated directories, and existi
     else process.env.SLIDEVIDEO_PYTHON = prevPython;
     await rm(outerRoot, { recursive: true, force: true });
   }
+});
+
+test('web narration follows actual playback through startup, stalls and cue boundaries', () => {
+  const cue = { start_ms: 500, end_ms: 2500 };
+  const time = (elapsed, currentTime, flags = {}) => narrationTime(elapsed, cue, { currentTime, ...flags });
+  assert.equal(time(500, 0), 500);
+  assert.equal(time(500, 0.25), 750);
+  assert.equal(time(750, 0.25), 750);
+  assert.equal(time(750, 0.23), 750);
+  assert.equal(time(800, 1.94, { seeking: true }), 800);
+  assert.equal(time(2250, 1.99), 2490);
+  assert.equal(time(2490, 1.99, { ended: true }), 2500);
+  assert.equal(time(2490, 2.01), 2500);
 });

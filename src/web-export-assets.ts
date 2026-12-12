@@ -29,6 +29,17 @@ export function resolveScopedBundleUrl(rel: string, base: string): string {
   return resolved.toString();
 }
 
+// A media element already accounts for playback speed and output latency.
+// Advancing by the animation clock during speech can skip words on slow devices.
+export function narrationTime(
+  elapsedMs: number, cue: { start_ms: number; end_ms: number },
+  audio: Pick<HTMLAudioElement, 'currentTime' | 'ended' | 'seeking'>,
+): number {
+  if (audio.seeking) return elapsedMs;
+  if (audio.ended) return cue.end_ms;
+  return Math.max(elapsedMs, Math.min(cue.end_ms, cue.start_ms + audio.currentTime * 1000));
+}
+
 export function buildEmbedSnippets(viewport: Viewport): WebExportEmbedSnippets {
   const ratio = `${viewport.width} / ${viewport.height}`;
   const iframe = [
@@ -846,7 +857,9 @@ let lastChapterId = '';
 let brandingLogo = undefined;
 let lastBrandingScene = undefined;
 const flowManifests = new Map();
-const audioElements = new Map();
+const audioUrls = new Map();
+const narration = new Audio();
+let narrationCue = null;
 const failedAudio = new Set();
 const overlayNodes = new Map();
 let status = 'loading';
@@ -892,6 +905,7 @@ function formatTime(ms) {
 }
 
 ${resolveScopedBundleUrl.toString()}
+${narrationTime.toString()}
 
 function assetUrl(rel) {
   return resolveScopedBundleUrl(rel, bundleBase);
@@ -1104,79 +1118,53 @@ function cardEffectsAt(sceneId, ms) {
   return effects;
 }
 
-function syncAudio(playing) {
-  if (!bundle) return false;
-  if (!playing) {
+function syncAudio(playing, seekRequested = false) {
+  if (!bundle) return;
+  const cue = playing && !bufferingMedia
+    ? bundle.audio.find(item => elapsedMs >= item.start_ms && elapsedMs < item.end_ms)
+    : null;
+  if (!cue || failedAudio.has(cue.src)) {
     bufferingAudio = false;
-    for (const cue of bundle.audio) {
-      const el = audioElements.get(cue.src);
-      if (el && !el.paused) el.pause();
-    }
-    return false;
+    if (!narration.paused) narration.pause();
+    narrationCue = null;
+    return;
   }
-  if (bufferingMedia) {
-    for (const cue of bundle.audio) {
-      const el = audioElements.get(cue.src);
-      if (el && !el.paused) el.pause();
-    }
-    return true;
-  }
-  let needsBuffer = false;
-  for (const cue of bundle.audio) {
-    const active = elapsedMs >= cue.start_ms && elapsedMs < cue.end_ms;
-    if (active && !audioElements.has(cue.src) && !failedAudio.has(cue.src)) {
-      needsBuffer = true;
-      ensureAudioCue(cue.src)
-        .then(() => {
-          if (status === 'playing') {
-            syncAudio(true);
-            render();
-          }
-        })
-        .catch(() => {
-          failedAudio.add(cue.src);
-          if (status === 'playing') {
-            syncAudio(true);
-            render();
-          }
-        });
-    }
-  }
-  if (needsBuffer) {
+
+  const url = audioUrls.get(cue.src);
+  if (!url) {
     bufferingAudio = true;
-    for (const cue of bundle.audio) {
-      const el = audioElements.get(cue.src);
-      if (el && !el.paused) el.pause();
-    }
-    return true;
+    if (!narration.paused) narration.pause();
+    narrationCue = null;
+    ensureAudioCue(cue.src).catch(() => failedAudio.add(cue.src)).then(() => {
+      if (status === 'playing') syncAudio(true);
+    });
+    return;
   }
   if (bufferingAudio) {
     bufferingAudio = false;
     lastTick = performance.now();
   }
-  for (const cue of bundle.audio) {
-    const active = elapsedMs >= cue.start_ms && elapsedMs < cue.end_ms;
-    const el = audioElements.get(cue.src);
-    if (!el) continue;
-    el.muted = muted;
-    el.playbackRate = playbackRate;
-    if (active) {
-      const targetSec = Math.max(0, (elapsedMs - cue.start_ms) / 1000);
-      if (el.paused) {
-        if (Math.abs(el.currentTime - targetSec) > 0.15) el.currentTime = targetSec;
-        el.play().catch(() => {});
-      } else if (Math.abs(el.currentTime - targetSec) > 0.25) {
-        el.currentTime = targetSec;
-      }
-    } else if (!el.paused) {
-      el.pause();
-    }
+
+  // Reuse the element started by the user's play gesture across chapter changes.
+  const changed = narrationCue !== cue;
+  narrationCue = cue;
+  if (narration.src !== url) narration.src = url;
+  if (narration.muted !== muted) narration.muted = muted;
+  if (narration.playbackRate !== playbackRate) narration.playbackRate = playbackRate;
+  if (!changed && !seekRequested) return;
+  const target = (elapsedMs - cue.start_ms) / 1000;
+  if (narration.currentTime !== target) narration.currentTime = target;
+  if (narration.paused) {
+    narration.play().catch(error => {
+      if (narrationCue !== cue || error.name === 'AbortError') return;
+      narrationCue = null;
+      failedAudio.add(cue.src);
+    });
   }
-  return false;
 }
 
 function ensureAudioCue(src) {
-  if (audioElements.has(src)) return Promise.resolve(audioElements.get(src));
+  if (audioUrls.has(src)) return Promise.resolve(audioUrls.get(src));
   let pending = audioPromises.get(src);
   if (!pending) {
     pending = fetch(assetUrl(src))
@@ -1186,10 +1174,8 @@ function ensureAudioCue(src) {
       })
       .then(blob => {
         const blobUrl = URL.createObjectURL(blob);
-        const audio = new Audio(blobUrl);
-        audio.preload = 'auto';
-        audioElements.set(src, audio);
-        return audio;
+        audioUrls.set(src, blobUrl);
+        return blobUrl;
       })
       .catch(err => {
         audioPromises.delete(src);
@@ -1727,7 +1713,13 @@ function tick(now) {
   }
   const delta = Math.max(0, now - lastTick) * playbackRate;
   lastTick = now;
-  elapsedMs = Math.min(bundle.duration_ms, elapsedMs + delta);
+  if (narrationCue && !narration.error) {
+    elapsedMs = narrationTime(elapsedMs, narrationCue, narration);
+  } else {
+    // Stop at the next cue even when a delayed frame spans its opening syllables.
+    const next = bundle.audio.find(cue => cue.start_ms > elapsedMs);
+    elapsedMs = Math.min(next?.start_ms ?? bundle.duration_ms, elapsedMs + delta);
+  }
   if (elapsedMs >= bundle.duration_ms) {
     status = 'ended';
     bufferingAudio = false;
@@ -1776,7 +1768,8 @@ function seek(ms) {
   pendingDeckSeek = true;
   if (status === 'ended' && elapsedMs < bundle.duration_ms) status = 'paused';
   prefetchAround(elapsedMs);
-  syncAudio(status === 'playing');
+  lastTick = performance.now();
+  syncAudio(status === 'playing', true);
   render();
   postState(true);
 }
