@@ -1,9 +1,9 @@
 import { join, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, link, rm, copyFile, writeFile } from 'node:fs/promises';
-import { defaultVideoOutput, type CaptureMapping, type Schedule, type ScheduledAction, type SpeechAsset, type SpeechManifest, type VideoOutput, type VisualArtifact, type ProductionOptions } from './contracts.js';
-import { execute, executionScope, executionSignal, ffmpegFilterScriptFlags, hashFile, probe, decode, saveJson } from './media.js';
+import { lstat, mkdir, mkdtemp, link, rm, readFile, copyFile, writeFile } from 'node:fs/promises';
+import { defaultVideoOutput, type CaptureMapping, type Schedule, type ScheduledAction, type SpeechAsset, type SpeechManifest, type VideoOutput, type VisualArtifact, type ProductionOptions, type RunManifest } from './contracts.js';
+import { execute, executionScope, executionSignal, ffmpegFilterScriptFlags, hashFile, digest, probe, decode, saveJson } from './media.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { executable } from './executables.js';
 import { annotationApplications, verifyAnnotations } from './annotations.js';
@@ -11,7 +11,12 @@ import { brandingAtTime, brandingForScene, computeStageLayout, paintCard, paintS
 import { loadOverlayImage } from './overlay-assets.js';
 import { ensureStampFonts, measureStampText } from './stamp-fonts.js';
 import { needsSplicedAssembly, remapDeckVisualToFull, standaloneAnnotationGeometry, type DeckSceneWindow } from './standalone-media.js';
-type AssemblyOptions = ProductionOptions & { inputHashes?: Record<string, string>; onOutputReserved?: () => Promise<void> };
+type AssemblyOptions = ProductionOptions & {
+  inputHashes?: Record<string, string>;
+  onOutputReserved?: () => Promise<void>;
+  pending?: RunManifest['pending_assembly'];
+  onPrepared?: (record: NonNullable<RunManifest['pending_assembly']>) => Promise<void>;
+};
 
 const NARRATION_SAMPLE_RATE = 48000;
 const NARRATION_CHANNELS = 2;
@@ -298,9 +303,22 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
   const mapping = visual.origin?.mapping ?? (visual.timing.status === 'accepted' ? visual.timing.mapping : undefined);
   requireCondition(mapping && Object.values(mapping).every(Number.isFinite) && mapping.trim_start_ms >= 0 && mapping.trim_end_ms > mapping.trim_start_ms, 'CAPTURE_ORIGIN', 'Assembly requires a usable capture origin', 6);
   requireCondition(mapping.rate === 1, 'TIMING_RATE', 'Capture clock drift cannot be hidden by stretching narration', 6);
-  let exists = false;
-  try { await lstat(output); exists = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  requireCondition(!exists, 'OUTPUT_EXISTS', `Output already exists: ${output}`);
+  const reportPath = join(directory, 'report.json');
+  const existing = await lstat(output).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (existing) {
+    const pending = options.pending;
+    requireCondition(existing.isFile() && pending && await hashFile(output) === pending.output_sha256,
+      'OUTPUT_EXISTS', `Output already exists: ${output}`);
+    const bytes = await readFile(reportPath);
+    requireCondition(digest(bytes) === pending.report_sha256, 'ARTIFACT_CHANGED', 'Prepared assembly report changed');
+    const report = JSON.parse(bytes.toString());
+    requireCondition(report.output === output && report.watermark === Boolean(options.watermark),
+      'RUN_MODE_MISMATCH', 'Prepared output or watermark differs from this run');
+    return { report, outputSha256: pending.output_sha256 };
+  }
   await mkdir(dirname(output), { recursive: true }); await mkdir(directory, { recursive: true });
   const lock = `${output}.lock`;
   try { await mkdir(lock); }
@@ -520,10 +538,12 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
       }
       catch (error) { await copyFile(temporary, join(directory, 'failed-composite.mp4')); throw error; }
     }
+    const report = { version: 1, output, properties, watermark, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
+    await saveJson(reportPath, report);
+    await options.onPrepared?.({ output_sha256: outputSha256, report_sha256: await hashFile(reportPath) });
     try { await link(temporary, output); }
     catch (error) { requireCondition((error as NodeJS.ErrnoException).code !== 'EEXIST', 'OUTPUT_EXISTS', `Output already exists: ${output}`); throw error; }
-    const report = { version: 1, output, properties, watermark, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
-    await saveJson(join(directory, 'report.json'), report); return { report, outputSha256 };
+    return { report, outputSha256 };
   } finally {
     try { if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true }); }
     finally { await rm(lock, { recursive: true }); }

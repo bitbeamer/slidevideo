@@ -343,7 +343,7 @@ function buildBundleScenes(
         return {
           id: scene.id,
           kind: 'diagram' as const,
-          diagram: basename(scene.diagram),
+          diagram: scene.diagram,
           svg: exported?.svg ?? `diagrams/${safeFileSegment(scene.id)}.svg`,
           ...(scene.theme ? { theme: scene.theme } : {}),
           ...(exported?.annotation_geometry?.length ? { annotation_geometry: exported.annotation_geometry } : {}),
@@ -909,7 +909,14 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     }
 
     const bundleSchedule: Schedule = {
-      ...schedule,
+      version: schedule.version,
+      duration_ms: schedule.duration_ms,
+      actions: schedule.actions,
+      annotations: schedule.annotations,
+      camera: schedule.camera,
+      scenes: schedule.scenes?.map(scene => scene.kind === 'diagram'
+        ? { ...scene, diagram: basename(scene.diagram) }
+        : scene),
       media: schedule.media.map(item => ({ ...item, src: basename(item.src) })),
       ...(overlays.length ? { overlays } : {}),
       ...(bundleBranding ? { branding: bundleBranding } : {}),
@@ -945,7 +952,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
                 return {
                   id: scene.id,
                   kind: 'diagram' as const,
-                  diagram: basename(scene.diagram),
+                  diagram: scene.diagram,
                   svg: exported?.svg ?? `diagrams/${safeFileSegment(scene.id)}.svg`,
                   ...(scene.theme ? { theme: scene.theme } : {}),
                   ...(exported?.annotation_geometry?.length ? { annotation_geometry: exported.annotation_geometry } : {}),

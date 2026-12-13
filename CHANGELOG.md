@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep HTML and diagram transitions aligned with capture time when encoding slows down.
+- Stop FFmpeg when browser recording fails to start.
+- Keep shared speech audio and metadata consistent across concurrent builds.
+- Resume external caption exports without replacing edited files.
+- Keep local diagram paths out of published web bundles.
+- Preserve the active preview when a replacement diagram fails to render.
+- Recover a published MP4 after an interrupted assembly when its saved checksums match.
 - Isolate external diagrams and offer direct or local playback when a remote host blocks the web player.
 
 - Narrate slides with Gemini TTS using your own API key, voice and delivery style.

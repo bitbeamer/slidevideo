@@ -719,13 +719,13 @@ export async function executeHtmlDeckCapture(
 
     const outFile = join(directory, 'capture.mp4');
     progress?.(`Recording ${driver.adapterId} presentation`);
-    const screencast = await startCdpScreencast(page, outFile, options.output);
     const visualActions = schedule.actions
       .filter(a => a.action.type === 'slide' || a.action.type === 'reveal')
       .sort((a, b) => a.start_ms - b.start_ms);
 
+    const screencast = await startCdpScreencast(page, outFile, options.output);
     try {
-      const startTime = performance.now();
+      const startTime = screencast.startMs;
       let actionIdx = 0;
       let currentSlideIdx = initialSlideIndex;
       let currentClick = 0;

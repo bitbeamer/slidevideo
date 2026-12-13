@@ -1,4 +1,6 @@
-import { lstat, mkdir, writeFile } from 'node:fs/promises';
+import { digest, hashFile } from './media.js';
+import { randomUUID } from 'node:crypto';
+import { link, lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Alignment, PlayerChapter, PlayerChapterKind, PresentationInspection, Schedule, SpeechManifest, Storyboard, TranscriptBlock, TranscriptWord } from './contracts.js';
 import { requireCondition } from './errors.js';
@@ -433,26 +435,52 @@ export async function writeCaptions(
   selection: CaptionSelection,
   basePath: string,
   audioOriginMs = 0,
-  options?: { protectExisting?: boolean },
+  options?: {
+    protectExisting?: boolean;
+    owned?: Record<string, string>;
+    onPublished?: (path: string, hash: string) => Promise<void>;
+  },
 ): Promise<Partial<Record<CaptionFormat, string>>> {
   if (selection === 'none') return {};
   const formats: CaptionFormat[] = selection === 'both' ? ['vtt', 'srt'] : [selection];
-  if (options?.protectExisting) {
-    for (const format of formats) {
-      const destination = `${basePath}.${format}`;
-      let exists = false;
-      try { await lstat(destination); exists = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-      requireCondition(!exists, 'OUTPUT_EXISTS', `Caption output already exists: ${destination}`);
-    }
-  }
   const cues = buildCaptionCues(schedule, speech, audioOriginMs);
   const written: Partial<Record<CaptionFormat, string>> = {};
+  const pending = new Map<string, string>();
   for (const format of formats) {
     const destination = `${basePath}.${format}`;
-    await mkdir(dirname(destination), { recursive: true });
     const content = format === 'vtt' ? formatWebVtt(cues) : formatSrt(cues);
-    await writeFile(destination, content, 'utf8');
     written[format] = destination;
+    if (options?.protectExisting) {
+      const existing = await lstat(destination).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+        return undefined;
+      });
+      if (existing) {
+        const expected = options.owned?.[destination];
+        requireCondition(existing.isFile() && expected === digest(content) && await hashFile(destination) === expected,
+          'OUTPUT_EXISTS', `Caption output already exists: ${destination}`);
+        continue;
+      }
+    }
+    pending.set(destination, content);
+  }
+  for (const [destination, content] of pending) {
+    await mkdir(dirname(destination), { recursive: true });
+    if (!options?.protectExisting) {
+      await writeFile(destination, content, 'utf8');
+      continue;
+    }
+    const temporary = `${destination}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporary, content, { flag: 'wx' });
+      await link(temporary, destination);
+      await options.onPublished?.(destination, digest(content));
+    } catch (error) {
+      requireCondition((error as NodeJS.ErrnoException).code !== 'EEXIST', 'OUTPUT_EXISTS', `Caption output already exists: ${destination}`);
+      throw error;
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
   return written;
 }

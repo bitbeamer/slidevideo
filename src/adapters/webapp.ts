@@ -1,3 +1,4 @@
+import { captureFrames } from './cdp-recorder.js';
 import './browser-runtime.js';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from 'playwright';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -1188,71 +1189,19 @@ export class WebAppAdapter implements PresentationAdapter {
     });
     void encoderDone.catch(() => {});
 
-    const writeChunk = async (buffer: Buffer) => {
-      const stdin = encoder.stdin;
-      if (!stdin || stdin.destroyed || stdin.writableEnded) return;
-      if (!stdin.write(buffer)) {
-        await new Promise<void>(resolveDrain => {
-          const done = () => {
-            stdin.off('drain', done);
-            stdin.off('close', done);
-            stdin.off('error', done);
-            resolveDrain();
-          };
-          stdin.once('drain', done);
-          stdin.once('close', done);
-          stdin.once('error', done);
-        });
-      }
-    };
-
-    let screencastActive = true;
     let firstCaptureMs: number | undefined;
     let firstReceivedMs: number | undefined;
-    let lastFrame: Buffer | undefined;
-    let framesWritten = 0;
     let pausedWallMs = 0;
     let clampMaxElapsedMs: number | undefined;
-    let writeChain = Promise.resolve();
-
     this.cdp = await this.context!.newCDPSession(page);
-    this.cdp.on('Page.screencastFrame', (event: { data: string; metadata?: { timestamp?: number }; sessionId: number }) => {
-      const receivedMs = performance.now();
-      const captureMs = typeof event.metadata?.timestamp === 'number' && Number.isFinite(event.metadata.timestamp)
-        ? event.metadata.timestamp * 1000
-        : undefined;
-      writeChain = writeChain.then(async () => {
-        try {
-          if (!screencastActive) return;
-          const buffer = Buffer.from(event.data, 'base64');
-          if (firstReceivedMs === undefined) {
-            firstReceivedMs = receivedMs;
-            firstCaptureMs = captureMs;
-          }
-          const elapsedMs = firstCaptureMs !== undefined && captureMs !== undefined
-            ? Math.max(0, captureMs - firstCaptureMs - pausedWallMs)
-            : Math.max(0, receivedMs - firstReceivedMs - pausedWallMs);
-          if (clampMaxElapsedMs !== undefined && elapsedMs > clampMaxElapsedMs) {
-            lastFrame = buffer;
-            return;
-          }
-          const rawIndex = Math.round((elapsedMs * fps) / 1000);
-          if (framesWritten > 0 && rawIndex < framesWritten) {
-            lastFrame = buffer;
-            return;
-          }
-          if (lastFrame && rawIndex > framesWritten) {
-            const repeats = rawIndex - framesWritten;
-            for (let i = 0; i < repeats; i++) await writeChunk(lastFrame);
-            framesWritten = rawIndex;
-          }
-          await writeChunk(buffer);
-          lastFrame = buffer;
-          framesWritten++;
-        } finally {
-          await this.cdp?.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => {});
-        }
-      });
+    const frames = captureFrames(this.cdp, encoder.stdin, fps, (receivedMs, captureMs) => {
+      if (firstReceivedMs === undefined) {
+        firstReceivedMs = receivedMs;
+        firstCaptureMs = captureMs;
+      }
+      const elapsed = firstCaptureMs !== undefined && captureMs !== undefined
+        ? captureMs - firstCaptureMs : receivedMs - firstReceivedMs;
+      return Math.max(0, Math.min(elapsed - pausedWallMs, clampMaxElapsedMs ?? Infinity));
     });
     await this.cdp.send('Page.startScreencast', {
       format: 'jpeg',
@@ -1465,17 +1414,9 @@ export class WebAppAdapter implements PresentationAdapter {
     await waitUntilSchedule(this.schedule.duration_ms + 300);
 
     const captureEndMs = performance.now();
-    screencastActive = false;
-    await this.cdp?.send('Page.stopScreencast').catch(() => {});
-    await writeChain;
-    await this.cdp?.detach().catch(() => {});
+    const framesWritten = await frames.finish(captureEndMs - (firstReceivedMs ?? captureEndMs) - pausedWallMs, 1);
+    await this.cdp.detach().catch(() => {});
     this.cdp = undefined;
-    if (lastFrame && firstReceivedMs !== undefined) {
-      const totalTargetFrames = Math.max(framesWritten + 1, Math.round(((captureEndMs - firstReceivedMs - pausedWallMs) * fps) / 1000));
-      const tailFrames = totalTargetFrames - framesWritten;
-      for (let i = 0; i < tailFrames; i++) await writeChunk(lastFrame);
-      framesWritten += tailFrames;
-    }
     encoder.stdin?.end();
     await page.close();
     this.page = undefined;

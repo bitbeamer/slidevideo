@@ -106,6 +106,19 @@
       ],
       "additionalProperties": false
     },
+    "pending_assembly": {
+      "type": "object",
+      "properties": {
+        "output_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "report_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "required": ["output_sha256", "report_sha256"],
+      "additionalProperties": false
+    },
+    "captions": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
     "output": {
       "type": "string"
     }

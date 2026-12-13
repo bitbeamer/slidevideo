@@ -1,4 +1,5 @@
-import { mkdir, copyFile, readFile } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, link, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join, resolve, dirname } from 'node:path';
 import { Ajv } from 'ajv';
 import type { SpeechManifest, Storyboard, Narration, Voice, TtsAdapter, SpeechAsset, ProgressReporter } from './contracts.js';
@@ -210,10 +211,22 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
             const asset: SpeechAsset = { ...generated, key };
             await checkSpeech(asset, verified);
             if (cached) {
-              const cachedAudio = speechPath(resolve(cache!), key, asset.format);
-              await mkdir(resolve(cache!), { recursive: true });
-              await copyFile(asset.audio, cachedAudio);
-              await saveJson(cached, { ...asset, audio: `${key}.${asset.format}` });
+              const directory = dirname(cached);
+              const audio = `${asset.sha256}.${asset.format}`;
+              const destination = join(directory, audio);
+              const temporary = join(directory, randomUUID());
+              await mkdir(directory, { recursive: true });
+              try {
+                await copyFile(asset.audio, temporary);
+                try { await link(temporary, destination); }
+                catch (error) {
+                  if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+                  requireCondition(await hashFile(destination) === asset.sha256, 'SPEECH_INTEGRITY', `Invalid cached audio: ${audio}`);
+                }
+              } finally {
+                await rm(temporary, { force: true });
+              }
+              await saveJson(cached, { ...asset, audio });
             }
             return asset;
           });

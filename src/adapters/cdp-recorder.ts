@@ -1,113 +1,134 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import type { Page } from 'playwright';
+import { spawn } from 'node:child_process';
+import type { Writable } from 'node:stream';
+import type { CDPSession, Page } from 'playwright';
 import type { VideoOutput } from '../contracts.js';
 import { ProductionError } from '../errors.js';
 import { executable } from '../executables.js';
 import { executionSignal } from '../media.js';
 
-export type CdpScreencastSession = {
-  startMs: number;
-  stop(): Promise<void>;
-};
+type Capture = { data: string; metadata?: { timestamp?: number }; sessionId: number };
 
-export async function startCdpScreencast(page: Page, outputFile: string, video: VideoOutput): Promise<CdpScreencastSession> {
-  const signal = executionSignal();
-  signal?.throwIfAborted();
-  const cdp = await page.context().newCDPSession(page);
-  const ffmpeg = executable('ffmpeg');
-  const args = [
-    '-v', 'error', '-xerror', '-y',
-    '-f', 'image2pipe',
-    '-vcodec', 'png',
-    '-use_wallclock_as_timestamps', '1',
-    '-i', 'pipe:0',
-    '-vf', `fps=${video.fps},scale=${video.width}:${video.height}:flags=lanczos,setsar=1,format=yuv420p`,
-    '-c:v', 'libx264',
-    '-preset', 'fast',
-    '-crf', '18',
-    '-pix_fmt', 'yuv420p',
-    '-an',
-    outputFile,
-  ];
-  const child: ChildProcess = spawn(ffmpeg, args, {
-    stdio: ['pipe', 'ignore', 'pipe'],
-    signal,
-    killSignal: 'SIGKILL',
-    windowsHide: true,
-  });
-  let stderr = '';
-  child.stderr?.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
-  child.stdin?.on('error', () => {});
+// Chromium limits outstanding frames until acknowledged. Keep each acknowledgement
+// behind its write, including any repeated frames needed to bridge a static interval.
+export function captureFrames(cdp: CDPSession, stdin: Writable, fps: number,
+  elapsed: (receivedMs: number, captureMs?: number) => number | undefined) {
+  let count = 0;
+  let last: Buffer | undefined;
+  let chain = Promise.resolve();
+  let failure: unknown;
+  const onError = (error: Error) => { failure ??= error; };
+  stdin.on('error', onError);
 
-  const exitPromise = new Promise<void>((resolve, reject) => {
-    child.once('error', error => reject(new ProductionError('RECORDING', `FFmpeg screencast failed: ${error.message}`, 5)));
-    child.once('close', code => code === 0 ? resolve() : reject(new ProductionError('RECORDING', `FFmpeg screencast exited ${code}: ${stderr}`, 5)));
-  });
-  void exitPromise.catch(() => {});
+  async function write(buffer: Buffer) {
+    if (failure) throw failure;
+    await new Promise<void>((resolve, reject) => {
+      stdin.write(buffer, error => error ? reject(error) : resolve());
+    });
+    count++;
+  }
 
-  let stopped = false;
-  let lastFrame: Buffer | undefined;
-  let wroteFrame = false;
+  async function fill(target: number) {
+    while (last && count < target) await write(last);
+  }
 
-  const writePng = (buf: Buffer) => {
-    if (stopped || !child.stdin || child.stdin.destroyed || !child.stdin.writable) return;
-    child.stdin.write(buf);
-    wroteFrame = true;
-  };
-
-  cdp.on('Page.screencastFrame', async (params: { data: string; sessionId: number }) => {
-    try {
-      await cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
-      if (stopped) return;
-      const buf = Buffer.from(params.data, 'base64');
-      lastFrame = buf;
-      writePng(buf);
-    } catch {
-      // ignore after stop
-    }
-  });
-
-  await cdp.send('Page.startScreencast', {
-    format: 'png',
-    maxWidth: video.width,
-    maxHeight: video.height,
-    everyNthFrame: 1,
-  });
-
-  // Prime with an immediate screenshot so static pages have an opening frame at t=0
-  const opening = await page.screenshot({ type: 'png' });
-  const startMs = performance.now();
-  lastFrame = opening;
-  writePng(opening);
-
-  // Keep a lightweight heartbeat during static intervals so FFmpeg wallclock timestamps advance smoothly
-  const heartbeat = setInterval(() => {
-    if (!stopped && lastFrame) writePng(lastFrame);
-  }, Math.max(40, Math.round(1000 / Math.min(video.fps, 15))));
-
-  return {
-    startMs,
-    async stop() {
-      if (stopped) return;
-      stopped = true;
-      clearInterval(heartbeat);
+  function receive(event: Capture) {
+    const timestamp = event.metadata?.timestamp;
+    const time = elapsed(performance.now(), timestamp !== undefined && Number.isFinite(timestamp) ? timestamp * 1000 : undefined);
+    chain = chain.then(async () => {
       try {
-        const closing = await page.screenshot({ type: 'png' }).catch(() => lastFrame);
-        if (closing && child.stdin && !child.stdin.destroyed && child.stdin.writable) {
-          child.stdin.write(closing);
-          wroteFrame = true;
-        }
+        if (time === undefined || failure) return;
+        const frame = Buffer.from(event.data, 'base64');
+        const index = Math.round(time * fps / 1000);
+        await fill(index);
+        if (count <= index) await write(frame);
+        last = frame;
+      } catch (error) {
+        failure = error;
       } finally {
-        await cdp.send('Page.stopScreencast').catch(() => {});
-        await cdp.detach().catch(() => {});
-        if (!wroteFrame && lastFrame && child.stdin && !child.stdin.destroyed && child.stdin.writable) {
-          child.stdin.write(lastFrame);
-        }
-        if (child.stdin && !child.stdin.destroyed) {
-          child.stdin.end();
-        }
-        await exitPromise;
+        await cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => {});
       }
+    });
+  }
+  cdp.on('Page.screencastFrame', receive);
+  return {
+    async prime(opening: Buffer) {
+      last = opening;
+      await write(opening);
+    },
+    async finish(durationMs: number, minimumTail = 0) {
+      cdp.off('Page.screencastFrame', receive);
+      await cdp.send('Page.stopScreencast').catch(() => {});
+      await chain;
+      if (failure) throw failure;
+      await fill(Math.max(count + minimumTail, Math.round(durationMs * fps / 1000)));
+      return count;
     },
   };
+}
+
+export async function startCdpScreencast(page: Page, outputFile: string, video: VideoOutput) {
+  const signal = executionSignal();
+  signal?.throwIfAborted();
+  const ffmpeg = executable('ffmpeg');
+  const cdp = await page.context().newCDPSession(page);
+  let startMs: number | undefined;
+  let epochMs = 0;
+  let disposeEncoder: ((duration?: number) => Promise<void>) | undefined;
+
+  async function dispose(duration?: number) {
+    try {
+      if (disposeEncoder) await disposeEncoder(duration);
+      else await cdp.send('Page.stopScreencast').catch(() => {});
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+  }
+
+  try {
+    const child = spawn(ffmpeg, [
+      '-v', 'error', '-xerror', '-y',
+      '-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(video.fps), '-i', 'pipe:0',
+      '-vf', `scale=${video.width}:${video.height}:flags=lanczos,setsar=1,format=yuv420p`,
+      '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-an', outputFile,
+    ], { stdio: ['pipe', 'ignore', 'pipe'], signal, killSignal: 'SIGKILL', windowsHide: true });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    const closed = new Promise<number | null>(resolve => {
+      child.once('error', error => { stderr = error.message; });
+      child.once('close', resolve);
+    });
+    const frames = captureFrames(cdp, child.stdin, video.fps, (now, captured) => {
+      if (startMs === undefined) return undefined;
+      const elapsed = now - startMs;
+      const offset = captured === undefined ? elapsed : captured - epochMs;
+      return offset < 0 ? undefined : Math.min(offset, elapsed);
+    });
+    disposeEncoder = async duration => {
+      try {
+        await frames.finish(duration ?? 0);
+      } finally {
+        child.stdin.end();
+        if (duration === undefined) child.kill('SIGKILL');
+        const timeout = setTimeout(() => child.kill('SIGKILL'), 30_000);
+        const code = await closed;
+        clearTimeout(timeout);
+        if (duration !== undefined && code !== 0) throw new ProductionError('RECORDING', `FFmpeg screencast exited ${code}: ${stderr}`, 5);
+      }
+    };
+    await cdp.send('Page.startScreencast', {
+      format: 'png', maxWidth: video.width, maxHeight: video.height, everyNthFrame: 1,
+    });
+    await frames.prime(await page.screenshot({ type: 'png' }));
+    signal?.throwIfAborted();
+    epochMs = Date.now();
+    startMs = performance.now();
+    let stopping: Promise<void> | undefined;
+    return {
+      startMs, epochMs,
+      stop: () => stopping ??= dispose(performance.now() - startMs!),
+    };
+  } catch (error) {
+    await dispose().catch(() => {});
+    throw error;
+  }
 }

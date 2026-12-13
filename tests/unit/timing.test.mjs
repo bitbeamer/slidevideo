@@ -303,6 +303,18 @@ test('writeCaptions exports shifted WebVTT and SRT and enforces protectExisting'
       () => writeCaptions(schedule, speech, 'vtt', base, 250, { protectExisting: true }),
       error => error?.code === 'OUTPUT_EXISTS',
     );
+
+    const owned = {};
+    const options = { protectExisting: true, owned, onPublished: async (path, hash) => { owned[path] = hash; } };
+    const publish = () => writeCaptions(schedule, speech, 'both', join(dir, 'external'), 250, options);
+    const external = await publish();
+    assert.deepEqual(await publish(), external);
+    await rm(external.srt);
+    assert.deepEqual(await publish(), external);
+    assert.equal(await readFile(external.srt, 'utf8'), srt);
+    await writeFile(external.vtt, 'edited');
+    await assert.rejects(publish, { code: 'OUTPUT_EXISTS' });
+    assert.equal(await readFile(external.vtt, 'utf8'), 'edited');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -614,16 +626,26 @@ test('assemble splices standalone MP4 scenes with source audio and region annota
       timing: { version: 1, status: 'not_evaluated', target_ms: 100, uncertainty_ms: 0, mapping, checks: [], coverage: [], gaps: [] },
       provenance: { adapter: 'standalone-media', version: '1' },
     };
-    const { report } = await assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly'), outPath, {
+    let pending;
+    const publish = options => assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly'), outPath, {
       verify_timing: false,
       output: { width: 640, height: 360, fps: 30 },
+      onPrepared: async record => { pending = record; },
+      ...options,
     });
+    const { report } = await publish();
+    await assert.rejects(() => publish(), { code: 'OUTPUT_EXISTS' });
+    assert.deepEqual((await publish({ pending })).report, JSON.parse(JSON.stringify(report)));
     assert.equal(report.watermark, false);
     const props = await probe(outPath);
     assert.equal(props.width, 640);
     assert.equal(props.height, 360);
     assert.equal(props.has_audio, true);
     assert.ok(Math.abs(props.duration_ms - 1000) <= 100);
+
+    await writeFile(outPath, 'edited');
+    await assert.rejects(() => publish({ pending }), { code: 'OUTPUT_EXISTS' });
+    assert.equal(await readFile(outPath, 'utf8'), 'edited');
 
     const watermarkedPath = join(dir, 'final-watermarked.mp4');
     const { report: wmReport } = await assemble(schedule, { version: 1, assets: [] }, visual, join(dir, 'assembly-wm'), watermarkedPath, {
