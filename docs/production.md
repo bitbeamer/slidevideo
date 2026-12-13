@@ -54,7 +54,7 @@ In `slidevideo dev`, `slidevideo play`, a web bundle or an embed, press `?` for 
 - Open **Chapters** to browse slide thumbnails, titles and start times. Select a thumbnail or title to jump to that chapter.
 - Open **Transcript** to follow the narration or select a word to hear it again. Scroll independently and choose **Follow narrator** to resume automatic scrolling. Press `/` to search. Transcript searches also include commands and links.
 - Choose **Settings** for cinema mode, restart, theme and accent color. On phones, the same menu holds volume and speed. Native PowerPoint preview uses its own playback speed. A presentation with a branding logo also shows it in the desktop toolbar.
-- Use the fullscreen menu or press `F` for slides with the companion and `S` for slides alone. Embedded players need fullscreen permission from the host page. During playback, move the pointer, tap or press a key to reveal hidden controls.
+- Choose **Fullscreen with companion** (`F`) or **Slides-only fullscreen** (`S`) directly on the toolbar. Embedded players need fullscreen permission from the host page. During playback, move the pointer, tap or press a key to reveal hidden controls.
 
 When browser storage is available, the player remembers speed, volume, captions, companion visibility and appearance on the same origin. It saves the position separately for each presentation. Explicit URL parameters and embed options override saved preferences. A timestamp takes precedence over a chapter. Use `?t=0` to start at the beginning.
 

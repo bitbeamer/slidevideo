@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enter either fullscreen mode in one click and watch Slidev presentations without the extra Slidev toolbar.
+
 ## 1.1.1
 
 - Get specific errors for unsupported soundtrack presets, accent sounds and preset options before rendering.

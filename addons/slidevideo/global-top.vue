@@ -888,12 +888,12 @@ onUnmounted(() => {
   pausedStaticAnimations.clear()
   window.removeEventListener('message', handleStaticDeckStep)
   window.removeEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
-  document.body.classList.remove('slidevideo-preview')
+  document.body.classList.remove('slidevideo-managed')
 })
 onMounted(async () => {
+  if (enabled || window.parent !== window) document.body.classList.add('slidevideo-managed')
   if (enabled) Object.assign(window, { __slidevideo: { version: 1, state, prepare, play, apply, navigate, media, inspectTargets } })
   if (previewEnabled) {
-    document.body.classList.add('slidevideo-preview')
     try {
       const response = await fetch('/__slidevideo_preview')
       if (!response.ok) throw new Error('Preview configuration is unavailable')
@@ -931,7 +931,6 @@ onMounted(async () => {
     return
   }
   if (!enabled && window.parent !== window) {
-    document.body.classList.add('slidevideo-preview')
     window.addEventListener('message', handleStaticDeckStep)
     window.addEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
     if (!pendingStaticStep && !staticStepLoop) enqueueStaticDeckStep(1, 0)
@@ -946,6 +945,6 @@ onMounted(async () => {
 </template>
 
 <style>
-body.slidevideo-preview .slidev-nav-controls,
-body.slidevideo-preview .slidev-nav { display: none !important; }
+/* Slidev mounts its controls beside the slide content. Leave authored navigation inside slides alone. */
+body.slidevideo-managed #slide-container > #slide-content + div:has(> nav) { display: none !important; }
 </style>

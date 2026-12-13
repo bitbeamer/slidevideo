@@ -425,36 +425,27 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
     e.preventDefault();
     resize(byId('companion-host').offsetWidth + (e.key === 'ArrowLeft' ? 24 : -24));
   };
-  let menu: HTMLElement | undefined;
-  let trigger: HTMLElement | undefined;
+  const trigger = byId('settings');
+  const menu = byId('settings-menu');
+  trigger.setAttribute('aria-controls', menu.id);
+  trigger.setAttribute('aria-expanded', 'false');
   function close(focus = true) {
-    if (!menu) return;
+    if (menu.hidden) return;
     menu.hidden = true;
-    menu = undefined;
-    trigger?.setAttribute('aria-expanded', 'false');
-    if (focus) trigger?.focus();
+    trigger.setAttribute('aria-expanded', 'false');
+    if (focus) trigger.focus();
   }
-  for (const id of ['settings', 'fullscreen']) {
-    const toggle = byId(id);
-    const content = byId(id + '-menu');
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-controls', content.id);
-    toggle.onclick = () => {
-      const open = menu !== content;
-      close();
-      if (!open) return;
-      menu = content;
-      trigger = toggle;
-      content.hidden = false;
-      toggle.setAttribute('aria-expanded', 'true');
-      content.querySelector<HTMLElement>('button:not([hidden]),input,select')?.focus();
-    };
-  }
+  trigger.onclick = () => {
+    if (!menu.hidden) return close();
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    menu.querySelector<HTMLElement>('button:not([hidden]),input,select')?.focus();
+  };
   document.addEventListener('pointerdown', e => {
-    if (!menu?.contains(e.target as Node) && !trigger?.contains(e.target as Node)) close(false);
+    if (!menu.contains(e.target as Node) && !trigger.contains(e.target as Node)) close(false);
   });
-  document.addEventListener('click', e => {
-    if (menu?.contains(e.target as Node) && (e.target as HTMLElement).closest('button')) close();
+  menu.addEventListener('click', e => {
+    if ((e.target as HTMLElement).closest('button')) close();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   let panelBeforeCinema = false;
@@ -471,7 +462,7 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
     root.classList.remove('idle');
     clearTimeout(timer);
     if (playing) timer = window.setTimeout(() => {
-      if (!menu && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
+      if (menu.hidden && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
     }, 2800);
   }
   for (const event of ['pointermove','pointerdown','keydown','focusin','focusout','touchstart']) {
@@ -546,17 +537,16 @@ export function bindControls(controls: Controls) {
   const page = doc.documentElement;
   const current = () => doc.fullscreenElement || doc.webkitFullscreenElement;
   const supported = doc.fullscreenEnabled || doc.webkitFullscreenEnabled;
-  document.getElementById('fullscreen')!.hidden = !supported;
   function refresh() {
     for (const [button, target] of [[controls.full, page], [controls.slides, controls.stage]] as const) {
       if (!button) continue;
       button.hidden = !supported;
       const active = current() === target;
-      button.classList.toggle('sv-btn-on', active);
+      button.classList.toggle('alternate', active);
       button.setAttribute('aria-pressed', String(active));
-      button.title = target === page ? (active ? 'Exit fullscreen (F)' : 'Fullscreen player & companion (F)')
+      button.title = target === page ? (active ? 'Exit fullscreen (F)' : 'Fullscreen with companion (F)')
         : (active ? 'Exit slides-only fullscreen (S)' : 'Slides-only fullscreen (S)');
-      button.textContent = active ? 'Exit fullscreen' : target === page ? 'Slides and companion (F)' : 'Slides only (S)';
+      button.setAttribute('aria-label', button.title);
     }
   }
   async function fullscreen(target: HTMLElement & { webkitRequestFullscreen?(): void }) {
