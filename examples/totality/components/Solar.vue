@@ -8,12 +8,12 @@ defineProps({ phase: String })
       <div class="streamers" />
       <div class="glow" />
       <div class="photosphere" />
-      <div class="moon" />
+      <div class="moon lunar" />
       <div class="bead" />
     </div>
     <div class="corona-label">
       <div class="serif">Corona</div>
-      <small>Outer atmosphere</small>
+      <span class="definition">Outer atmosphere</span>
     </div>
   </div>
 </template>
@@ -24,7 +24,7 @@ defineProps({ phase: String })
   position:absolute; width:245px; height:245px;
   top:48%; left:50%; transform:translate(-50%,-50%);
 }
-.opening .sun { width:390px; height:390px; left:83%; top:49% }
+.credit .sun { width:750px; height:750px; top:125% }
 .sun > div { position:absolute; inset:0; border-radius:50% }
 .sun .streamers {
   inset:-74%; opacity:.045;
@@ -36,12 +36,14 @@ defineProps({ phase: String })
   background:radial-gradient(circle closest-side,#fffab2 29%,#ffa72eb0 33%,#ff812836 46%,#ff842100 89%);
 }
 .moon {
-  background:#03060a url('/moon.png') 9.86% 50% / 453.33% auto no-repeat;
   width:102%; height:102%; margin:-1%;
   transform:translateX(-73%);
   box-shadow:inset 0 0 3px #162334;
 }
-.opening .moon { transform:translateX(-81%) }
+.credit .moon { transform:translateX(0) }
+.credit .glow { opacity:0 }
+.credit .streamers { opacity:1 }
+.credit .bead { inset:16% auto auto 83%; opacity:1 }
 .covered .moon,.corona .moon { transform:translateX(0) }
 .covered .moon { transition:transform 3.5s cubic-bezier(.33,.05,.54,1) }
 .covered .glow,.corona .glow { opacity:0 }
@@ -57,6 +59,7 @@ defineProps({ phase: String })
 @keyframes glint { 0%,100% { opacity:0 } 55% { opacity:1 } }
 .corona-label { position:absolute; top:40%; left:72%; opacity:0; }
 .corona-label .serif { font-size:62px }
+.definition { display:inline-block; margin-top:16px; font-size:19px; color:#ffddab }
 .corona .corona-label { opacity:1; transition:opacity .8s }
 .return .moon { transform:translateX(23%); transition:transform 3s ease-in-out }
 .return .bead { animation:glint 1.3s .12s both }

@@ -43,12 +43,39 @@ scenes:
   - id: alignment
     title: A shadow on Earth
     slide: alignment
+    resources:
+      snippets:
+        - label: Highlight a spoken word
+          language: yaml
+          code: |
+            - id: name-moon
+              scene: alignment
+              effect: highlight
+              target: { type: text, text: Moon }
+              follow: { segment: orbit, phrase: Moon, mode: words, linger_ms: 360 }
     actions:
       - { id: explain, type: speak, segment: orbit }
       - { id: hold-shadow, type: hold, duration_ms: 600 }
   - id: path
     title: The path of totality
     slide: path
+    resources:
+      snippets:
+        - label: Trace the shadow
+          language: yaml
+          code: |
+            - id: trace
+              scene: path
+              effect: laser
+              target:
+                type: path
+                points:
+                  - { x: 0.04, y: 0.672 }
+                  - { x: 0.149, y: 0.544 }
+                  - { x: 0.262, y: 0.427 }
+                  - { x: 0.378, y: 0.32 }
+                  - { x: 0.498, y: 0.224 }
+              follow: { segment: track, phrase: traces a narrow path, mode: phrase }
     actions:
       - { id: compare, type: speak, segment: track }
       - { id: hold-path, type: hold, duration_ms: 450 }
@@ -56,6 +83,13 @@ scenes:
     title: Totality and the corona
     slide: eclipse
     resources:
+      snippets:
+        - label: Start the crossing on “the Moon”
+          language: yaml
+          code: |
+            - id: eclipse
+              at: { segment: shadow, phrase: the Moon, boundary: start }
+              action: { type: reveal, click: 1, duration_ms: 3500 }
       links:
         - { label: Types of eclipses from NASA, url: 'https://science.nasa.gov/eclipses/types/' }
     actions:
@@ -67,25 +101,109 @@ scenes:
       - { id: sunrise, type: speak, segment: end }
       - { id: fade, type: hold, duration_ms: 1750 }
 
+  - id: close
+    title: Made with SlideVideo
+    slide: close
+    resources:
+      links:
+        - { label: Make a narrated film, url: 'https://slidevideo.dev/' }
+        - { label: SlideVideo on GitHub, url: 'https://github.com/bitbeamer/slidevideo' }
+    actions:
+      - { id: credit, type: hold, duration_ms: 2850 }
+
 cues:
-  - id: align
-    at: { segment: orbit, phrase: the Moon, boundary: start }
-    action: { type: reveal, click: 1, duration_ms: 1800 }
+  - id: opening-glide
+    at: { segment: opening, phrase: For a few minutes, boundary: start }
+    action:
+      type: camera
+      target: { type: region, x: 0.06, y: 0.03, width: 0.88, height: 0.88 }
+      scale: 1.07
+      transition_ms: 4700
+      easing: ease-in-out
   - id: cast
     at: { segment: orbit, phrase: casts a shadow, boundary: start }
-    action: { type: reveal, click: 2, duration_ms: 1400 }
-  - id: band
-    at: { segment: track, phrase: narrow path, boundary: start }
-    action: { type: reveal, click: 1, duration_ms: 1400 }
+    action: { type: reveal, click: 1, duration_ms: 550 }
+  - id: approach-earth
+    at: { segment: orbit, phrase: shadow, boundary: start }
+    action:
+      type: camera
+      target: { type: region, x: 0.39, y: 0.13, width: 0.6, height: 0.6 }
+      max_scale: 1.48
+      transition_ms: 2150
+      easing: ease-in-out
   - id: crescent
     at: { segment: track, phrase: outside, boundary: start }
-    action: { type: reveal, click: 2, duration_ms: 900 }
+    action: { type: reveal, click: 1, duration_ms: 550 }
   - id: eclipse
     at: { segment: shadow, phrase: the Moon, boundary: start }
     action: { type: reveal, click: 1, duration_ms: 3500 }
   - id: halo
-    at: { segment: light, phrase: corona, boundary: start }
+    at: { segment: light, phrase: pale halo, boundary: start }
     action: { type: reveal, click: 2, duration_ms: 800 }
   - id: return
     at: { segment: end, phrase: daylight, boundary: start }
     action: { type: reveal, click: 3, duration_ms: 1800 }
+
+annotations:
+  - id: name-moon
+    scene: alignment
+    effect: highlight
+    target: { type: text, text: Moon }
+    follow: { segment: orbit, phrase: Moon, mode: words, linger_ms: 360 }
+    appearance: &gold
+      color: '#ffb444'
+      opacity: 0.36
+      padding: { x: 0.006, y: 0.003 }
+      bottom_border: { color: '#ffd493', opacity: 0.95, height: 0.004 }
+  - id: name-sun
+    scene: alignment
+    effect: highlight
+    target: { type: text, text: Sun }
+    follow: { segment: orbit, phrase: Sun, mode: words, linger_ms: 200 }
+    appearance: *gold
+  - id: name-earth
+    scene: alignment
+    effect: highlight
+    target: { type: text, text: Earth }
+    follow: { segment: orbit, phrase: Earth, mode: words, linger_ms: 300 }
+    appearance: *gold
+  - id: trace
+    scene: path
+    effect: laser
+    target:
+      type: path
+      points:
+        - { x: 0.04, y: 0.672 }
+        - { x: 0.149, y: 0.544 }
+        - { x: 0.262, y: 0.427 }
+        - { x: 0.378, y: 0.32 }
+        - { x: 0.498, y: 0.224 }
+    follow: { segment: track, phrase: traces a narrow path, mode: phrase }
+    appearance: { color: '#ff9c36', radius: 0.009, glow: 0.025, trail_ms: 480, interpolation: smooth }
+    motion: { type: fade, in_ms: 160, out_ms: 240 }
+  - id: track-words
+    scene: path
+    effect: highlight
+    target: { type: text, text: narrow path }
+    follow: { segment: track, phrase: narrow path, mode: words, linger_ms: 400 }
+    appearance: *gold
+  - id: partial
+    scene: path
+    effect: spotlight
+    target: { type: region, x: 0.594, y: 0.44, width: 0.37, height: 0.25 }
+    follow: { segment: track, phrase: crescent of sunlight, mode: phrase, linger_ms: 480 }
+    appearance: { color: '#040912', opacity: 0.62, radius: 0.105, softness: 0.08 }
+    motion: { type: fade, in_ms: 350, out_ms: 350 }
+  - id: corona-line
+    scene: totality
+    effect: underline
+    target: { type: text, text: Corona }
+    follow: { segment: light, phrase: corona, mode: phrase, linger_ms: 750 }
+    appearance: { color: '#ffd493', width: 0.005, offset: 0.002 }
+    motion: { type: wipe, in_ms: 410, out_ms: 210 }
+  - id: definition
+    scene: totality
+    effect: highlight
+    target: { type: text, text: Outer atmosphere }
+    follow: { segment: light, phrase: outer atmosphere, mode: words, linger_ms: 460 }
+    appearance: *gold
