@@ -418,7 +418,29 @@ const definitions = {
   }, ['id', 'src', 'box', 'opacity']),
 };
 
+const gainDb = {type: 'number', minimum: -96, maximum: 24};
+const fadeMs = {type: 'integer', minimum: 0, maximum: 2147483647};
 const storyboard = object({
+  soundtrack: {
+    ...object({
+      src: {type: 'string', minLength: 1},
+      loop: {type: 'boolean'},
+      procedural: object({
+        preset: {const: 'ambient'},
+        seed: {type: 'integer', minimum: 0, maximum: 4294967295},
+        accents: {type: 'array', uniqueItems: true, items: object({cue: id, sound: {const: 'bell'}})},
+      }, ['preset']),
+      volume_db: gainDb,
+      fade_in_ms: fadeMs,
+      fade_out_ms: fadeMs,
+    }, []),
+    oneOf: [{required: ['src']}, {required: ['procedural']}],
+    dependencies: {loop: ['src']},
+  },
+  mix: object({
+    narration_db: gainDb,
+    limiter: {type: 'number', minimum: 0.0625, maximum: 1},
+  }, []),
   version: {const: 1},
   deck: {type: 'string', minLength: 1},
   voice: ref('Voice'),

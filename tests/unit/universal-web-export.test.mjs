@@ -423,3 +423,43 @@ test('web narration follows actual playback through startup, stalls and cue boun
   assert.equal(time(2490, 1.99, { ended: true }), 2500);
   assert.equal(time(2490, 2.01), 2500);
 });
+
+test('web music is separate from narration and cached by score timing', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sv-score-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const storyboard = join(dir, 'story.yaml');
+  const cache = join(dir, 'cache');
+  const output = join(dir, 'web');
+  const build = async (title, duration, seed = 73) => {
+    await writeFile(storyboard, `version: 1
+soundtrack:
+  procedural: { preset: ambient, seed: ${seed} }
+  volume_db: -20
+scenes:
+  - id: first
+    card: { layout: title, title: ${title} }
+    duration_ms: ${duration}
+  - id: second
+    card: { layout: outro, title: End }
+    duration_ms: 450
+`);
+    const result = await buildWebBundle({ storyboard, cache, output });
+    return JSON.parse(await readFile(result.bundle, 'utf8'));
+  };
+  const first = await build('Opening', 350);
+  const validate = await loadBundleValidator();
+  assert.ok(validate(first), JSON.stringify(validate.errors));
+  assert.deepEqual(first.audio, []);
+  assert.equal(first.soundtrack.duration_ms, 800);
+  assert.equal(first.soundtrack.volume, 0.1);
+  assert.match(first.soundtrack.src, /^audio\/music-[a-f0-9]+\.m4a$/);
+  assert.ok(existsSync(join(output, 'slidevideo', first.soundtrack.src)));
+  const cached = await readdir(join(cache, 'soundtrack'));
+  const changedText = await build('Welcome', 350);
+  assert.deepEqual(changedText.soundtrack, first.soundtrack);
+  assert.deepEqual(await readdir(join(cache, 'soundtrack')), cached);
+  const retimed = await build('Welcome', 550);
+  assert.equal(retimed.soundtrack.duration_ms, 1000);
+  assert.notEqual(retimed.soundtrack.src, first.soundtrack.src);
+  assert.notEqual((await build('Welcome', 550, 74)).soundtrack.src, retimed.soundtrack.src);
+});

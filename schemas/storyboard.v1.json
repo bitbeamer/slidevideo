@@ -3373,6 +3373,106 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "soundtrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "src": {
+          "type": "string",
+          "minLength": 1
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "procedural": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preset": {
+              "const": "ambient"
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "accents": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "cue": {
+                    "$ref": "#/definitions/StableId"
+                  },
+                  "sound": {
+                    "const": "bell"
+                  }
+                },
+                "required": [
+                  "cue",
+                  "sound"
+                ]
+              }
+            }
+          },
+          "required": [
+            "preset"
+          ]
+        },
+        "volume_db": {
+          "type": "number",
+          "minimum": -96,
+          "maximum": 24
+        },
+        "fade_in_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "fade_out_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [],
+      "oneOf": [
+        {
+          "required": [
+            "src"
+          ]
+        },
+        {
+          "required": [
+            "procedural"
+          ]
+        }
+      ],
+      "dependencies": {
+        "loop": [
+          "src"
+        ]
+      }
+    },
+    "mix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "narration_db": {
+          "type": "number",
+          "minimum": -96,
+          "maximum": 24
+        },
+        "limiter": {
+          "type": "number",
+          "minimum": 0.0625,
+          "maximum": 1
+        }
+      },
+      "required": []
+    },
     "version": {
       "const": 1
     },

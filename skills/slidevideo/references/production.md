@@ -52,6 +52,8 @@ Inspect geometry observations, `assembly/annotations-applied.json`, and `assembl
 
 Speech reuse depends on the segment text, provider, voice, options and adapter version. `tts`, `build`, and `dev` default to `.slidevideo/speech` beside the storyboard so unchanged audio and alignment are reused automatically across runs, including paid Gemini and ElevenLabs narration. Pass `--cache-dir <directory>` to use a different cache location or `--no-cache` to disable cache reading and writing.
 
+With a [soundtrack](storyboard.md#soundtracks), the CLI also caches music under `soundtrack/` in the selected cache. A new line of narration reuses the score if the scene boundaries, accent times, total duration and generator settings stay the same. Web builds with music use the bundled player automatically.
+
 After feedback changes the storyboard, choose a new run and reuse compatible speech through the cache. `build --resume` is for unchanged inputs and intact completed stages. It cannot apply an edited storyboard to an old run. An occupied destination does not bind a fresh assembly attempt. Retry `assemble` with another output filename and the same retained capture. Never overwrite failed recording evidence. Follow an explicit user cleanup request separately from production.
 
 Keep authored intent, actual alignment, resolved timing, observed execution and decoded-frame evidence separate. Do not estimate word timings from text length, edit generated alignment or stretch narration to hide drift. Capture follows timing resolved from the exact speech and media.

@@ -9,7 +9,8 @@ import { DIAGRAM_CAPABILITIES, diagramInspectionEntry, inspectDiagramScene, reco
 import { validateSources, generateSpeech, resolveSpeechCache, type VerifiedSpeech } from './speech.js';
 import { resolveTiming } from './timing.js';
 import { Run, createDefaultRunDirectory, filesIn } from './run.js';
-import { json, saveJson, execute, executionScope } from './media.js';
+import { scoreVersion, validateMusicFile } from './soundtrack.js';
+import { digest, json, saveJson, execute, executionScope } from './media.js';
 import { assemble, checkMp4Quality, type Mp4Quality } from './assembly.js';
 import { writeCaptions, type CaptionSelection } from './captions.js';
 import { stampFontInputFiles } from './stamp-fonts.js';
@@ -179,7 +180,10 @@ export async function produce(options: Options) {
     const flowFiles = [...flowInspections.values()].flatMap(item => item.files);
     const flowEnvVars = declaredFlowEnvVars(story);
     const brandingLogo = story.branding?.logo;
+    const musicFile = story.soundtrack && 'src' in story.soundtrack ? story.soundtrack.src : undefined;
+    if (musicFile) await validateMusicFile(musicFile);
     const inputs = [
+      ...(musicFile ? [musicFile] : []),
       ...recordings,
       ...inspection.files,
       ...flowFiles,
@@ -234,7 +238,10 @@ export async function produce(options: Options) {
     try { await mkdir(lock); } catch { lock = undefined; throw new ProductionError('RUN_LOCKED', 'Another invocation owns this run, or an interrupted process left .lock.'); }
     const fingerprints = await fingerprint(source, inputs, flowEnvVars);
     if (options.command === 'build' || options.command === 'record') await validateOverlayAssets(fingerprints.inputs);
-    run = await Run.open(directory, source, fingerprints.inputs, fingerprints.input_hash);
+    const generator = story.soundtrack && 'procedural' in story.soundtrack ? scoreVersion : undefined;
+    const inputHash = generator ? digest(JSON.stringify([fingerprints.input_hash, generator])) : fingerprints.input_hash;
+    run = await Run.open(directory, source, fingerprints.inputs, inputHash);
+    if (generator) run.manifest.versions.soundtrack = generator;
     result.run_id = run.manifest.run_id;
     const recordedMode = run.manifest.verify_timing ?? (run.manifest.stages.record ? true : undefined);
     const recordedVideo = run.manifest.video;
@@ -439,7 +446,8 @@ export async function produce(options: Options) {
           requireCondition(!run!.manifest.output || run!.manifest.output === output, 'OUTPUT_MISMATCH', 'Run is bound to a different output path');
           try {
             const { outputSha256 } = await assemble(schedule!, await json<SpeechManifest>(speechPath), await json<VisualArtifact>(visualPath), join(directory, 'assembly'), output, {
-              ...production, quality: options.quality, inputHashes: run!.manifest.inputs,
+              soundtrackCache: resolveSpeechCache(source, options.cache),
+              ...production, soundtrack: story.soundtrack, mix: story.mix, quality: options.quality, inputHashes: run!.manifest.inputs,
               pending: run!.manifest.output === output ? run!.manifest.pending_assembly : undefined,
               onPrepared: async record => {
                 run!.manifest.pending_assembly = record;

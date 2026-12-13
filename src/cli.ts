@@ -149,13 +149,13 @@ try {
 --deck <file>         Deck file (.md, .html, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
 --format <mp4|web|mp4,web>  Output format(s) for build (default: mp4; pass mp4,web to produce both in one pass).
 --web                 Shorthand for --format web on build (standalone static web bundle + embed.js).
---offline             Use only the local bundled player.js on web builds (disables loading live player updates from slidevideo.dev).
+--offline             Use the bundled player without live updates (automatic with a soundtrack).
 --width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
 --quality <standard|high>  MP4 encoding for build or assemble. Standard uses CRF 18 (default), high uses CRF 14.
 --fps <15|24|30|60>   Output frame rate for record, assemble, or MP4 build (default: 30).
 --run <directory>     Run directory (default: runs/YYYYMMDD-HHmmss for MP4 build and tts; optional for build --web to write <run>/web; required for resolve, record, assemble, and build --resume).
---cache-dir <dir>     Speech cache directory for dev, tts, or build (default: .slidevideo/speech beside storyboard).
---no-cache            Disable speech cache reading and writing for dev, tts, or build.
+--cache-dir <dir>     Speech and soundtrack cache for dev, tts, or build (default: .slidevideo/speech beside storyboard).
+--no-cache            Disable speech and soundtrack caching for dev, tts, or build.
 --host <addr>         Bind address for dev or play server (default: 127.0.0.1; use 0.0.0.0 for LAN access).
 --port <number>       Local dev or play server port (default: auto).
 --tts                 Synthesize missing narration segments before starting dev.

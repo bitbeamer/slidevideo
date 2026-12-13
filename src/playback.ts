@@ -1,4 +1,4 @@
-import type { KeyframeFlowManifest } from './contracts.js';
+import type { KeyframeFlowManifest, PlayerBundle } from './contracts.js';
 
 export type PlaybackStatus = 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
 type Interval = { start_ms: number; end_ms: number };
@@ -54,6 +54,44 @@ export function createPlayback(adapter: PlaybackAdapter) {
   const audio = new Audio();
   const clamp = (ms: number) => Math.min(adapter.duration, Math.max(0, Number(ms) || 0));
 
+  let music: HTMLAudioElement | undefined;
+  let musicEnd = 0;
+  let musicVolume = 1;
+  let musicMuted = false;
+  let checkMusicAt = 0;
+
+  function updateMusicVolume() {
+    if (!music) return;
+    music.volume = audio.volume * musicVolume;
+    music.muted = muted || musicMuted;
+  }
+
+  function syncMusic(seek = false) {
+    if (!music || music.error) return;
+    const running = status === 'playing' && !held && !pending && elapsedMs < musicEnd;
+    if (!running && !music.paused) music.pause();
+    const target = Math.min(elapsedMs, musicEnd) / 1000;
+    const now = performance.now();
+    if (seek || (running && music.paused)) {
+      music.currentTime = target;
+      checkMusicAt = now + 500;
+    } else if (running && !music.seeking && now >= checkMusicAt) {
+      // Time-stretching sustained chords causes audible warble. Only recover from large stalls.
+      if (Math.abs(target - music.currentTime) > .8 * rate) music.currentTime = target;
+      checkMusicAt = now + 500;
+    }
+    if (running && music.paused && !music.ended) {
+      music.playbackRate = rate;
+      void music.play().catch(error => {
+        if (error.name === 'NotAllowedError' && status === 'playing') {
+          blocked = true;
+          report('paused', elapsedMs);
+          adapter.onPlaybackBlocked();
+        }
+      });
+    }
+  }
+
   function silence() {
     if (active) attempt++;
     pending = active = undefined;
@@ -83,10 +121,27 @@ export function createPlayback(adapter: PlaybackAdapter) {
   }
 
   function sync(seek = false) {
+    syncNarration(seek);
+    syncMusic(seek);
+  }
+
+  function syncNarration(seek: boolean) {
     const running = status === 'playing' && !held;
     const cue = running ? activeAt(adapter.cues, elapsedMs) : undefined;
     adapter.browserVoice?.(running && !muted && !cue ? elapsedMs : undefined, seek);
-    if (!cue || failed.has(cue.src)) return silence();
+    if (!cue || failed.has(cue.src)) {
+      // Let the browser open the next clip during the gap, before a slide change can delay it.
+      const next = music && running && active && !cue
+        ? adapter.cues.find(item => item.start_ms > elapsedMs)
+        : undefined;
+      silence();
+      if (next) {
+        const source = adapter.source(next.src);
+        if (typeof source === 'string') audio.src = source;
+        else void source.catch(() => {});
+      }
+      return;
+    }
     if (pending === cue) return;
     if (active === cue && !seek) return;
     if (active !== cue) silence();
@@ -98,6 +153,7 @@ export function createPlayback(adapter: PlaybackAdapter) {
       pending = undefined;
       previous = performance.now();
       start(cue, url);
+      syncMusic(true);
     }).catch(() => {
       if (pending !== cue) return;
       pending = undefined;
@@ -116,7 +172,12 @@ export function createPlayback(adapter: PlaybackAdapter) {
     if (!pending) {
       if (adapter.externalClock) elapsedMs = clamp(elapsedMs + delta);
       else if (active && !audio.error) elapsedMs = narrationTime(elapsedMs, active, audio);
-      else elapsedMs = advanceTime(elapsedMs, delta, adapter.cues, adapter.duration);
+      else {
+        // Use the continuous track to absorb narration startup latency during silent intervals.
+        const musicDelta = music && !music.paused && !music.seeking && !music.error
+          ? music.currentTime * 1000 - elapsedMs : 0;
+        elapsedMs = advanceTime(elapsedMs, Math.max(delta, musicDelta), adapter.cues, adapter.duration);
+      }
       if (!adapter.externalClock && elapsedMs >= adapter.duration) status = 'ended';
       sync();
       adapter.frame();
@@ -161,8 +222,24 @@ export function createPlayback(adapter: PlaybackAdapter) {
     setVolume(value: number) { audio.volume = value; },
     get muted() { return muted; },
     get rate() { return rate; },
-    setMuted(value: boolean) { muted = audio.muted = value; sync(); },
-    setRate(value: number) { rate = audio.playbackRate = value; },
+    setMuted(value: boolean) { muted = audio.muted = value; updateMusicVolume(); sync(); },
+    setRate(value: number) {
+      rate = audio.playbackRate = value;
+      if (music) {
+        music.playbackRate = value;
+        checkMusicAt = performance.now() + 500;
+      }
+    },
+    setSoundtrack(track: NonNullable<PlayerBundle['soundtrack']>) {
+      music?.pause();
+      music = new Audio(track.src);
+      musicEnd = track.duration_ms;
+      musicVolume = track.volume;
+      audio.addEventListener('volumechange', updateMusicVolume);
+      updateMusicVolume();
+    },
+    setMusicVolume(value: number) { musicVolume = value; updateMusicVolume(); },
+    setMusicMuted(value: boolean) { musicMuted = value; updateMusicVolume(); },
     report, hold,
     // Wait for the embedded slide to confirm the new position before starting sound.
     prepare(state: PlaybackStatus, ms: number) { position(state, ms, true); },

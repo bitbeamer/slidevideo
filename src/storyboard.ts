@@ -41,6 +41,16 @@ export function validateStoryboard(data: unknown, file: string): Storyboard {
   }
   data.cues = data.cues ?? [];
   data.annotations = data.annotations ?? [];
+  if (data.soundtrack) {
+    if ('src' in data.soundtrack) {
+      data.soundtrack.src = resolve(dirname(file), data.soundtrack.src);
+    } else {
+      const cues = new Set(data.cues.map(cue => cue.id));
+      for (const accent of data.soundtrack.procedural.accents ?? []) {
+        requireCondition(cues.has(accent.cue), 'SOUNDTRACK_CUE', `Unknown soundtrack cue ${accent.cue}`);
+      }
+    }
+  }
   for (const scene of data.scenes) {
     scene.actions = scene.actions ?? [];
     for (const action of scene.actions) normalizeActionDefaults(action);

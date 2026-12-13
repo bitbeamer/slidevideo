@@ -8,6 +8,7 @@ import { resolveTiming } from '../../dist/timing.js';
 import { writeCaptions } from '../../dist/captions.js';
 import { projectDeckSchedule } from '../../dist/standalone-media.js';
 import { assemble } from '../../dist/assembly.js';
+import { prepareSoundtrack } from '../../dist/soundtrack.js';
 import { probe } from '../../dist/media.js';
 
 let fixtureDir;
@@ -786,4 +787,36 @@ test('resolveTiming resolves MediaCue overlay boundaries and scenes[].branding.f
   assert.equal(schedule.overlays[0].visible[0].start_ms, 200);
   assert.equal(schedule.overlays[0].visible[0].end_ms, 1000);
   assert.equal(schedule.branding?.scenes[0].font, 'mono');
+});
+
+test('ambient PCM repeats exactly and bells move with the resolved phrase', async () => {
+  const { asset, verified } = speechFixture('voice', 'the moon appears');
+  async function render(intro, seed = 73, accents = [{ cue: 'eclipse', sound: 'bell' }]) {
+    const soundtrack = { procedural: { preset: 'ambient', seed, accents } };
+    const story = baseStory({
+      soundtrack,
+      narration: [{ id: 'voice', text: asset.transcript.original }],
+      scenes: [
+        { id: 'first', slide: 'intro', actions: [{ id: 'wait', type: 'hold', duration_ms: intro }] },
+        { id: 'second', slide: 'sky', actions: [{ id: 'say', type: 'speak', segment: 'voice' }] },
+      ],
+      cues: [{ id: 'eclipse', at: { segment: 'voice', phrase: 'moon', boundary: 'start', offset_ms: 0 },
+        action: { type: 'reveal', click: 1, duration_ms: 100 } }],
+    });
+    const schedule = await resolveTiming(story, { version: 1, assets: [asset] }, verified);
+    const music = await prepareSoundtrack(soundtrack, schedule, fixtureDir);
+    const pcm = await readFile(music.args.at(-1));
+    assert.equal(pcm.length, (intro + asset.duration_ms) * 48 * 8);
+    return pcm;
+  }
+  const original = await render(400);
+  assert.ok(original.equals(await render(400)));
+  assert.ok(!original.equals(await render(400, 74)));
+  for (const intro of [400, 950]) {
+    const bells = intro === 400 ? original : await render(intro);
+    const bed = await render(intro, 73, []);
+    const onset = (intro + 300) * 48 * 8;
+    assert.ok(bells.subarray(0, onset).equals(bed.subarray(0, onset)));
+    assert.ok(!bells.subarray(onset, onset + 480).equals(bed.subarray(onset, onset + 480)));
+  }
 });
