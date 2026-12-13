@@ -6,6 +6,8 @@ const paths = {
   panel: 'M3 4h18v16H3zM14 4v16M17 8h1m-1 4h1',
   captions: 'M2 5h20v14H2zM10 10H7v4h3m7-4h-3v4h3',
   full: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  fullPanel: 'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M14 4v16M17.5 9v6',
+  exitFull: 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5',
   settings: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 5h4v4h-4zM14 15h4v4h-4z',
 };
 
@@ -38,7 +40,8 @@ export function viewerBar(dev: boolean) {
     ${button('cc-btn', 'Captions', 'captions')}
     ${button('tr-btn', 'Companion', 'panel')}
     ${button('settings', 'Settings', 'settings')}
-    ${button('fullscreen', 'Fullscreen', 'full')}
+    ${button('fs-btn', 'Fullscreen with companion (F)', 'fullPanel', 'exitFull')}
+    ${button('fs-stage-btn', 'Slides-only fullscreen (S)', 'full', 'exitFull')}
   </div>
   <div id="settings-menu" class="viewer-menu" hidden>
     <div id="compact-tools" hidden><label id="volume-small">Volume</label><label id="speed-small">Speed</label></div>
@@ -48,10 +51,6 @@ export function viewerBar(dev: boolean) {
     <label>Theme <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
     <label>Accent <input type="color" id="accent" value="#adedd6"></label>
     ${dev ? '' : '<button id="share-btn">Copy timestamped link</button><a id="source-pill" target="_blank" rel="noopener noreferrer" hidden></a>'}
-  </div>
-  <div id="fullscreen-menu" class="viewer-menu" hidden>
-    <button id="fs-stage-btn">Slides only (S)</button>
-    <button id="fs-btn">Slides and companion (F)</button>
   </div>
   <dialog id="guide" aria-labelledby="guide-title"><strong id="guide-title">Keyboard shortcuts</strong>
     <p>Space · Play or pause<br>← / → · Skip 5 seconds<br>[ / ] · Previous or next chapter<br>M · Mute<br>C · Captions<br>T · Companion<br>/ · Search<br>F · Fullscreen with companion<br>S · Slides only${dev ? '<br>R · Reload' : ''}<br>? · Shortcuts<br>Esc · Close</p>
@@ -133,7 +132,11 @@ body :focus-visible { outline:3px solid currentColor; outline-offset:-3px }
 }
 @media (max-width:720px) {
   #bar :is(#prev-ch-btn,#next-ch-btn,#chapter-pill) { display:none }
-  #time-label { max-width:calc(100vw - 280px); margin-left:6px }
+  #time-label { max-width:calc(100vw - 324px); margin-left:6px }
   #footer #bar #play-btn { width:44px }
+}
+@media (max-width:410px) {
+  #footer #bar button { min-width:38px; padding:0 6px }
+  #time-label { max-width:calc(100vw - 288px) }
 }
 `;

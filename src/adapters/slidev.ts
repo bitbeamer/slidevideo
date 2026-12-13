@@ -489,8 +489,6 @@ export class SlidevAdapter implements PresentationAdapter {
       const page = await this.start(story.deck!, production.output, { kind: 'capture', file: captureConfig });
       const mediaHashes = Object.fromEntries(await Promise.all(story.media.map(async media => [media.id, await hashFile(media.src)])));
       await page.evaluate(({ schedule, mediaHashes }) => window.__slidevideo.prepare(schedule, mediaHashes), { schedule, mediaHashes });
-      await page.addStyleTag({ content: 'body.slidevideo-capture .slidev-nav-controls, body.slidevideo-capture .slidev-nav {display:none!important}' });
-      await page.evaluate(() => { document.body.classList.add('slidevideo-capture'); });
       if (production.verify_timing) {
         const saved = new Set<string>();
         const reference = async () => {
