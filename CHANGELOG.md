@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.3
+
 - Generate a `poster.jpg` thumbnail and OpenGraph social preview metadata in web builds, with `--public-url` for absolute share-card links.
 - Keep word-by-word and text marker highlights clear of neighboring spaces and words by scaling horizontal padding cap to the text height.
 
