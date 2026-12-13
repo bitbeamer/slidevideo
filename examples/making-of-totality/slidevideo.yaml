@@ -1,0 +1,500 @@
+version: 1
+deck: ./slides.md
+
+voice:
+  provider: gemini-tts
+  voice: Charon
+  options:
+    model_id: gemini-3.8-flash-tts
+    style: "A film director and systems engineer walking a colleague through how a short solar eclipse film was built. Warm, confident American English, crisp and unhurried, with quiet enthusiasm and clean pauses between ideas. Pronounce YAML as yam-ul."
+
+alignment: { provider: auto, engine: whisper, language: en }
+
+soundtrack:
+  procedural:
+    preset: ambient
+    seed: 108
+    accents:
+      - { cue: stack-effects, sound: bell }
+      - { cue: reveal-corona, sound: bell }
+      - { cue: out-mp4, sound: bell }
+  volume_db: -20.5
+  fade_in_ms: 900
+  fade_out_ms: 2200
+
+mix: { narration_db: 3, limiter: 0.85 }
+
+flows:
+  - id: totality-player
+    url: http://127.0.0.1:4329/?t=6.2&captions=1&panel=0
+    cursor:
+      color: "#D8FF69"
+    server:
+      command: >-
+        node -e "const {createHash}=require('node:crypto'),{existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync}=require('node:fs'),{execFileSync,spawn}=require('node:child_process'),{join,relative,resolve}=require('node:path');const skip=new Set(['.git','.slidevideo','.venv','node_modules','runs']),src=resolve('../totality'),dist=resolve('../../dist/cli.js'),hasDist=existsSync(dist),bin=hasDist?process.execPath:'slidevideo',pre=hasDist?[dist]:[],cacheDir=resolve('.slidevideo'),web=join(cacheDir,'totality-web'),stamp=join(cacheDir,'totality-web.sha256'),h=createHash('sha256'),walk=dir=>{for(const e of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){if(skip.has(e.name))continue;const p=join(dir,e.name);if(e.isDirectory())walk(p);else if(e.isFile()){h.update(relative(src,p));h.update('\0');h.update(readFileSync(p));h.update('\0');}}};walk(src);if(hasDist){for(const f of ['cli.js','web-export-assets.js','playback.js','viewer.js','companion-ui.js']){const p=resolve('../../dist',f);if(existsSync(p)){h.update(f);h.update('\0');h.update(readFileSync(p));h.update('\0');}}}const digest=h.digest('hex');if(!existsSync(join(web,'slidevideo/bundle.json'))||!existsSync(stamp)||readFileSync(stamp,'utf8').trim()!==digest){mkdirSync(cacheDir,{recursive:true});rmSync(web,{recursive:true,force:true});const run=mkdtempSync(join(cacheDir,'totality-web-run-'));execFileSync(bin,[...pre,'build','--storyboard',join(src,'slidevideo.yaml'),'--web','--offline','--output',web,'--run',run],{stdio:'inherit'});rmSync(run,{recursive:true,force:true});writeFileSync(stamp,digest);}spawn(bin,[...pre,'play',web,'--port','4329'],{stdio:'inherit'});"
+      cwd: .
+      ready_url: http://127.0.0.1:4329/
+      timeout_ms: 180000
+      inputs:
+        - ../totality
+    beats:
+      - id: review
+        ops:
+          - { op: wait_for, selector: "#stage[data-loading='false']" }
+          - { op: wait_for, selector: "#music-btn" }
+          - { op: wait, duration_ms: 900 }
+        steps:
+          - id: open-companion
+            ops:
+              - { op: click, selector: "#tr-btn" }
+          - id: jump-path-chapter
+            ops:
+              - { op: click, selector: ".svc-tab", occurrence: 2 }
+              - { op: click, selector: ".svc-chapter-head", occurrence: 3 }
+          - id: copy-cue-yaml
+            ops:
+              - { op: click, selector: ".svc-tab", occurrence: 3 }
+              - { op: click, selector: ".svc-copy-btn", occurrence: 2 }
+          - id: open-music
+            ops:
+              - { op: click, selector: "#music-btn" }
+
+narration:
+  - id: intro-film
+    text: "You might have seen Totality, a short film about a solar eclipse compiled from plain text with SlideVideo."
+  - id: stack-mid
+    text: "Three layers bring it to life, with slides at the base and spoken sound in the middle."
+  - id: stack-top
+    text: "Timed camera moves and effects ride right on top."
+  - id: layers-agent
+    text: "The starting point is a Slidev presentation with layered images from Nano Banana, where an agent prepared every slide and image."
+  - id: layers-lock
+    text: "One click locks those transparent plates together on the stage."
+  - id: cue-explain
+    text: "Where speech meets slides, a YAML cue listens for a phrase in the narration. Read the trigger: the phrase is the Moon. Click one starts a three-point-five second reveal."
+  - id: cue-live
+    text: "Now watch it fire live as I speak: the Moon covers the entire bright face of the Sun."
+  - id: corona-live
+    text: "That pale halo is the corona, the Sun's outer atmosphere."
+  - id: bodies
+    text: "In the effects layer, word timing highlights the Moon as it moves between the Sun and our planet Earth, right before it casts a shadow."
+  - id: camera-and-laser
+    text: "From that same transcript, a smooth laser pointer traces a narrow path across our planet. Then the vector camera glides in toward the shadow zone, draws an arrow to the dark umbra, and spotlights the partial eclipse outside it."
+  - id: camera-reset
+    text: "Every annotation transforms through the live camera without losing vector sharpness."
+  - id: voices
+    text: "Inside the speech and sound layer, Totality uses Gemini Achernar, while I am speaking with Gemini Charon. You can switch between Gemini, ElevenLabs, Edge, or your own voice recorded right in the browser, and Whisper aligns every word locally."
+  - id: score
+    text: "Even the background music is defined in the storyboard. The procedural score shifts chords across scenes, rings a bell on the corona cue, and mixes everything cleanly."
+  - id: score-badge
+    text: "Everything renders deterministically in a single pass."
+  - id: player-open
+    text: "Every build can also export a standalone interactive web player. Watch the cursor open the companion panel."
+  - id: player-chapters
+    text: "Viewers browse live slide thumbnails, search the transcript, or jump straight to the path of totality."
+  - id: player-code
+    text: "Curious how that laser path was written? Open the code tab to copy the exact cue snippet straight from the player."
+  - id: player-music
+    text: "The docked companion keeps every cue and reference link beside the film, while the music control lets listeners adjust or mute the ambient score independently."
+  - id: closing
+    text: "One plain-text storyboard. Build it once for high-bitrate MP4 video and the interactive web. Open the Totality example in the repo, copy any cue, and compile your first film at slidevideo dot dev."
+  - id: hammer
+    text: "And by the way, did you know that this presentation has also been produced with slidevideo dot dev?"
+
+scenes:
+  - id: opening
+    title: Three layers of a SlideVideo
+    slide: title
+    resources:
+      links:
+        - { label: Totality example source, url: 'https://github.com/bitbeamer/slidevideo/tree/main/examples/totality' }
+        - { label: SlideVideo website, url: 'https://slidevideo.dev/' }
+    actions:
+      - { id: hold-title-in, type: hold, duration_ms: 400 }
+      - { id: say-intro-film, type: speak, segment: intro-film }
+      - { id: hold-intro-mid, type: hold, duration_ms: 300 }
+      - { id: say-stack-mid, type: speak, segment: stack-mid }
+      - { id: hold-stack-mid, type: hold, duration_ms: 250 }
+      - { id: say-stack-top, type: speak, segment: stack-top }
+      - { id: hold-title-out, type: hold, duration_ms: 750 }
+
+  - id: slides-and-cues
+    title: Where speech meets slides
+    slide: eclipse-cue
+    resources:
+      snippets:
+        - label: Word-locked eclipse reveal
+          language: yaml
+          code: |
+            - id: eclipse
+              at: { segment: shadow, phrase: the Moon, boundary: start }
+              action: { type: reveal, click: 1, duration_ms: 3500 }
+    actions:
+      - { id: say-layers-agent, type: speak, segment: layers-agent }
+      - { id: hold-layers-agent, type: hold, duration_ms: 250 }
+      - { id: say-layers-lock, type: speak, segment: layers-lock }
+      - { id: hold-after-plates, type: hold, duration_ms: 550 }
+      - { id: say-cue-explain, type: speak, segment: cue-explain }
+      - { id: hold-before-crossing, type: hold, duration_ms: 400 }
+      - { id: say-cue-live, type: speak, segment: cue-live }
+      - { id: hold-totality, type: hold, duration_ms: 1500 }
+      - { id: say-corona-live, type: speak, segment: corona-live }
+      - { id: hold-eclipse-end, type: hold, duration_ms: 700 }
+
+  - id: effects-stage
+    title: Highlights, laser, and vector camera
+    slide: choreography
+    resources:
+      snippets:
+        - label: Trace the shadow path and glide the camera
+          language: yaml
+          code: |
+            - id: zoom-earth
+              at: { segment: camera-and-laser, phrase: vector camera glides in, boundary: start }
+              action:
+                type: camera
+                target: { type: element, selector: "#earth-zone" }
+                max_scale: 1.52
+                transition_ms: 1100
+    actions:
+      - { id: say-bodies, type: speak, segment: bodies }
+      - { id: hold-shadow-settle, type: hold, duration_ms: 550 }
+      - { id: say-camera-laser, type: speak, segment: camera-and-laser }
+      - { id: hold-before-reset, type: hold, duration_ms: 350 }
+      - { id: say-camera-reset, type: speak, segment: camera-reset }
+      - { id: hold-choreo-end, type: hold, duration_ms: 600 }
+
+  - id: voices-and-score
+    title: Voices and procedural ambient sound
+    slide: audio-layer
+    resources:
+      snippets:
+        - label: Procedural ambient score with cue bell
+          language: yaml
+          code: |
+            soundtrack:
+              procedural:
+                preset: ambient
+                seed: 73
+                accents:
+                  - { cue: halo, sound: bell }
+              volume_db: -21
+              fade_out_ms: 2200
+    actions:
+      - { id: say-voices, type: speak, segment: voices }
+      - { id: hold-voices, type: hold, duration_ms: 450 }
+      - { id: say-score, type: speak, segment: score }
+      - { id: hold-before-stamp, type: hold, duration_ms: 450 }
+      - { id: say-score-badge, type: speak, segment: score-badge }
+      - { id: hold-audio-end, type: hold, duration_ms: 600 }
+
+  - id: interactive-player
+    title: Live interactive player review
+    flow: totality-player
+    beat: review
+    resources:
+      snippets:
+        - { kind: terminal, label: Play any built web bundle locally, code: 'slidevideo play runs/totality-01/web' }
+    actions:
+      - { id: hold-player-start, type: hold, duration_ms: 450 }
+      - { id: say-player-open, type: speak, segment: player-open }
+      - { id: hold-panel, type: hold, duration_ms: 850 }
+      - { id: say-player-chapters, type: speak, segment: player-chapters }
+      - { id: hold-chapter, type: hold, duration_ms: 900 }
+      - { id: say-player-code, type: speak, segment: player-code }
+      - { id: hold-code, type: hold, duration_ms: 850 }
+      - { id: say-player-music, type: speak, segment: player-music }
+      - { id: hold-music, type: hold, duration_ms: 950 }
+
+  - id: outro
+    title: One storyboard, two outputs
+    slide: publish
+    resources:
+      snippets:
+        - { kind: terminal, label: Build high-quality MP4 and interactive web bundle, code: 'slidevideo build --format mp4,web --quality high' }
+      links:
+        - { label: Get started at slidevideo.dev, url: 'https://slidevideo.dev/guide.html' }
+        - { label: SlideVideo on GitHub, url: 'https://github.com/bitbeamer/slidevideo' }
+    actions:
+      - { id: say-closing, type: speak, segment: closing }
+      - { id: hold-outro, type: hold, duration_ms: 850 }
+
+  - id: epilogue
+    title: Produced with SlideVideo
+    slide: close
+    resources:
+      links:
+        - { label: Try SlideVideo, url: 'https://slidevideo.dev/' }
+    actions:
+      - { id: hold-hammer-in, type: hold, duration_ms: 550 }
+      - { id: say-hammer, type: speak, segment: hammer }
+      - { id: hold-hammer-out, type: hold, duration_ms: 2300 }
+
+cues:
+  # Scene 1: Opening glide + progressive 3-layer stack assembly
+  - id: opening-camera
+    at: { segment: intro-film, phrase: Totality, boundary: start }
+    action:
+      type: camera
+      target: { type: region, x: 0.02, y: 0.02, width: 0.96, height: 0.96 }
+      scale: 1.035
+      transition_ms: 4200
+      easing: ease-in-out
+  - id: stack-sound
+    at: { segment: stack-mid, phrase: spoken sound, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 460 }
+  - id: stack-effects
+    at: { segment: stack-top, phrase: effects, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 460 }
+
+  # Scene 2: Merge 4 Nano Banana 3 layers -> Moon crossing -> Corona reveal
+  - id: merge-plates
+    at: { segment: layers-lock, phrase: locks those, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 520 }
+  - id: cross-sun
+    at: { segment: cue-live, phrase: the Moon, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 3500 }
+  - id: reveal-corona
+    at: { segment: corona-live, phrase: That pale, boundary: start }
+    action: { type: reveal, click: 3, duration_ms: 420 }
+
+  # Scene 3: Shadow reveal + live vector camera zoom & reset
+  - id: cast-shadow
+    at: { segment: bodies, phrase: casts a shadow, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 440 }
+  - id: zoom-earth
+    at: { segment: camera-and-laser, phrase: vector camera glides in, boundary: start }
+    action:
+      type: camera
+      target: { type: element, selector: "#earth-zone" }
+      max_scale: 1.56
+      padding: { x: 0.05, y: 0.07 }
+      transition_ms: 1100
+      easing: ease-in-out
+  - id: reset-camera
+    at: { segment: camera-reset, phrase: live camera, boundary: start }
+    action:
+      type: camera
+      target: { type: slide }
+      transition_ms: 950
+      easing: ease-in-out
+
+  # Scene 4: Procedural soundtrack YAML reveals
+  - id: reveal-accent
+    at: { segment: score, phrase: rings a bell, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 380 }
+  - id: reveal-score-bar
+    at: { segment: score, phrase: mixes everything, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 380 }
+
+  # Scene 5: Live Playwright interactive player actions
+  - id: open-panel
+    at: { segment: player-open, phrase: open the companion, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 900 }
+  - id: jump-chapter
+    at: { segment: player-chapters, phrase: jump straight, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 1350 }
+  - id: copy-yaml
+    at: { segment: player-code, phrase: Open the code, boundary: start }
+    action: { type: reveal, click: 3, duration_ms: 1350 }
+  - id: open-music
+    at: { segment: player-music, phrase: music control, boundary: start }
+    action: { type: reveal, click: 4, duration_ms: 850 }
+
+  # Scene 6: Showcase signature outro steps
+  - id: out-mp4
+    at: { segment: closing, phrase: Build it once, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 380 }
+  - id: out-web
+    at: { segment: closing, phrase: interactive web, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 380 }
+  - id: out-copy
+    at: { segment: closing, phrase: Open the Totality, boundary: start }
+    action: { type: reveal, click: 3, duration_ms: 380 }
+
+annotations:
+  # Scene 1: Spotlight the Totality film card while introducing it
+  - id: spot-film
+    scene: opening
+    effect: spotlight
+    target: { type: element, selector: "#totality-film-card" }
+    follow: { segment: intro-film, phrase: "short film about a solar eclipse", mode: phrase, linger_ms: 250 }
+    appearance: { color: "#04080F", opacity: 0.58, radius: 0.02, padding: { x: 0.008, y: 0.008 }, softness: 0.016 }
+    motion: { type: fade, in_ms: 220, out_ms: 240 }
+
+  # Scene 2: Spotlight + laser on the YAML phrase cue, then wipe underline + word highlight on Corona
+  - id: spot-trigger
+    scene: slides-and-cues
+    effect: spotlight
+    target: { type: element, selector: "#trigger-line" }
+    follow: { segment: cue-explain, phrase: "Read the trigger: the phrase is the Moon", mode: phrase, linger_ms: 180 }
+    appearance: { color: "#04080F", opacity: 0.64, radius: 0.014, padding: { x: 0.006, y: 0.006 }, softness: 0.012 }
+    motion: { type: fade, in_ms: 180, out_ms: 180 }
+
+  - id: laser-phrase
+    scene: slides-and-cues
+    effect: laser
+    target:
+      type: path
+      points:
+        - { target: { type: element, selector: "#word-moon" }, anchor: bottom-left }
+        - { target: { type: element, selector: "#word-moon" }, anchor: bottom-right }
+    follow: { segment: cue-explain, phrase: "phrase is the Moon", mode: phrase, linger_ms: 220 }
+    appearance: { color: "#FF7859", radius: 0.0065, glow: 0.02, trail_ms: 420 }
+    motion: { type: fade, in_ms: 120, out_ms: 160 }
+
+  - id: spot-action
+    scene: slides-and-cues
+    effect: spotlight
+    target: { type: element, selector: "#action-line" }
+    follow: { segment: cue-explain, phrase: "Click one starts a three-point-five second reveal", mode: phrase, linger_ms: 260 }
+    appearance: { color: "#04080F", opacity: 0.64, radius: 0.014, padding: { x: 0.006, y: 0.006 }, softness: 0.012 }
+    motion: { type: fade, in_ms: 180, out_ms: 200 }
+
+  - id: underline-corona
+    scene: slides-and-cues
+    effect: underline
+    target:
+      type: text
+      text: Corona
+      container: { type: element, selector: "#eclipse-corona-copy" }
+    follow: { segment: corona-live, phrase: corona, mode: phrase, linger_ms: 600 }
+    appearance: { color: "#FFD493", width: 0.0055, offset: 0.003 }
+    motion: { type: wipe, in_ms: 340, out_ms: 180 }
+
+  - id: hl-outer-atmosphere
+    scene: slides-and-cues
+    effect: highlight
+    target:
+      type: text
+      text: Outer atmosphere
+      container: { type: element, selector: "#eclipse-corona-copy" }
+    follow: { segment: corona-live, phrase: outer atmosphere, mode: words, linger_ms: 420 }
+    appearance: &gold_marker
+      color: "#FFB444"
+      opacity: 0.34
+      padding: { x: 0.006, y: 0.003 }
+      bottom_border: { color: "#FFD493", opacity: 0.95, height: 0.004 }
+
+  # Scene 3: Word-locked markers on Moon/Sun/Earth, laser shadow path, drawn arrow, and spotlight under camera zoom
+  - id: hl-moon
+    scene: effects-stage
+    effect: highlight
+    target:
+      type: text
+      text: Moon
+      container: { type: element, selector: "#celestial-legend" }
+    follow: { segment: bodies, phrase: Moon, mode: words, linger_ms: 240 }
+    appearance: *gold_marker
+
+  - id: hl-sun
+    scene: effects-stage
+    effect: highlight
+    target:
+      type: text
+      text: Sun
+      container: { type: element, selector: "#celestial-legend" }
+    follow: { segment: bodies, phrase: Sun, mode: words, linger_ms: 240 }
+    appearance: *gold_marker
+
+  - id: hl-earth
+    scene: effects-stage
+    effect: highlight
+    target:
+      type: text
+      text: Earth
+      container: { type: element, selector: "#celestial-legend" }
+    follow: { segment: bodies, phrase: Earth, mode: words, linger_ms: 260 }
+    appearance: *gold_marker
+
+  - id: trace-path
+    scene: effects-stage
+    effect: laser
+    target:
+      type: path
+      points:
+        - { target: { type: element, selector: "#track-p1" }, anchor: center }
+        - { target: { type: element, selector: "#track-p2" }, anchor: center }
+        - { target: { type: element, selector: "#track-p3" }, anchor: center }
+        - { target: { type: element, selector: "#track-p4" }, anchor: center }
+        - { target: { type: element, selector: "#track-p5" }, anchor: center }
+    follow: { segment: camera-and-laser, phrase: "traces a narrow path across our planet", mode: phrase, linger_ms: 200 }
+    appearance: { color: "#FF9C36", radius: 0.0085, glow: 0.024, trail_ms: 460, interpolation: smooth }
+    motion: { type: fade, in_ms: 140, out_ms: 220 }
+
+  - id: arrow-umbra
+    scene: effects-stage
+    effect: arrow
+    target:
+      type: connector
+      from:
+        target: { type: element, selector: "#partial-card" }
+        anchor: bottom-left
+        padding: 0.012
+      to:
+        target: { type: element, selector: "#umbra-marker" }
+        anchor: top-right
+        padding: 0.01
+    follow: { segment: camera-and-laser, phrase: "draws an arrow to the dark umbra", mode: phrase, linger_ms: 320 }
+    appearance: { color: "#D8FF69", opacity: 0.96, width: 0.0055, head: filled, head_size: 0.022 }
+    motion: { type: draw, in_ms: 300, out_ms: 200 }
+
+  - id: spot-partial
+    scene: effects-stage
+    effect: spotlight
+    target: { type: element, selector: "#partial-card" }
+    follow: { segment: camera-and-laser, phrase: "spotlights the partial eclipse outside it", mode: phrase, linger_ms: 340 }
+    appearance: { color: "#04080F", opacity: 0.64, radius: 0.016, padding: { x: 0.008, y: 0.008 }, softness: 0.016 }
+    motion: { type: fade, in_ms: 220, out_ms: 240 }
+
+  # Scene 4: Voice options marker + soundtrack spotlight + stamp badge
+  - id: hl-voice-choices
+    scene: voices-and-score
+    effect: highlight
+    target:
+      type: text
+      text: "Gemini, ElevenLabs, Edge, or your own voice"
+      container: { type: element, selector: "#voice-choice-line" }
+    follow: { segment: voices, phrase: "Gemini, ElevenLabs, Edge, or your own voice", mode: phrase, linger_ms: 340 }
+    appearance:
+      color: "#D8FF69"
+      opacity: 0.24
+      padding: { x: 0.006, y: 0.004 }
+      bottom_border: { color: "#D8FF69", opacity: 0.92, height: 0.004 }
+
+  - id: spot-soundtrack
+    scene: voices-and-score
+    effect: spotlight
+    target: { type: element, selector: "#soundtrack-window" }
+    follow: { segment: score-badge, mode: phrase, linger_ms: 320 }
+    appearance: { color: "#04080F", opacity: 0.62, radius: 0.016, padding: { x: 0.006, y: 0.006 }, softness: 0.014 }
+    motion: { type: fade, in_ms: 200, out_ms: 220 }
+
+  - id: stamp-zero-post
+    scene: voices-and-score
+    effect: stamp
+    target: { type: element, selector: "#soundtrack-window" }
+    follow: { segment: score-badge, phrase: "single pass", mode: phrase, linger_ms: 450 }
+    appearance:
+      text: ZERO AUDIO POST
+      symbol: check
+      font: mono
+      size: 0.022
+      color: "#080D14"
+      background: "#D8FF69"
+      background_opacity: 0.96
+      radius: 0.01
+      padding: { x: 0.014, y: 0.008 }
+      anchor: top-right
+      offset: { x: -0.115, y: 0.095 }
+      rotation_deg: -2
+    motion: { type: pop, in_ms: 200, out_ms: 180 }
+
+  # Scene 5: Live DOM spotlight inside the recorded SlideVideo interactive web player
+  - id: spot-companion
+    scene: interactive-player
+    effect: spotlight
+    target: { type: element, selector: "#companion-host" }
+    follow: { segment: player-music, phrase: "docked companion keeps every cue and reference link", mode: phrase, linger_ms: 140 }
+    appearance: { color: "#04080F", opacity: 0.58, radius: 0.012, padding: { x: 0.004, y: 0.004 }, softness: 0.012 }
+    motion: { type: fade, in_ms: 180, out_ms: 180 }
