@@ -104,6 +104,7 @@ soundtrack:
   fade_out_ms: 1350
 ```
 
+- Use `preset: ambient` and `sound: bell` with this CLI. Omit `procedural.options` because `ambient` has no preset-specific settings. A newer preset can use the same storyboard version and still require a newer CLI.
 - `seed` accepts integers from 0 to 4294967295 and defaults to 0. Use each cue once. Only file sources accept `loop`.
 - `fade_in_ms` and `fade_out_ms` default to 0. Use whole milliseconds from 0 to 2147483647. Each fade is capped at the music duration.
 - `volume_db` and `narration_db` accept −96 to +24 dB and default to 0 dB. Each source clip keeps its own `play.volume`.

@@ -426,9 +426,10 @@ const storyboard = object({
       src: {type: 'string', minLength: 1},
       loop: {type: 'boolean'},
       procedural: object({
-        preset: {const: 'ambient'},
+        preset: id,
+        options: {type: 'object'},
         seed: {type: 'integer', minimum: 0, maximum: 4294967295},
-        accents: {type: 'array', uniqueItems: true, items: object({cue: id, sound: {const: 'bell'}})},
+        accents: {type: 'array', uniqueItems: true, items: object({cue: id, sound: id})},
       }, ['preset']),
       volume_db: gainDb,
       fade_in_ms: fadeMs,

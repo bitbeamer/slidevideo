@@ -469,9 +469,10 @@ export type FlowDeclaration =
       beats: DeclarativeFlowBeat[];
     };
 export type ProceduralScore = {
-  preset: 'ambient';
+  preset: string;
+  options?: Record<string, unknown>;
   seed?: number;
-  accents?: { cue: string; sound: 'bell' }[];
+  accents?: { cue: string; sound: string }[];
 };
 export type Soundtrack = {
   volume_db?: number;

@@ -450,12 +450,32 @@ test('v1 schema cleanup: minimal storyboard, omitted defaults, locator occurrenc
   assert.ok(schemaText.length < 120_000, `Expected compact schema, got ${schemaText.length} bytes`);
 });
 
+test('v1 allows new score identifiers and options while the CLI checks support', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { Ajv } = await import('ajv');
+  const schema = JSON.parse(await readFile('schemas/storyboard.v1.json', 'utf8'));
+  const valid = new Ajv().compile(schema);
+  const story = procedural => minimalValid({ soundtrack: { procedural } });
+  for (const [procedural, code] of [
+    [{ preset: 'future-pad', options: { synth: { voices: 2 } } }, 'SOUNDTRACK_PRESET'],
+    [{ preset: 'ambient', options: { reverb: 0.5 } }, 'SOUNDTRACK_OPTION'],
+    [{ preset: 'ambient', accents: [{ cue: 'intro', sound: 'chime' }] }, 'SOUNDTRACK_SOUND'],
+  ]) {
+    assert.ok(valid(story(procedural)), JSON.stringify(valid.errors));
+    assert.throws(() => validateStoryboard(story(procedural), 'story.yaml'), { code });
+  }
+  for (const procedural of [{ preset: 'ambient' }, { preset: 'ambient', seed: 0, options: {} }]) {
+    assert.deepEqual(validateStoryboard(story(procedural), 'story.yaml').soundtrack.procedural, procedural);
+  }
+});
+
 test('soundtrack requires one valid source, known cues and bounded mix settings', () => {
   const parse = (soundtrack, mix) => validateStoryboard(minimalValid({ soundtrack, mix }), '/tmp/project/story.yaml');
   const procedural = { preset: 'ambient', seed: 73 };
   assert.equal(parse({ src: 'music.wav', loop: true }).soundtrack.src, resolve('/tmp/project/music.wav'));
   assert.deepEqual(parse({ procedural }).soundtrack.procedural, procedural);
-  for (const invalid of [{}, { src: 'song', procedural }, { procedural, loop: true }, { procedural: { preset: 'unknown' } },
+  for (const invalid of [{}, { src: 'song', procedural }, { procedural, loop: true }, { procedural: { preset: 'bad name' } },
+    { procedural: { ...procedural, options: [] } }, { procedural: { ...procedural, optons: {} } },
     { procedural: { ...procedural, seed: -1 } }, { src: 'song', fade_in_ms: -1 }, { src: 'song', volume_db: 25 }]) {
     assert.throws(() => parse(invalid), { code: 'SCHEMA' });
   }
