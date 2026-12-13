@@ -11,6 +11,7 @@ type PlaybackAdapter = {
   onPlaybackBlocked: () => void;
   // The media renderer releases the hold after checking the new video position.
   mediaAt?: (ms: number) => boolean;
+  mediaTime?: (ms: number) => number | undefined;
   // A live deck reports its own transitions. Its clock cannot wait for audio.
   externalClock?: boolean;
   browserVoice?: (ms: number | undefined, seek: boolean) => void;
@@ -131,7 +132,7 @@ export function createPlayback(adapter: PlaybackAdapter) {
     adapter.browserVoice?.(running && !muted && !cue ? elapsedMs : undefined, seek);
     if (!cue || failed.has(cue.src)) {
       // Let the browser open the next clip during the gap, before a slide change can delay it.
-      const next = music && running && active && !cue
+      const next = running && active && !cue
         ? adapter.cues.find(item => item.start_ms > elapsedMs)
         : undefined;
       silence();
@@ -176,7 +177,9 @@ export function createPlayback(adapter: PlaybackAdapter) {
         // Use the continuous track to absorb narration startup latency during silent intervals.
         const musicDelta = music && !music.paused && !music.seeking && !music.error
           ? music.currentTime * 1000 - elapsedMs : 0;
-        elapsedMs = advanceTime(elapsedMs, Math.max(delta, musicDelta), adapter.cues, adapter.duration);
+        const mediaMs = adapter.mediaTime?.(elapsedMs);
+        const step = mediaMs === undefined ? Math.max(delta, musicDelta) : mediaMs - elapsedMs;
+        elapsedMs = advanceTime(elapsedMs, step, adapter.cues, adapter.duration);
       }
       if (!adapter.externalClock && elapsedMs >= adapter.duration) status = 'ended';
       sync();

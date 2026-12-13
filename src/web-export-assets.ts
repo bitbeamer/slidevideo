@@ -338,7 +338,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
 #frame-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
 #media-video { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-#deck-frame { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
+#deck-frame { visibility: hidden; position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
 #card-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
 #hero-play { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 0; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 70%); color: #f8fafc; cursor: pointer; padding: 24px; transition: background 0.16s ease; }
 #hero-play:hover { background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%); }
@@ -510,6 +510,7 @@ let pendingMediaSeekSec = null;
 let mediaLoadFailed = false;
 let mediaAudioCtx = null;
 let mediaGainNode = null;
+let activeMediaAction = '';
 let activeDeckSrc = '';
 let lastDeckStepKey = '';
 let pendingDeckSeek = false;
@@ -840,6 +841,16 @@ const engine = createPlayback({
   get cues() { return bundle?.audio ?? []; },
   source: src => audioUrls.get(src) ?? ensureAudioCue(src),
   mediaAt: ms => activeSceneAt(ms)?.kind === 'media',
+  mediaTime(ms) {
+    const scene = activeSceneAt(ms);
+    if (scene?.kind !== 'media' || mediaLoadFailed || mediaVideo.seeking) return;
+    const state = mediaPlayAt(scene.id, ms);
+    if (!state || state.frozen || state.audio !== 'source') return;
+    if (mediaVideo.ended) return state.endMs;
+    if (mediaVideo.paused) return;
+    // Let source audio start at its own pace. Chasing wall time can seek into a spoken word.
+    return Math.min(state.endMs, ms + (mediaVideo.currentTime - state.sourceSec) * 1000 / state.rate);
+  },
   onPlaybackBlocked() {
     render();
     postState(true);
@@ -972,6 +983,24 @@ function ensureFrameImage(src) {
   });
 }
 
+function loadDeck(deckUrl) {
+  // Keep the hidden frame laid out so the browser fetches CSS background images.
+  if (activeDeckSrc === deckUrl) return;
+  activeDeckSrc = deckUrl;
+  deckFrameLoaded = false;
+  lastDeckStepKey = '';
+  lastDeckMediaSignature = '';
+  invalidateRemoteDeckGeometry();
+  deckFrame.onload = () => {
+    deckFrameLoaded = true;
+    // A prefetched deck stays paused until its first scene becomes visible.
+    if (activeSceneAt(engine.elapsedMs)?.kind !== 'html-deck') return;
+    pendingDeckSeek = engine.elapsedMs > 0;
+    render();
+  };
+  deckFrame.src = deckUrl;
+}
+
 function prefetchAround(ms) {
   if (!bundle?.scenes?.length) return;
   const active = activeSceneAt(ms);
@@ -987,6 +1016,9 @@ function prefetchAround(ms) {
   }
   for (let i = startIdx; i <= endIdx; i++) {
     const sc = bundle.scenes[i];
+    if (sc.kind === 'html-deck' && !activeDeckSrc && active?.kind !== 'html-deck') {
+      loadDeck(deckSceneUrl(sc.src));
+    }
     if (sc.kind === 'webapp-keyframes') {
       const manifest = flowManifests.get(sc.manifest);
       if (manifest) {
@@ -1027,7 +1059,7 @@ function mediaPlayAt(sceneId, ms) {
   for (const item of bundle?.schedule?.actions ?? []) {
     if (item.scene !== sceneId || item.action.type !== 'play') continue;
     if (!first) first = item;
-    if (ms >= item.start_ms && ms <= item.end_ms) {
+    if (ms >= item.start_ms && ms < item.end_ms) {
       active = item;
       break;
     }
@@ -1038,8 +1070,10 @@ function mediaPlayAt(sceneId, ms) {
   const rate = chosen.action.rate ?? 1;
   const trimStart = chosen.action.trim_start_ms ?? 0;
   const offset = Math.max(0, Math.min(ms, chosen.end_ms) - chosen.start_ms);
-  const frozen = ms < chosen.start_ms || ms > chosen.end_ms;
+  const frozen = ms < chosen.start_ms || ms >= chosen.end_ms;
   return {
+    id: chosen.id,
+    endMs: chosen.end_ms,
     sourceSec: (trimStart + offset * rate) / 1000,
     rate,
     audio: chosen.action.audio ?? 'source',
@@ -1118,12 +1152,13 @@ function render() {
   const showHero = !controlsHidden && engine.status === 'ready' && !hasInteracted && engine.elapsedMs === 0;
   if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
   if (!scene || scene.kind !== 'media') {
+    activeMediaAction = '';
     mediaVideo.style.display = 'none';
     if (!mediaVideo.paused) mediaVideo.pause();
     engine.hold(false);
   }
   if (!scene || scene.kind !== 'html-deck') {
-    deckFrame.style.display = 'none';
+    deckFrame.style.visibility = 'hidden';
     syncHtmlDeckMedia(false);
   }
   const activeCh = activeChapterAt(chapters, engine.elapsedMs);
@@ -1235,9 +1270,11 @@ function render() {
       if (Math.abs(mediaVideo.playbackRate - targetRate) > 0.01) mediaVideo.playbackRate = targetRate;
       const shouldMute = engine.muted || playState.audio === 'muted' || playState.frozen;
       setMediaAudioGain(shouldMute, playState.volume * engine.volume);
+      const continuing = activeMediaAction === playState.id && engine.status === 'playing' && !playState.frozen;
+      activeMediaAction = playState.id;
       if (mediaVideo.readyState >= 1) {
         pendingMediaSeekSec = null;
-        if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (engine.status === 'playing' && !playState.frozen ? 0.3 : 0.06)) {
+        if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (continuing ? 0.3 : 0.06)) {
           mediaVideo.currentTime = playState.sourceSec;
         }
       } else {
@@ -1299,40 +1336,16 @@ function render() {
     try {
       deckUrl = deckSceneUrl(scene.src);
     } catch (err) {
-      deckFrame.style.display = 'none';
+      deckFrame.style.visibility = 'hidden';
       engine.report('error', engine.elapsedMs);
       banner.textContent = err instanceof Error ? err.message : String(err);
       banner.style.display = 'block';
       postState(true);
       return;
     }
-    deckFrame.style.display = 'block';
-    if (activeDeckSrc !== deckUrl) {
-      activeDeckSrc = deckUrl;
-      deckFrameLoaded = false;
-      lastDeckStepKey = '';
-      pendingDeckSeek = false;
-      lastDeckMediaSignature = '';
-      invalidateRemoteDeckGeometry();
-      deckFrame.onload = () => {
-        deckFrameLoaded = true;
-        const st = deckStateAt(engine.elapsedMs);
-        const isPlaying = Boolean(engine.status === 'playing' && !engine.bufferingAudio && !engine.held);
-        lastDeckStepKey = \`\${st.index}:\${st.click}\`;
-        pendingDeckSeek = false;
-        deckFrame.contentWindow?.postMessage({
-          type: 'slidevideo-html-deck-step',
-          index: st.index,
-          click: st.click,
-          seek: engine.elapsedMs > 0,
-          elapsedSinceVisualMs: st.elapsedSinceVisualMs,
-          playing: isPlaying,
-        }, new URL(rootBase).origin);
-        syncHtmlDeckMedia(true, true);
-        render();
-      };
-      deckFrame.src = deckUrl;
-    } else if (deckFrameLoaded) {
+    deckFrame.style.visibility = 'visible';
+    loadDeck(deckUrl);
+    if (deckFrameLoaded) {
       const st = deckStateAt(engine.elapsedMs);
       const key = \`\${st.index}:\${st.click}\`;
       if (key !== lastDeckStepKey || pendingDeckSeek) {
@@ -1481,6 +1494,7 @@ function seek(ms) {
   if (!bundle) return;
   hasInteracted = true;
   pendingDeckSeek = true;
+  activeMediaAction = '';
   engine.seek(ms);
   prefetchAround(engine.elapsedMs);
   render();
