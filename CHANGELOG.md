@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Identify the presentation by name in browser tabs and the play overlay.
+
+- Browse slide thumbnails in Chapters and follow narration in a dedicated Transcript view.
+
+- Embed looping presentations with hidden controls and a transparent player background.
+
+- Resume presentations with shared playback controls, chapter previews and a resizable companion across preview, web playback and embeds.
+
 - Record or import narration and align English recordings and untimed speech locally for word cues, captions and web playback.
 
 - Reduce pauses on Slidev canvas slides when an animation starts or moves to another area of the slide.

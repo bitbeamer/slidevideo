@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { resolveExcalidrawBundle, resolveMermaidBundle } from '../diagram-renderer.js';
 import { ProductionError } from '../errors.js';
 import { packagePath } from '../installation.js';
-import { createAddonResolvePlugin, loadSlidevCli, resolveSlidevThemeDefault } from './slidev-runtime.js';
+import { createAddonResolvePlugin, viewerRecordingGuard, loadSlidevCli, resolveSlidevThemeDefault } from './slidev-runtime.js';
 
 const [entry, port, mode, modeFile] = process.argv.slice(2);
 let slidev: Awaited<ReturnType<typeof loadSlidevCli>>;
@@ -137,7 +137,7 @@ if (port === 'inspect') {
           });
         },
       },
-      ...(previewFile ? [{
+      ...(previewFile ? [viewerRecordingGuard, {
         name: 'slidevideo-preview',
         configureServer(viteServer: { middlewares: { use: (route: string, handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void) => void } }) {
           viteServer.middlewares.use('/__slidevideo_preview', (_request, response) => {

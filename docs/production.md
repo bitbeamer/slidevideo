@@ -10,7 +10,7 @@ Run the marker fixture in live authoring mode from the repository root:
 slidevideo dev --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800
 ```
 
-Open the printed loopback URL. Use Play, Pause, Replay, the interactive timeline scrubber, scene markers, or the scene selector to jump to any timestamp or scene start. To review a YAML edit, stop the server with Ctrl+C and run the command again. Use `--port 3031` to keep the same URL across invocations. With `--json`, the CLI prints `status: ready`, the URL, the IDs of any estimated segments (`approximate`), and any phrase cues or annotations using approximate timing (`approximate_cues`) when the server starts. The browser reports playback errors.
+Open the printed loopback URL. Use the [playback controls](#playback-controls) to review a scene. Press `R` to reload the storyboard after an edit. Use `--port 3031` to keep the same URL across invocations. With `--json`, the CLI prints `status: ready`, the URL, the IDs of any estimated segments (`approximate`), and any phrase cues or annotations using approximate timing (`approximate_cues`) when the server starts. The browser reports playback errors.
 
 Preview needs no speech credentials or run directory and never calls TTS providers. By default it reads `.slidevideo/speech` beside the storyboard (override with `--cache-dir` or disable with `--no-cache`). When that cache contains matching speech metadata and verified audio files, the player plays synchronized narration audio with a Mute/Unmute toggle in the toolbar while keeping deck-embedded video muted. Standalone MP4 scenes (`scenes[].media`) stream directly in preview with `audio: source` respecting the Mute/Unmute toggle (including Web Audio gain above `1`) and live active/frozen media timestamp readouts beside the clock. Recorded segments play directly from their files even with `--no-cache`. Uncached TTS segments default to silence. Reuse requires the current text, provider, voice, options and adapter version. For segments without matching cache entries, the player estimates duration at 150 whitespace-delimited words per minute with a one-second minimum and derives character-proportional approximate alignment so phrase cues and `follow` annotations can be previewed and validated for missing or ambiguous phrases before synthesizing speech. Approximate segments and cues are labeled in the CLI output, `--json` payload, and preview status bar so they are never mistaken for synthesized alignment. Recorded production (`resolve` and `build`) requires native or local alignment for word cues and fails with `CUE_ALIGNMENT_REQUIRED` when it is absent.
 
@@ -37,12 +37,43 @@ slidevideo build --format mp4,web --storyboard slidevideo.yaml --run runs/releas
 Every static web build writes one unified directory layout regardless of whether the presentation source is Slidev, Reveal.js, Marp, Playwright `flows[]`, `card`, `diagram`, or standalone MP4 (`scenes[].media`) clips:
 
 - `index.html`, `404.html`, `player.js`, and `runtime/` (`annotation-paint.js`, `branding-paint.js`, `browser-stage.js`, `companion-ui.js`, plus `diagram-element.js` and `vendor/` when HTML decks embed `<slidevideo-diagram>`) — the self-mounting interactive web player with progressive scene lookahead prefetch, hero play overlay, segmented chapter timeline, docked Companion Panel, SVG sanitization, sandboxed `#deck-frame`, and `?url=<https-bundle-url>` viewer support. By default, deployed bundles load `https://slidevideo.dev/player/v1/player.js` so player UI improvements apply automatically and fall back to `./player.js` offline; pass `--offline` on `build` to use `./player.js` exclusively with zero external requests.
-- `embed.js` — zero-dependency `<slidevideo-player>` Web Component wrapper supporting query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?scene=<id>`, `?t=<seconds>`, `?rate=<n>`, `?captions=0|1`, `?panel=0|1`, `?tab=all|chapters|code|links`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`).
+- `embed.js` — zero-dependency `<slidevideo-player>` Web Component wrapper supporting query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?scene=<id>`, `?t=<seconds>`, `?rate=<n>`, `?volume=0.5`, `?theme=light|dark`, `?accent=adedd6`, `?captions=0|1`, `?panel=0|1`, `?tab=all|chapters|code|links`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`).
 - `deck/` — compiled presentation deck when `slide` scenes are present: Slidev builds as a static relative SPA inside `deck/` with the bundled SlideVideo bridge addon injected, and Reveal.js / Marp bundle bridged `deck/index.html` plus discovered local assets (including cross-origin `postMessage` navigation and DOM target geometry measurement).
 - `slidevideo/bundle.json` (`schemas/player-bundle.v1.json`) — versioned manifest (`format: "web"`) with discriminated `scenes` (`html-deck` with `adapter: "slidev" | "reveal" | "marp"`, `webapp-keyframes`, `card`, `diagram`, `media`), `chapters`, resolved `schedule`, audio cues, structured caption cues, overlays, branding, and optional font manifest path.
 - `slidevideo/audio/`, `slidevideo/captions.vtt`, `slidevideo/flows/`, `slidevideo/diagrams/`, `slidevideo/media/`, `slidevideo/overlays/`, `slidevideo/branding/`, and `slidevideo/fonts/` — copied self-contained narration, caption, keyframe, SVG diagram, MP4 clip, image, and bundled `.woff2` font assets.
 
 Native Windows PowerPoint (`.pptx`) decks are rejected by static web builds with `EXPORT_CAPABILITY` (use `--format mp4`).
+
+## Playback controls
+
+The browser tab shows the presentation name followed by “· SlideVideo”. The play overlay shows the name alone. The player uses the opening title card, then the branding title, then the opening scene or chapter title.
+
+In `slidevideo dev`, `slidevideo play`, a web bundle or an embed, press `?` for keyboard shortcuts and `Esc` to return to the player. Hover over the timeline or drag it to preview a chapter and timestamp. When a slide image is unavailable, the preview shows text alone.
+
+- Press `T` to toggle the companion. On desktop, drag the divider or focus it and use the arrow keys to resize the panel.
+- Open **Chapters** to browse slide thumbnails, titles and start times. Select a thumbnail or title to jump to that chapter.
+- Open **Transcript** to follow the narration or select a word to hear it again. Scroll independently and choose **Follow narrator** to resume automatic scrolling. Press `/` to search. Transcript searches also include commands and links.
+- Choose **Settings** for cinema mode, restart, theme and accent color. On phones, the same menu holds volume and speed. Native PowerPoint preview uses its own playback speed. A presentation with a branding logo also shows it in the desktop toolbar.
+- Use the fullscreen menu or press `F` for slides with the companion and `S` for slides alone. Embedded players need fullscreen permission from the host page. During playback, move the pointer, tap or press a key to reveal hidden controls.
+
+When browser storage is available, the player remembers speed, volume, captions, companion visibility and appearance on the same origin. It saves the position separately for each presentation. Explicit URL parameters and embed options override saved preferences. A timestamp takes precedence over a chapter. Use `?t=0` to start at the beginning.
+
+### Embed a looping presentation
+
+Host the web bundle at `/demo/` and load its Web Component on your page.
+
+```html
+<script type="module" src="/demo/embed.js"></script>
+<slidevideo-player src="/demo/index.html" title="Product tour"
+  controls="hidden" autoplay muted loop background="transparent" captions="off">
+</slidevideo-player>
+```
+
+For an iframe, set `src` to `/demo/index.html?embed=1&controls=hidden&autoplay=1&muted=1&loop=1&background=transparent&captions=0` and grant autoplay permission with `allow="autoplay"`.
+
+- `controls="hidden"` removes the toolbar, timeline and initial play overlay. The companion starts closed unless you explicitly open it. Click or tap the slides to pause or resume, focus the slides and press Space or Enter, or call `play()` and `pause()` on the component.
+- `loop` restarts playback from the beginning when the presentation ends. Add `autoplay muted` to start without sound. The browser may restrict autoplay.
+- `background="transparent"` shows the host page through the player background and margins. Slides and videos keep their authored backgrounds.
 
 ## Marker highlights
 

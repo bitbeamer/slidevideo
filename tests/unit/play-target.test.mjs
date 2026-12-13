@@ -144,6 +144,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
     const htmlRes = await fetch(localUrl);
     assert.equal(htmlRes.status, 200);
     const htmlText = await htmlRes.text();
+    assert.ok(htmlText.includes('<title>Remote Demo · SlideVideo</title>'));
     assert.doesNotMatch(htmlText, /OLD STALE BUNDLED PLAYER/);
     assert.match(htmlText, /id="slidevideo-root"/);
     assert.match(htmlText, /data-aspect="1280 \/ 720"/);

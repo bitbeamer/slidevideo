@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ProductionError } from '../errors.js';
 import { packagePath } from '../installation.js';
-import { createAddonResolvePlugin, loadSlidevCli, resolveSlidevThemeDefault } from './slidev-runtime.js';
+import { createAddonResolvePlugin, viewerRecordingGuard, loadSlidevCli, resolveSlidevThemeDefault } from './slidev-runtime.js';
 
 const [entry, outDir, rawBase] = process.argv.slice(2);
 if (!entry || !outDir) {
@@ -65,6 +65,7 @@ try {
     },
     plugins: [
       createAddonResolvePlugin(addon, entry, slidev.manifestPath),
+      viewerRecordingGuard,
       {
         name: 'slidev:build',
         resolveId: {

@@ -157,6 +157,8 @@ export function createPlayback(adapter: PlaybackAdapter) {
     get held() { return held; },
     get blocked() { return blocked; },
     get bufferingAudio() { return Boolean(pending); },
+    get volume() { return audio.volume; },
+    setVolume(value: number) { audio.volume = value; },
     get muted() { return muted; },
     get rate() { return rate; },
     setMuted(value: boolean) { muted = audio.muted = value; sync(); },
@@ -244,6 +246,205 @@ export function cursorStateAt(manifest: KeyframeFlowManifest, ms: number) {
   return { x, y, clicking, rippleProgress };
 }
 
+export function presentationTitles(presentation: {
+  branding?: { title?: string };
+  scenes?: readonly { title?: string; card?: { title: string; layout?: string } }[];
+  chapters?: readonly { id: string; title: string }[];
+}) {
+  const opening = presentation.scenes?.[0];
+  const chapter = presentation.chapters?.[0];
+  const name = [
+    opening?.card?.layout === 'title' ? opening.card.title : undefined,
+    presentation.branding?.title,
+    opening?.title,
+    chapter?.title !== chapter?.id ? chapter?.title : undefined,
+    opening?.card?.title,
+  ].find(value => typeof value === 'string' && value.trim())?.trim();
+  return {
+    label: name || 'SlideVideo',
+    page: name && name.toLowerCase() !== 'slidevideo' ? name + ' · SlideVideo' : 'SlideVideo',
+  };
+}
+
+export function startPosition(params: URLSearchParams, chapters: readonly { id: string; start_ms: number }[], duration: number, saved: number) {
+  const t = params.get('t');
+  if (t?.trim() && Number.isFinite(Number(t))) return Math.min(duration, Math.max(0, Number(t) * 1000));
+  const scene = params.get('scene');
+  if (scene) return chapters.find(c => c.id === scene)?.start_ms ?? 0;
+  return saved > 0 && saved < duration ? saved : 0;
+}
+
+export function viewerState(engine: ReturnType<typeof createPlayback>, params: URLSearchParams, changed: () => void) {
+  const root = document.documentElement;
+  const byId = (id: string) => document.getElementById(id)!;
+  const read = (key: string) => {
+    try { return localStorage.getItem('slidevideo:' + key); } catch { return null; }
+  };
+  const save = (key: string, value: string | number | boolean) => {
+    try { localStorage.setItem('slidevideo:' + key, String(value)); } catch { /* Private or sandboxed storage. */ }
+  };
+  const option = (name: string) => params.get(name) ?? read(name);
+  const volume = byId('volume') as HTMLInputElement;
+  const speed = byId('rate-select') as HTMLSelectElement;
+  const theme = byId('theme') as HTMLSelectElement;
+  const accent = byId('accent') as HTMLInputElement;
+  theme.value = option('theme') === 'light' ? 'light' : 'dark';
+  const hex = option('accent')?.replace(/^#/, '');
+  if (hex && /^[a-f0-9]{6}$/i.test(hex)) accent.value = '#' + hex;
+  function paint() {
+    root.dataset.theme = theme.value;
+    const rgb = accent.value.slice(1).match(/../g)!.map(part => parseInt(part, 16) / 255);
+    const [r, g, b] = rgb.map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    root.style.setProperty('--svc-accent', accent.value);
+    root.style.setProperty('--accent-ink', .2126*r + .7152*g + .0722*b > .179 ? '#000' : '#fff');
+  }
+  paint();
+  theme.onchange = () => { paint(); save('theme', theme.value); };
+  accent.oninput = () => { paint(); save('accent', accent.value); };
+  const gain = Number(option('volume') ?? 1);
+  volume.value = String(Number.isFinite(gain) ? gain : 1);
+  engine.setVolume(volume.valueAsNumber);
+  volume.oninput = () => {
+    engine.setVolume(volume.valueAsNumber);
+    if (engine.muted && engine.volume) byId('mute-btn').click();
+    save('volume', engine.volume);
+    changed();
+  };
+  function setRate(raw: unknown) {
+    const rate = Number(raw);
+    if (!(rate >= .5 && rate <= 2)) return false;
+    if (![...speed.options].some(o => Number(o.value) === rate)) speed.add(new Option(rate + '×', String(rate)));
+    speed.value = String(rate);
+    engine.setRate(rate);
+    return true;
+  }
+  if (!setRate(params.get('rate'))) setRate(read('rate'));
+  speed.onchange = () => { setRate(speed.value); save('rate', engine.rate); changed(); };
+  const narrow = matchMedia('(max-width:720px)');
+  function layout() {
+    byId('compact-tools').hidden = !narrow.matches;
+    byId(narrow.matches ? 'volume-small' : 'volume-slot').append(volume);
+    byId(narrow.matches ? 'speed-small' : 'speed-slot').append(speed);
+  }
+  layout();
+  narrow.addEventListener('change', layout);
+  const divider = document.createElement('div');
+  divider.id = 'divider';
+  divider.tabIndex = 0;
+  divider.setAttribute('role', 'separator');
+  divider.setAttribute('aria-orientation', 'vertical');
+  divider.setAttribute('aria-label', 'Companion width');
+  byId('workspace').append(divider);
+  function resize(width: number) {
+    const px = Math.max(300, Math.min(innerWidth * .55, width));
+    root.style.setProperty('--panel-width', px + 'px');
+    divider.setAttribute('aria-valuenow', String(Math.round(px / innerWidth * 100)));
+  }
+  resize(370);
+  divider.onpointerdown = e => divider.setPointerCapture(e.pointerId);
+  divider.onpointermove = e => { if (divider.hasPointerCapture(e.pointerId)) resize(innerWidth - e.clientX); };
+  divider.onkeydown = e => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    resize(byId('companion-host').offsetWidth + (e.key === 'ArrowLeft' ? 24 : -24));
+  };
+  let menu: HTMLElement | undefined;
+  let trigger: HTMLElement | undefined;
+  function close(focus = true) {
+    if (!menu) return;
+    menu.hidden = true;
+    menu = undefined;
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (focus) trigger?.focus();
+  }
+  for (const id of ['settings', 'fullscreen']) {
+    const toggle = byId(id);
+    const content = byId(id + '-menu');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', content.id);
+    toggle.onclick = () => {
+      const open = menu !== content;
+      close();
+      if (!open) return;
+      menu = content;
+      trigger = toggle;
+      content.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      content.querySelector<HTMLElement>('button:not([hidden]),input,select')?.focus();
+    };
+  }
+  document.addEventListener('pointerdown', e => {
+    if (!menu?.contains(e.target as Node) && !trigger?.contains(e.target as Node)) close(false);
+  });
+  document.addEventListener('click', e => {
+    if (menu?.contains(e.target as Node) && (e.target as HTMLElement).closest('button')) close();
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  let panelBeforeCinema = false;
+  byId('cinema').onclick = e => {
+    const on = root.classList.toggle('cinema');
+    (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(on));
+    if (on) panelBeforeCinema = byId('workspace').classList.contains('panel-open');
+    if (panelBeforeCinema && on === byId('workspace').classList.contains('panel-open')) byId('tr-btn').click();
+  };
+  byId('shortcuts').onclick = () => (byId('guide') as HTMLDialogElement).showModal();
+  let timer = 0;
+  let playing = false;
+  function wake() {
+    root.classList.remove('idle');
+    clearTimeout(timer);
+    if (playing) timer = window.setTimeout(() => {
+      if (!menu && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
+    }, 2800);
+  }
+  for (const event of ['pointermove','pointerdown','keydown','focusin','focusout','touchstart']) {
+    document.addEventListener(event, wake, { passive: true, capture: true });
+  }
+  const play = byId('play-btn');
+  const mute = byId('mute-btn');
+  function label(button: HTMLElement, alt: boolean, text: string) {
+    if (button.title === text && button.getAttribute('aria-label') === text) return;
+    button.classList.toggle('alternate', alt);
+    button.title = text;
+    button.setAttribute('aria-label', text);
+  }
+  let positionKey = '';
+  let lastSaved = -1;
+  function persist(force = false) {
+    if (!positionKey || engine.status === 'loading' || engine.status === 'error') return;
+    const second = Math.floor(engine.elapsedMs / 1000);
+    if (!force && second === lastSaved) return;
+    lastSaved = second;
+    save(positionKey, engine.status === 'ended' ? 0 : engine.elapsedMs);
+  }
+  window.addEventListener('pagehide', () => persist(true));
+  for (const [id, key] of [['cc-btn','captions'], ['tr-btn','panel']]) {
+    byId(id).addEventListener('click', () => queueMicrotask(() => save(key, byId(id).getAttribute('aria-pressed') === 'true')));
+  }
+  return {
+    setRate,
+    captions: !['0','false','off'].includes(option('captions') ?? ''),
+    panel: ['1','true','open'].includes(params.get('panel') ?? params.get('transcript') ?? read('panel') ??
+      String(!matchMedia('(max-width:960px)').matches && window.parent === window && !['1','true'].includes(params.get('embed') ?? ''))),
+    restore(id: string, chapters: readonly { id: string; start_ms: number }[], duration: number) {
+      positionKey = 'position:' + JSON.stringify([id, chapters.map(c => c.id)]);
+      return startPosition(params, chapters, duration, Number(read(positionKey)));
+    },
+    logo(src: string) {
+      const img = byId('viewer-logo') as HTMLImageElement;
+      img.onload = () => { img.hidden = false; };
+      img.src = src;
+    },
+    update() {
+      const active = engine.status === 'playing';
+      persist(active !== playing);
+      if (playing !== active) { playing = active; wake(); }
+      label(play, active, active ? 'Pause' : 'Play');
+      if (!(mute as HTMLButtonElement).disabled) label(mute, engine.muted, engine.muted ? 'Unmute' : 'Mute');
+    },
+  };
+}
+
 type Controls = {
   stage: HTMLElement;
   full: HTMLButtonElement | null;
@@ -256,7 +457,7 @@ type Controls = {
   panel(): void;
   search(): void;
   reload?(): void;
-  fullscreenLabels?: boolean;
+  showPanel(): void;
 };
 
 export function bindControls(controls: Controls) {
@@ -267,7 +468,8 @@ export function bindControls(controls: Controls) {
   };
   const page = doc.documentElement;
   const current = () => doc.fullscreenElement || doc.webkitFullscreenElement;
-  const supported = doc.fullscreenEnabled || doc.webkitFullscreenEnabled || 'requestFullscreen' in page || 'webkitRequestFullscreen' in page;
+  const supported = doc.fullscreenEnabled || doc.webkitFullscreenEnabled;
+  document.getElementById('fullscreen')!.hidden = !supported;
   function refresh() {
     for (const [button, target] of [[controls.full, page], [controls.slides, controls.stage]] as const) {
       if (!button) continue;
@@ -277,7 +479,7 @@ export function bindControls(controls: Controls) {
       button.setAttribute('aria-pressed', String(active));
       button.title = target === page ? (active ? 'Exit fullscreen (F)' : 'Fullscreen player & companion (F)')
         : (active ? 'Exit slides-only fullscreen (S)' : 'Slides-only fullscreen (S)');
-      if (controls.fullscreenLabels) button.textContent = active ? '⛶ Exit' : target === page ? '⛶ Fullscreen' : '⛶ Slides';
+      button.textContent = active ? 'Exit fullscreen' : target === page ? 'Slides and companion (F)' : 'Slides only (S)';
     }
   }
   async function fullscreen(target: HTMLElement & { webkitRequestFullscreen?(): void }) {
@@ -289,6 +491,7 @@ export function bindControls(controls: Controls) {
         else doc.webkitExitFullscreen?.();
       }
       if (previous !== target) {
+        if (target === page) controls.showPanel();
         if (target.requestFullscreen) await target.requestFullscreen();
         else target.webkitRequestFullscreen?.();
       }
@@ -302,6 +505,7 @@ export function bindControls(controls: Controls) {
   doc.addEventListener('webkitfullscreenchange', refresh);
   function shortcut(key: string, code: string) {
     switch (code === 'Space' ? 'space' : key.toLowerCase()) {
+      case '?': document.getElementById('shortcuts')!.click(); break;
       case 'space': controls.toggle(); break;
       case 'arrowleft': controls.skip(-5000); break;
       case 'arrowright': controls.skip(5000); break;
@@ -319,7 +523,7 @@ export function bindControls(controls: Controls) {
     return true;
   }
   window.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (doc.querySelector('dialog[open]') || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.isContentEditable || target?.matches?.('input, textarea, select')) return;
     if (event.code === 'Space' && target?.closest?.('button, a, summary, [role="button"], [role="tab"]')) return;
@@ -332,5 +536,5 @@ export function bindControls(controls: Controls) {
 // and offline bundles need no additional module route.
 export function playbackScript() {
   return [activeAt, sceneAt, narrationTime, advanceTime, createPlayback, formatTime,
-    activeKeyframeAt, easeInOutCubic, cursorStateAt, bindControls].join('\n');
+    activeKeyframeAt, easeInOutCubic, cursorStateAt, presentationTitles, startPosition, viewerState, bindControls].join('\n');
 }

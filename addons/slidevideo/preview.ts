@@ -500,6 +500,7 @@ export function createPreview(
   function receive(event: MessageEvent) {
     if (!parentOrigin || event.source !== window.parent || event.origin !== parentOrigin || event.data?.type !== 'slidevideo-preview') return
     if (event.data.action === 'hello') notify()
+    if (event.data.action === 'rate') setRate(event.data.rate)
     if (event.data.action === 'play') void play()
     if (event.data.action === 'pause') pause()
     if (event.data.action === 'restart') {
