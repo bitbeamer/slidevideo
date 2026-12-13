@@ -709,6 +709,30 @@ async function waitUntilSchedule(targetMs: number, current: number, plannedSkips
     await wait(targetMs - scheduleNow())
   }
 }
+// Chromium can keep sampling the previous animated region for 250 ms when
+// a canvas changes size or a reveal moves the animation. Keep the damage
+// bounds steady using opposite corners below one 8-bit opacity step.
+// Outside the body these pixels do not affect static-slide detection.
+function stabilizeCanvasCapture() {
+  const corners: HTMLElement[] = []
+  function clear() {
+    for (const pixel of corners.splice(0)) pixel.remove()
+  }
+  function update() {
+    const page = document.querySelector(`#slide-content #slideshow > .slidev-page[data-slidev-no="${nav.currentSlideNo.value}"]`)
+    if (!page?.querySelector('canvas:not([data-slidevideo-canvas])')) return clear()
+    if (corners.length) return
+    for (const position of ['left:0;top:0', 'right:0;bottom:0']) {
+      const pixel = document.createElement('div')
+      pixel.style.cssText = `all:initial;position:fixed;${position};width:1px;height:1px;background:black;opacity:0.001;pointer-events:none;z-index:2147483647`
+      document.documentElement.append(pixel)
+      corners.push(pixel)
+      pixel.animate([{ opacity: 0.0001 }, { opacity: 0.001 }], { iterations: Infinity, duration: 700, direction: 'alternate' })
+    }
+  }
+  return { update, clear }
+}
+
 async function play(verifyTiming = false, plannedSkips: StaticSkip[] = []) {
   if (state.phase !== 'ready') throw new Error('Prepare playback first')
   const current = generation
@@ -751,6 +775,7 @@ async function play(verifyTiming = false, plannedSkips: StaticSkip[] = []) {
         () => liveCameraView,
       )
     }
+    const canvasCapture = stabilizeCanvasCapture()
     const entries: (ReturnType<typeof playbackEntries>[number] | { at: number; order: number; type: 'media-end'; id: string })[] = playbackEntries(schedule)
     for (const item of schedule.actions) if (item.action.type === 'play') entries.push({ at: item.end_ms, order: 0, type: 'media-end', id: item.action.media })
     entries.sort((a, b) => a.at - b.at || a.order - b.order)
@@ -776,6 +801,7 @@ async function play(verifyTiming = false, plannedSkips: StaticSkip[] = []) {
         }
         const item = entry.item
         await apply(item)
+        if (item.action.type === 'slide' || item.action.type === 'reveal') canvasCapture.update()
         if (item.action.type === 'slide' && hasCamera) {
           liveCameraView = undefined
           applySlidevCamera(nav.currentSlideNo.value, undefined)
@@ -801,6 +827,7 @@ async function play(verifyTiming = false, plannedSkips: StaticSkip[] = []) {
       }
       await waitUntilSchedule(schedule.duration_ms, current, skips, skipCursor)
     } finally {
+      canvasCapture.clear()
       cancelAnimationFrame(cameraFrame)
       applySlidevCamera(nav.currentSlideNo.value, undefined)
     }

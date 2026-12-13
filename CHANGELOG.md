@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Reduce pauses in Slidev recordings when an animation starts or moves to another area of the slide.
+- Reduce pauses on Slidev canvas slides when an animation starts or moves to another area of the slide.
 - Use `--quality high` with MP4 builds or `assemble` to retain more detail in the final video.
 - Keep HTML and diagram transitions aligned with capture time when encoding slows down.
 - Stop FFmpeg when browser recording fails to start.

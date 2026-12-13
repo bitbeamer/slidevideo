@@ -602,17 +602,6 @@ export class SlidevAdapter implements PresentationAdapter {
         display.addEventListener('inactive', () => {
           if (recorder.state !== 'inactive') recordFailure('Capture stream ended unexpectedly');
         }, { once: true });
-        // Chromium can stick to the previous animation's damage rectangle for
-        // 250 ms when a reveal changes which part of the slide is moving.
-        // Keep the damage bounds steady with two sub-quantization corner pixels.
-        // Place them outside the body so static-slide detection ignores them.
-        const corners = ['left:0;top:0', 'right:0;bottom:0'].map(position => {
-          const pixel = document.createElement('div');
-          pixel.style.cssText = `all:initial;position:fixed;${position};width:1px;height:1px;background:black;opacity:0.001;pointer-events:none;z-index:2147483647`;
-          document.documentElement.append(pixel);
-          pixel.animate([{ opacity: 0.0001 }, { opacity: 0.001 }], { iterations: Infinity, duration: 700, direction: 'alternate' });
-          return pixel;
-        });
         recorder.start(1000);
         window.__slidevideoCapture = {
           stop: async () => {
@@ -620,7 +609,6 @@ export class SlidevAdapter implements PresentationAdapter {
               if (recorder.state !== 'inactive') recorder.stop();
               await stopped;
             } finally {
-              for (const pixel of corners) pixel.remove();
               for (const track of display.getTracks()) track.stop();
             }
             await chain;
