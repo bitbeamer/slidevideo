@@ -1,6 +1,7 @@
 export type ProgressReporter = (operation: string) => void;
 export type Voice = { provider: string; voice: string; options?: Record<string, unknown> };
-export type Narration = { id: string; text: string; voice?: Voice };
+export type Narration = { id: string; text: string } & ({ audio: string; voice?: never } | { audio?: never; voice?: Voice });
+export type AlignmentSettings = { provider: 'auto' | 'echogarden' | 'none'; language?: string; engine?: 'whisper' };
 export type PlayOverflow = 'continuous' | 'freeze' | 'fit_video';
 export type PlayAction = {
   type: 'play';
@@ -468,7 +469,7 @@ export type FlowDeclaration =
       beats: DeclarativeFlowBeat[];
     };
 export type Storyboard = {
-  version: 1; deck?: string; voice?: Voice;
+  version: 1; deck?: string; voice?: Voice; alignment?: AlignmentSettings;
   branding?: Branding;
   flows?: FlowDeclaration[];
   media: { id: string; src: string }[];
@@ -483,7 +484,10 @@ export type SpeechAsset = {
   id: string; key: string; audio: string; sha256: string; format: string; duration_ms: number;
   transcript: { original: string; normalized: string };
   alignment: Alignment | null;
-  provenance: { adapter: string; version: string; provider: string; voice: string; options: Record<string, unknown>; endpoint?: string; generated_at: string };
+  timing_provenance?: { provider: 'echogarden'; version: string; engine: 'whisper'; model: string; language: string; key: string };
+  alignment_warning?: string;
+  provenance: { provider: 'recording'; adapter: 'local'; version: '1' }
+    | { adapter: string; version: string; provider: string; voice: string; options: Record<string, unknown>; endpoint?: string; generated_at: string };
 };
 export type SpeechManifest = { version: 1; assets: SpeechAsset[] };
 export type ScheduledAction = {

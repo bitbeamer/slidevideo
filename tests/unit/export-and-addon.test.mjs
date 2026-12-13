@@ -200,6 +200,8 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
   const dir = await mkdtemp(join(tmpdir(), 'slidevideo-combined-build-test-'));
   const runDir = join(dir, 'run-both');
   try {
+    const fixture = join(root, 'tests/fixtures/slidev/fixtures/speech/b09025b2bab794210901df517a0faa3b77c9735740c6b72e60692dcce0eb594d.mp3');
+    await writeFile(join(dir, 'intro.mp3'), await readFile(fixture));
     await writeFile(join(dir, 'slidevideo.yaml'), [
       'version: 1',
       'scenes:',
@@ -209,7 +211,12 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
       '      layout: title',
       '      title: Both Formats',
       '    actions:',
-      '      - { id: h1, type: hold, duration_ms: 400 }',
+      '      - { id: say, type: speak, segment: recording }',
+      'alignment: { provider: none }',
+      'narration:',
+      '  - id: recording',
+      '    audio: ./intro.mp3',
+      '    text: The demonstration is complete. Measured timing keeps the picture and sound together.',
     ].join('\n'), 'utf8');
 
     const res = runCli([
@@ -228,6 +235,7 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
     const report = JSON.parse(res.stdout);
     assert.equal(report.status, 'completed');
     assert.deepEqual(report.formats, ['mp4', 'web']);
+    assert.equal(report.web.audio_cues, 1);
     assert.equal(report.artifacts.video, join(runDir, 'final.mp4'));
     assert.equal(report.artifacts.web_dir, join(runDir, 'web'));
     assert.equal(report.artifacts.web_bundle, join(runDir, 'web', 'slidevideo', 'bundle.json'));

@@ -425,7 +425,23 @@ const storyboard = object({
   branding: ref('Branding'),
   flows: {type: 'array', items: ref('FlowDeclaration')},
   media: {type: 'array', items: object({id, src: {type: 'string', minLength: 1}})},
-  narration: {type: 'array', items: object({id, text: {type: 'string', minLength: 1}, voice: ref('Voice')}, ['id', 'text'])},
+  alignment: object({
+    provider: {enum: ['auto', 'echogarden', 'none']},
+    engine: {const: 'whisper'},
+    language: {type: 'string', minLength: 1},
+  }, ['provider']),
+  narration: {
+    type: 'array',
+    items: {
+      ...object({
+        id,
+        text: {type: 'string', minLength: 1},
+        voice: ref('Voice'),
+        audio: {type: 'string', pattern: '[.](?:[Ww][Aa][Vv]|[Mm][Pp]3)$'},
+      }, ['id', 'text']),
+      not: {required: ['audio', 'voice']},
+    },
+  },
   scenes: {type: 'array', minItems: 1, items: ref('Scene')},
   cues: {
     type: 'array',

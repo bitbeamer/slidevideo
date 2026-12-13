@@ -58,6 +58,8 @@ export type PlayerConfig = {
   scenes: PreviewScene[];
   chapters?: PlayerChapter[];
   audio: PreviewAudioCue[];
+  recordable?: { id: string; text: string }[];
+  source_hash?: string;
   browser_voice_cues?: PreviewBrowserVoiceCue[];
   media?: PreviewMediaSlice[];
   flows?: Record<string, KeyframeFlowManifest>;

@@ -34,7 +34,9 @@ export function validateStoryboard(data: unknown, file: string): Storyboard {
   data.media = data.media ?? [];
   data.narration = data.narration ?? [];
   if (data.voice) data.voice.provider = providerName(data.voice.provider);
-  for (const { voice } of data.narration) {
+  for (const segment of data.narration) {
+    if (segment.audio) segment.audio = resolve(dirname(file), segment.audio);
+    const { voice } = segment;
     if (voice) voice.provider = providerName(voice.provider);
   }
   data.cues = data.cues ?? [];

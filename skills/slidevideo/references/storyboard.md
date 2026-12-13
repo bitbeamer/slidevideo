@@ -16,7 +16,8 @@ IDs and slide targets use `^[a-zA-Z][a-zA-Z0-9_-]*$`. They start with an ASCII l
 | --- | --- | --- |
 | `version` | Yes | Schema version. Always `1`. |
 | `deck` | Conditional | Nonempty path to an existing Slidev `.md`, Reveal.js `.html`, Marp `.md`, or native PowerPoint `.pptx` input. Required whenever any scene uses `slide`; optional for storyboards containing only standalone `media`, `flow`, `card`, or `diagram` scenes. Playwright `.mjs`/`.js` flows belong in `flows[]`, not `deck`. |
-| `voice` | No | Default voice for narration. Every spoken segment needs either this default or its own voice. Silent productions can omit it. |
+| `voice` | No | Default for segments without `audio` or their own `voice`. |
+| `alignment` | No | Optional local timing settings, independent of voice options. |
 | `flows` | No | Optional array of declared Playwright live web app flows referenced by `scenes[].flow`. Each entry is either an inline pure-YAML declarative flow (`{ id, url, locale?, cursor?, storage_state?, server?: { command, cwd?, ready_url?, timeout_ms?, inputs? }, setup?, beats: [{ id, notes?, duration_ms?, ops?, steps?: [{ id?, duration_ms?, ops }] }] }` using ops `navigate`, `click`, `fill`, `type`, `press`, `hover`, `scroll`, `select`, `wait_for`, `wait`, with `selector`/`role`+`name`/`text`, 1-based `occurrence`, `optional: true`, and `env` for secret inputs) or a `.mjs`/`.js` module escape hatch (`{ id, src }`). |
 | `media` | No | Array of declared source media. Defaults to `[]`. |
 | `narration` | No | Array of text segments. Defaults to `[]` for silent or source-audio-only productions. |
@@ -60,7 +61,7 @@ voice:
     style: "Warm, conversational, with a slow pace"
 ```
 
-Gemini returns audio without word or character timestamps. Use sequential actions and time-based annotations. Phrase cues and `follow` annotations on these segments fail with `CUE_ALIGNMENT_REQUIRED` during timing resolution. Override the voice on those segments with an aligned provider such as Edge TTS.
+Gemini supplies audio without timestamps. For phrase cues and `follow` annotations, install [local word alignment](production.md#recorded-narration-and-local-alignment).
 
 Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings.
 
@@ -74,9 +75,11 @@ For Slidev, the ID matches the actual media element's `id`. For PowerPoint, it m
 
 ## Narration segments
 
-Each `narration` item has required `id` and nonempty `text`, plus an optional complete `voice` override. Every segment must be referenced by exactly one sequential `speak` action. Unscheduled segments and multiple scheduling of one segment fail validation.
+Each `narration` item has required `id` and nonempty `text`, plus either an optional complete `voice` override or an `audio` path to a WAV or MP3 relative to the storyboard. A recording takes precedence over the root voice. Every segment must be referenced by exactly one sequential `speak` action. Unscheduled segments and multiple scheduling of one segment fail validation.
 
-The spoken duration comes from the generated audio. The YAML has no narration-duration field. Cue phrases match the paired alignment transcript, whose form can be original or provider-normalized text.
+Use `alignment: { provider: auto, engine: whisper, language: en }` for native timestamps with local English fallback. Set `provider: echogarden` to require local timing or `provider: none` to skip supplemental alignment. Without timing, use sequential actions. Word cues require aligned speech.
+
+The spoken duration comes from the recorded or generated audio. The YAML has no narration-duration field. Cue phrases match the paired alignment transcript, whose form can be original or provider-normalized text.
 
 ## Scenes
 

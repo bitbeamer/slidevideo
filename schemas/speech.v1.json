@@ -117,40 +117,99 @@
               }
             ]
           },
-          "provenance": {
+          "alignment_warning": {
+            "type": "string"
+          },
+          "timing_provenance": {
             "type": "object",
             "properties": {
-              "adapter": {
-                "type": "string"
+              "provider": {
+                "const": "echogarden"
               },
               "version": {
                 "type": "string"
               },
-              "provider": {
+              "engine": {
+                "const": "whisper"
+              },
+              "model": {
                 "type": "string"
               },
-              "voice": {
+              "language": {
                 "type": "string"
               },
-              "options": {
-                "type": "object"
-              },
-              "endpoint": {
-                "type": "string"
-              },
-              "generated_at": {
+              "key": {
                 "type": "string"
               }
             },
             "required": [
-              "adapter",
-              "version",
               "provider",
-              "voice",
-              "options",
-              "generated_at"
+              "version",
+              "engine",
+              "model",
+              "language",
+              "key"
             ],
             "additionalProperties": false
+          },
+          "provenance": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "const": "recording"
+                  },
+                  "adapter": {
+                    "const": "local"
+                  },
+                  "version": {
+                    "const": "1"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "adapter",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "adapter": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "voice": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "object"
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "generated_at": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "adapter",
+                  "version",
+                  "provider",
+                  "voice",
+                  "options",
+                  "generated_at"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [

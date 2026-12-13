@@ -3412,6 +3412,29 @@
         ]
       }
     },
+    "alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "auto",
+            "echogarden",
+            "none"
+          ]
+        },
+        "engine": {
+          "const": "whisper"
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "provider"
+      ]
+    },
     "narration": {
       "type": "array",
       "items": {
@@ -3427,12 +3450,22 @@
           },
           "voice": {
             "$ref": "#/definitions/Voice"
+          },
+          "audio": {
+            "type": "string",
+            "pattern": "[.](?:[Ww][Aa][Vv]|[Mm][Pp]3)$"
           }
         },
         "required": [
           "id",
           "text"
-        ]
+        ],
+        "not": {
+          "required": [
+            "audio",
+            "voice"
+          ]
+        }
       }
     },
     "scenes": {

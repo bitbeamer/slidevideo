@@ -55,7 +55,9 @@ test('complete production delivers calibrated visuals and scheduled narration wi
 test('required phrase without alignment fails before recording', {timeout:30000},async()=>{
  const directory=join(suite,'failure');const cache=join(directory,'cache');await mkdir(cache,{recursive:true});
  for(const name of await readdir(join(example,'fixtures/speech'))){const from=join(example,'fixtures/speech',name);const to=join(cache,name);if(name.endsWith('.json')){const asset=await load(from);asset.alignment=null;await writeFile(to,JSON.stringify(asset));}else await copyFile(from,to);}
- const run=join(directory,'run');const {code,result}=cli(['build','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',cache]);
+ const story=parse(await readFile(join(example,'slidevideo.yaml'),'utf8'));story.alignment={provider:'none'};story.deck=join(example,'slides.md');story.media[0].src=join(example,'public/clip.mp4');
+ const file=join(directory,'slidevideo.yaml');await writeFile(file,stringify(story));
+ const run=join(directory,'run');const {code,result}=cli(['build','--storyboard',file,'--run',run,'--cache-dir',cache]);
  await writeFile(join(suite,'failure-result.json'),JSON.stringify(result,null,2));
  assert.equal(code,2);assert.equal(result.status,'failed');assert.equal(result.errors[0].code,'CUE_ALIGNMENT_REQUIRED');assert.equal(result.errors[0].cue,'phrase-slide');
  const entries=await readdir(run);assert.ok(!entries.includes('recording'));assert.ok(!entries.includes('final.mp4'));

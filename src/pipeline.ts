@@ -6,13 +6,12 @@ import { flowIdsInStoryboard, hasDiagramScenes, hasDiagramScenesSchedule, hasFlo
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
 import { WebAppAdapter } from './adapters/webapp.js';
 import { DIAGRAM_CAPABILITIES, diagramInspectionEntry, inspectDiagramScene, recordDiagramScene, validateDiagramFile } from './adapters/diagram.js';
-import { generateSpeech, resolveSpeechCache, type VerifiedSpeech } from './speech.js';
+import { validateSources, generateSpeech, resolveSpeechCache, type VerifiedSpeech } from './speech.js';
 import { resolveTiming } from './timing.js';
 import { Run, createDefaultRunDirectory, filesIn } from './run.js';
 import { json, saveJson, execute, executionScope } from './media.js';
 import { assemble, checkMp4Quality, type Mp4Quality } from './assembly.js';
 import { writeCaptions, type CaptionSelection } from './captions.js';
-import { requireProviderAllowed } from './executables.js';
 import { stampFontInputFiles } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
 export type InspectInput = { kind: 'storyboard'; storyboard: string; viewport?: Viewport } | { kind: 'deck'; deck: string; viewport?: Viewport };
@@ -109,15 +108,7 @@ export async function produce(options: Options) {
       await validateDiagramFile(diagramScene.diagram);
     }
     const enforceProviderPolicy = ['validate', 'tts', 'build'].includes(options.command);
-    if (enforceProviderPolicy && story.voice) requireProviderAllowed(story.voice.provider);
-    for (const segment of story.narration) {
-      const voice = segment.voice ?? story.voice;
-      requireCondition(voice, 'VOICE_REQUIRED', `Narration ${segment.id} needs a voice`);
-      const tts = ttsAdapters.get(voice.provider);
-      requireCondition(tts, 'TTS_ADAPTER', `Unsupported TTS provider ${voice.provider}`, 3);
-      if (enforceProviderPolicy) requireProviderAllowed(voice.provider);
-      tts.validate(voice);
-    }
+    const recordings = await validateSources(story, ttsAdapters, enforceProviderPolicy);
     const result = { version: 1, command: options.command, status: 'completed', artifacts: {} as Record<string, string>, warnings: story.cues.length || story.annotations.length ||
       overlays.some(overlay => overlay.visible?.some(interval => typeof interval.start !== 'number' || typeof interval.end !== 'number')) ? ['Phrase cues require paired speech alignment at resolution.'] : [], completed_stages: [] as string[], run_id: undefined as string | undefined, run_dir: undefined as string | undefined, timing_status: 'not_evaluated' };
     if (story.cues.some(cue => cue.action.type === 'slide')) result.warnings.push('Phrase-driven navigation requires reveal target checks after resolution.');
@@ -189,6 +180,7 @@ export async function produce(options: Options) {
     const flowEnvVars = declaredFlowEnvVars(story);
     const brandingLogo = story.branding?.logo;
     const inputs = [
+      ...recordings,
       ...inspection.files,
       ...flowFiles,
       ...diagramScenes.map(scene => scene.diagram),
@@ -350,7 +342,8 @@ export async function produce(options: Options) {
       const prehashed: Record<string, string> = {};
       const operation = async () => {
         if (stage === 'tts') {
-          const speech = await generateSpeech(story, join(directory, 'speech'), ttsAdapters, resolveSpeechCache(source, options.cache), options.progress, verifiedSpeech);
+          const speech = await generateSpeech(story, join(directory, 'speech'), ttsAdapters, resolveSpeechCache(source, options.cache), options.progress, verifiedSpeech, fingerprints.inputs);
+          for (const asset of speech.assets) if (asset.alignment_warning) result.warnings.push(asset.alignment_warning);
           artifacts.push(speechPath, ...speech.assets.map(asset => asset.audio));
         }
         if (stage === 'resolve') {

@@ -7,7 +7,8 @@ import { defaultViewport, type KeyframeFlowManifest, type PresentationAdapter, t
 import { presentationAdapter, ttsAdapters } from '../adapters/registry.js';
 import { WebAppAdapter } from '../adapters/webapp.js';
 import { ProductionError, requireCondition } from '../errors.js';
-import { executionScope } from '../media.js';
+import { acceptTake } from './takes.js';
+import { executionScope, hashFile } from '../media.js';
 import { loadStoryboard } from '../storyboard.js';
 import { buildCaptionCues, buildPlayerChapters } from '../captions.js';
 import { loadOverlayImage } from '../overlay-assets.js';
@@ -127,6 +128,7 @@ export async function servePreview(
   const stop = () => controller.abort();
 
   async function prepareState(nextRevision: number) {
+    const sourceHash = await hashFile(source);
     const story = await loadStoryboard(source);
     const nextOverlayFiles = new Map<string, string>();
     for (const overlay of story.overlays ?? []) {
@@ -300,7 +302,7 @@ export async function servePreview(
     const chapters = buildPlayerChapters(story, schedule, previewSpeech, { inspection, approximate });
     const captions = buildCaptionCues(schedule, { assets: previewSpeech }, 0);
     return {
-      story,
+      story, sourceHash,
       schedule,
       approximate,
       approximateCues,
@@ -422,6 +424,10 @@ export async function servePreview(
         scenes: scenesWithDiagrams,
         chapters: prepared.chapters,
         audio: prepared.audio,
+        ...(loopbackOnly ? {
+          recordable: prepared.story.narration.map(({ id, text }) => ({ id, text })),
+          source_hash: prepared.sourceHash,
+        } : {}),
         ...(prepared.browserVoiceCues.length ? { browser_voice_cues: prepared.browserVoiceCues } : {}),
         media: prepared.media,
         ...(Object.keys(nextFlows).length ? { flows: nextFlows } : {}),
@@ -495,6 +501,7 @@ export async function servePreview(
     }
   }
 
+  let saving = false;
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -506,6 +513,23 @@ export async function servePreview(
     const requestOrigin = `http://${host}`;
     if (!config) return send(res, 503, 'text/plain', 'Preparing presentation');
     const { pathname } = new URL(req.url ?? '/', requestOrigin);
+    if (loopbackOnly && pathname.startsWith('/take/') && req.method === 'POST') {
+      if (saving || reloading || req.headers['if-match'] !== config.source_hash) return send(res, 409, 'text/plain', 'Reload the preview and try again.');
+      saving = true;
+      try {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          requireCondition(size <= 64 * 1024 * 1024, 'TAKE', 'Take too long. Record a shorter segment.');
+          chunks.push(chunk);
+        }
+        await acceptTake(source, req.headers['if-match']!, decodeURIComponent(pathname.slice(6)), Buffer.concat(chunks));
+        return send(res, 200, 'application/json', '{}');
+      } catch (error) {
+        return send(res, 400, 'text/plain', error instanceof Error ? error.message : 'Could not save recording.');
+      } finally { saving = false; }
+    }
     if (pathname === '/reload' && req.method === 'POST') {
       try {
         await reloadPreview();
@@ -551,7 +575,7 @@ export async function servePreview(
       }
       return send(res, 200, 'application/json', JSON.stringify(responseConfig));
     }
-    if (['/preview/player.js', '/playback.js', '/annotation-paint.js', '/branding-paint.js', '/companion-ui.js'].includes(pathname)) {
+    if (['/preview/player.js', '/preview/recorder.js', '/playback.js', '/annotation-paint.js', '/branding-paint.js', '/companion-ui.js'].includes(pathname)) {
       return send(res, 200, 'text/javascript', await readFile(new URL('..' + pathname, import.meta.url)));
     }
     if (pathname === '/branding-logo') {
