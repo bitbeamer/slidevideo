@@ -989,12 +989,13 @@ let activeSlideKey = '';
 let status = 'ready';
 let elapsedMs = 0;
 let playOrigin = 0;
+let playbackRate = 1;
 let playOffset = 0;
 let rafId = 0;
 
 function currentPlaybackMs() {
   if (status === 'playing') {
-    return Math.min(cfg.schedule.duration_ms, playOffset + (performance.now() - playOrigin));
+    return Math.min(cfg.schedule.duration_ms, playOffset + (performance.now() - playOrigin) * playbackRate);
   }
   return playOffset;
 }
@@ -1228,7 +1229,7 @@ function post(nextStatus, ms, seekId) {
 
 function tick() {
   if (status !== 'playing') return;
-  const now = Math.min(cfg.schedule.duration_ms, playOffset + (performance.now() - playOrigin));
+  const now = currentPlaybackMs();
   renderAt(now);
   if (now >= cfg.schedule.duration_ms) {
     playOffset = cfg.schedule.duration_ms;
@@ -1249,6 +1250,12 @@ window.addEventListener('message', event => {
       renderAt(0);
       post('ready', 0);
     });
+  } else if (msg.action === 'rate' && Number.isFinite(msg.rate)) {
+    if (status === 'playing') {
+      playOffset = currentPlaybackMs();
+      playOrigin = performance.now();
+    }
+    playbackRate = Math.max(.5, Math.min(2, msg.rate));
   } else if (msg.action === 'play') {
     if (playOffset >= cfg.schedule.duration_ms) playOffset = 0;
     playOrigin = performance.now();
@@ -1256,7 +1263,7 @@ window.addEventListener('message', event => {
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(tick);
   } else if (msg.action === 'pause') {
-    if (status === 'playing') playOffset = Math.min(cfg.schedule.duration_ms, playOffset + (performance.now() - playOrigin));
+    if (status === 'playing') playOffset = currentPlaybackMs();
     cancelAnimationFrame(rafId);
     renderAt(playOffset);
     post('paused', playOffset);

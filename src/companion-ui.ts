@@ -2,7 +2,91 @@ import type { PlayerChapter, PlayerChapterKind, SceneLink, SceneSnippet } from '
 
 export type CompanionTab = 'all' | 'chapters' | 'code' | 'links';
 
+type Thumbnail = string | HTMLCanvasElement | { url: string; width: number; height: number; message: Record<string, unknown> };
+
+type ThumbnailSource = (chapter: PlayerChapter) => Thumbnail | undefined;
+
+function createThumbnail(host: HTMLElement) {
+  let frame: HTMLIFrameElement | undefined;
+  let next: Extract<Thumbnail, { url: string }> | undefined;
+  let ready = false;
+  let firstStep = true;
+  const scale = () => {
+    if (frame && next) frame.style.transform = `scale(${host.clientWidth / next.width})`;
+  };
+  const observer = new ResizeObserver(scale);
+  observer.observe(host);
+  const send = () => {
+    if (!frame || !next || !ready) return;
+    frame.contentWindow?.postMessage(next.message, new URL(next.url, location.href).origin);
+  };
+  const receive = (event: MessageEvent) => {
+    if (!next || !frame || event.source !== frame.contentWindow || event.origin !== new URL(next.url, location.href).origin) return;
+    const data = event.data;
+    if (data?.type === 'slidevideo-preview-state') {
+      if (data.status === 'ready' && !ready) {
+        ready = true;
+        if (data.elapsedMs !== next.message.positionMs) send();
+      }
+      if (['ready', 'paused'].includes(data.status) && data.elapsedMs === next.message.positionMs) host.hidden = false;
+    }
+    if (data?.type === 'slidevideo-html-deck-step-applied') {
+      // A deck may finish mounting its step listener after the iframe load event.
+      if (data.index === next.message.index && data.click === next.message.click) host.hidden = false;
+      else if (firstStep) send();
+      firstStep = false;
+    }
+  };
+  window.addEventListener('message', receive);
+  return {
+    show(source?: Thumbnail) {
+      host.hidden = true;
+      if (!source || typeof source === 'string' || source instanceof HTMLCanvasElement) {
+        next = frame = undefined;
+        host.style.aspectRatio = '';
+        host.replaceChildren();
+        if (!source) return;
+        if (typeof source === 'string') {
+          const image = new Image();
+          image.alt = '';
+          image.onload = () => { if (host.contains(image)) host.hidden = false; };
+          image.src = source;
+          host.append(image);
+        } else {
+          host.append(source);
+          host.hidden = false;
+        }
+        return;
+      }
+      next = source;
+      if (frame?.src === source.url) return send();
+      ready = false;
+      firstStep = true;
+      frame = document.createElement('iframe');
+      frame.tabIndex = -1;
+      frame.inert = true;
+      frame.sandbox.add('allow-scripts', 'allow-same-origin');
+      frame.allow = "autoplay 'none'; microphone 'none'; camera 'none'";
+      frame.referrerPolicy = source.message.type === 'slidevideo-preview' ? 'origin' : 'no-referrer';
+      frame.style.cssText = `width:${source.width}px;height:${source.height}px;border:0;transform-origin:top left`;
+      frame.onload = () => {
+        if (source.message.type === 'slidevideo-html-deck-step') { ready = true; send(); }
+      };
+      frame.src = source.url;
+      host.style.aspectRatio = source.width + ' / ' + source.height;
+      host.replaceChildren(frame);
+      scale();
+    },
+    dispose() {
+      observer.disconnect();
+      window.removeEventListener('message', receive);
+      host.replaceChildren();
+    },
+  };
+}
+
 export type SegmentedScrubberOptions = {
+  thumbnail?: ThumbnailSource;
   durationMs: number;
   chapters: readonly PlayerChapter[];
   onSeek: (ms: number) => void;
@@ -15,6 +99,7 @@ export type SegmentedScrubberController = {
 };
 
 export type CompanionPanelOptions = {
+  thumbnail?: ThumbnailSource;
   chapters: readonly PlayerChapter[];
   initialTab?: CompanionTab;
   onSeek: (ms: number) => void;
@@ -124,8 +209,38 @@ export const COMPANION_UI_CSS = `
   align-items: center;
 }
 .svc-scrub-tip.visible {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  width: min(280px, 94vw);
 }
+.svc-scrub-tip span:first-of-type { overflow:hidden; text-overflow:ellipsis }
+.svc-thumbnail { position:relative; width:160px; grid-column:1/-1; justify-self:center; overflow:hidden; max-height:32dvh }
+/* The deck needs a laid-out frame to complete navigation before it can acknowledge the step. */
+.svc-thumbnail[hidden]:has(iframe) { display:block; position:absolute; opacity:0 }
+.svc-thumbnail iframe { display:block; pointer-events:none; position:absolute; top:0; left:0 }
+.svc-chapter-head.svc-chapter-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+.svc-chapter-grid .svc-chapter-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.4 }
+.svc-chapter-grid .svc-chapter-time { font-size: 13px }
+.svc-chapter-grid .svc-thumbnail {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: none;
+  border-radius: 6px;
+  background: #8494ae1c;
+}
+/* Keep touch hit testing on the chapter button above embedded slide documents. */
+.svc-chapter-grid .svc-thumbnail::after { content:""; position:absolute; inset:0; z-index:1 }
+.svc-chapter-grid .svc-thumbnail[hidden] { display:block; position:relative; opacity:1 }
+.svc-chapter-grid .svc-thumbnail[hidden] > * { opacity:0 }
+.svc-chapter-grid .svc-thumbnail img, .svc-chapter-grid .svc-thumbnail canvas { height:100%; object-fit:contain }
+.svc-chapter:has(.svc-chapter-grid) { flex-shrink:0 }
+.svc-chapter:has(.svc-chapter-grid:hover) { border-color:var(--svc-accent) }
+.svc-thumbnail img, .svc-thumbnail canvas { display:block; width:100%; height:auto }
 .svc-tip-kind {
   font-size: 10px;
   font-weight: 700;
@@ -142,6 +257,7 @@ export const COMPANION_UI_CSS = `
 }
 
 .svc-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -167,7 +283,8 @@ export const COMPANION_UI_CSS = `
 }
 .svc-tabs {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  overflow-x: auto;
   gap: 4px;
 }
 .svc-tab {
@@ -178,8 +295,21 @@ export const COMPANION_UI_CSS = `
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 8px;
+  white-space: nowrap;
+  padding: 4px clamp(4px, calc(10cqi - 33px), 8px);
   cursor: pointer;
+}
+@container (max-width: 365px) {
+  .svc-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px }
+  .svc-head-top { display:contents }
+  .svc-tabs { grid-column:1/-1 }
+  .svc-tab { flex:auto }
+  .svc-close { grid-area:2/2 }
+  .svc-search { grid-area:2/1; min-width:0 }
+}
+@container (max-width: 310px) {
+  .svc-tabs { gap:2px }
+  .svc-tab { padding-inline:2px; font-size:11px }
 }
 .svc-tab:hover {
   background: rgba(51, 65, 85, 0.85);
@@ -295,20 +425,6 @@ export const COMPANION_UI_CSS = `
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: #94a3b8;
-}
-.svc-chapter-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.svc-badge {
-  font-size: 11px;
-  color: #cbd5e1;
-  background: rgba(15, 23, 42, 0.75);
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 5px;
-  padding: 1px 6px;
 }
 .svc-chapter-prog {
   height: 3px;
@@ -627,7 +743,13 @@ export function createSegmentedScrubber(
   tipKind.className = 'svc-tip-kind';
   const tipTime = document.createElement('span');
   tipTime.className = 'svc-tip-time';
-  tip.append(tipTitle, tipKind, tipTime);
+  const image = document.createElement('div');
+  image.className = 'svc-thumbnail';
+  image.hidden = true;
+  image.setAttribute('aria-hidden', 'true');
+  const preview = createThumbnail(image);
+  let previewChapter: PlayerChapter | undefined;
+  tip.append(image, tipTitle, tipKind, tipTime);
 
   root.append(segsWrap, thumb, tip);
   container.replaceChildren(root);
@@ -649,6 +771,10 @@ export function createSegmentedScrubber(
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const ms = Math.round(ratio * durationMs);
     const ch = activeChapterAt(chapters, ms);
+    if (previewChapter !== ch) {
+      previewChapter = ch;
+      preview.show(ch && options.thumbnail?.(ch));
+    }
     if (ch) {
       tipTitle.textContent = `${String(ch.index).padStart(2, '0')} · ${ch.title}`;
       tipKind.textContent = chapterKindLabel(ch.kind);
@@ -658,8 +784,8 @@ export function createSegmentedScrubber(
     }
     tipTime.textContent = formatChapterTime(ms);
     tip.classList.add('visible');
-    const clampedPct = Math.max(8, Math.min(92, ratio * 100));
-    tip.style.left = `${clampedPct}%`;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.max(half, Math.min(rect.width - half, ratio * rect.width))}px`;
   };
 
   const hideTooltip = () => {
@@ -715,6 +841,7 @@ export function createSegmentedScrubber(
     dragging = false;
     root.classList.remove('dragging');
     if (root.hasPointerCapture(event.pointerId)) root.releasePointerCapture(event.pointerId);
+    if (event.type === 'pointercancel') return hideTooltip();
     const target = msFromClientX(event.clientX);
     update(target);
     options.onSeek(target);
@@ -758,6 +885,7 @@ export function createSegmentedScrubber(
       if (next) hideTooltip();
     },
     dispose() {
+      preview.dispose();
       root.removeEventListener('pointerdown', onPointerDown);
       root.removeEventListener('pointermove', onPointerMove);
       root.removeEventListener('pointerup', onPointerUp);
@@ -802,7 +930,7 @@ export function createCompanionPanel(
   const tabSpecs: { id: CompanionTab; label: string }[] = [
     { id: 'all', label: 'Transcript' },
     { id: 'chapters', label: `Chapters (${chapters.length})` },
-    { id: 'code', label: `Code & CLI (${totalSnippets})` },
+    { id: 'code', label: `Code (${totalSnippets})` },
     { id: 'links', label: `Links (${totalLinks})` },
   ];
 
@@ -959,14 +1087,51 @@ export function createCompanionPanel(
     const timeEl = document.createElement('span');
     timeEl.className = 'svc-chapter-time';
     timeEl.textContent = formatChapterTime(chapter.start_ms);
-    btn.append(num, title, kind, timeEl);
+    if (activeTab === 'chapters') {
+      btn.classList.add('svc-chapter-grid');
+      btn.append(num, title, timeEl);
+    } else btn.append(num, title, kind, timeEl);
     btn.addEventListener('click', () => options.onSeek(chapter.start_ms));
     return btn;
   };
 
   const matchesQuery = (text: string) => !query || text.toLowerCase().includes(query);
 
+  // Keep deck frames alive only while their chapter is in view.
+  const cards = new Map<Element, PlayerChapter>();
+  const previews = new Map<Element, ReturnType<typeof createThumbnail>>();
+  const visible = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const chapter = cards.get(target);
+      if (!chapter) continue;
+      if (!isIntersecting) {
+        previews.get(target)?.dispose();
+        previews.delete(target);
+        continue;
+      }
+      if (previews.has(target)) continue;
+      const source = options.thumbnail?.(chapter);
+      const image = target.querySelector<HTMLElement>('.svc-thumbnail')!;
+      if (!source) {
+        visible.unobserve(target);
+        cards.delete(target);
+        image.remove();
+        continue;
+      }
+      const preview = createThumbnail(image);
+      previews.set(target, preview);
+      preview.show(source);
+    }
+  });
+  const clearPreviews = () => {
+    visible.disconnect();
+    for (const preview of previews.values()) preview.dispose();
+    previews.clear();
+    cards.clear();
+  };
+
   const renderContent = () => {
+    clearPreviews();
     for (const [id, btn] of tabButtons) {
       const selected = id === activeTab;
       btn.classList.toggle('active', selected);
@@ -984,27 +1149,17 @@ export function createCompanionPanel(
         count++;
         const card = document.createElement('div');
         card.className = 'svc-chapter';
-        card.append(createChapterHeader(ch));
-
-        const meta = document.createElement('div');
-        meta.className = 'svc-chapter-meta';
-        const durBadge = document.createElement('span');
-        durBadge.className = 'svc-badge';
-        durBadge.textContent = formatChapterTime(Math.max(0, ch.end_ms - ch.start_ms));
-        meta.append(durBadge);
-        if (ch.snippets.length) {
-          const codeBadge = document.createElement('span');
-          codeBadge.className = 'svc-badge';
-          codeBadge.textContent = `>_ ${ch.snippets.length}`;
-          meta.append(codeBadge);
+        const header = createChapterHeader(ch);
+        if (options.thumbnail && ch.kind !== 'media') {
+          const image = document.createElement('span');
+          image.className = 'svc-thumbnail';
+          image.setAttribute('aria-hidden', 'true');
+          image.hidden = true;
+          header.prepend(image);
+          cards.set(header, ch);
+          visible.observe(header);
         }
-        if (ch.links.length) {
-          const linkBadge = document.createElement('span');
-          linkBadge.className = 'svc-badge';
-          linkBadge.textContent = `🔗 ${ch.links.length}`;
-          meta.append(linkBadge);
-        }
-        card.append(meta);
+        card.append(header);
 
         const prog = document.createElement('div');
         prog.className = 'svc-chapter-prog';
@@ -1076,6 +1231,7 @@ export function createCompanionPanel(
     } else {
       let count = 0;
       for (const ch of chapters) {
+        if (!query && !ch.transcript.length) continue;
         const matchedBlocks = ch.transcript.filter(b => matchesQuery(`${ch.title} ${b.text}`));
         const matchedSnippets = ch.snippets.filter(s => matchesQuery(`${ch.title} ${s.label ?? ''} ${s.language ?? ''} ${s.code}`));
         const matchedLinks = ch.links.filter(l => matchesQuery(`${ch.title} ${l.label} ${l.url}`));
@@ -1129,8 +1285,8 @@ export function createCompanionPanel(
           card.append(p);
         }
 
-        const snippetsToShow = query && !titleMatched ? matchedSnippets : ch.snippets;
-        const linksToShow = query && !titleMatched ? matchedLinks : ch.links;
+        const snippetsToShow = query ? matchedSnippets : [];
+        const linksToShow = query ? matchedLinks : [];
         if (snippetsToShow.length || linksToShow.length) {
           const resList = document.createElement('div');
           resList.className = 'svc-res-list';
@@ -1148,7 +1304,7 @@ export function createCompanionPanel(
       if (!count) {
         const empty = document.createElement('p');
         empty.className = 'svc-empty';
-        empty.textContent = 'No matching transcript, commands, or links.';
+        empty.textContent = query ? 'No matching transcript, commands, or links.' : 'No narration in this presentation.';
         body.append(empty);
       }
     }
@@ -1204,8 +1360,8 @@ export function createCompanionPanel(
     }
   };
 
-  const onUserScroll = () => {
-    if (performance.now() < programmaticScrollUntil) return;
+  const onUserScroll = (event: Event) => {
+    if (event.type === 'scroll' && performance.now() < programmaticScrollUntil) return;
     if (activeTab !== 'all' || !wordNodes.length) return;
     if (followNarrator) {
       followNarrator = false;
@@ -1240,6 +1396,7 @@ export function createCompanionPanel(
     getTab: () => activeTab,
     focusSearch() { searchInput.focus(); },
     dispose() {
+      clearPreviews();
       body.removeEventListener('scroll', onUserScroll);
       body.removeEventListener('wheel', onUserScroll);
       body.removeEventListener('touchmove', onUserScroll);

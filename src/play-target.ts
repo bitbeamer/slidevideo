@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { defaultViewport, type Viewport } from './contracts.js';
+import { presentationTitles } from './playback.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath } from './installation.js';
 import { buildEmbedScript, buildFlowWebPlayerHtml, buildFlowWebPlayerScript } from './web-export-assets.js';
@@ -276,9 +277,9 @@ export async function serveWebBundle(
 
   if (source.kind === 'local') {
     canonicalRoot = await realpath(source.rootDir);
-    title = basename(canonicalRoot) || 'SlideVideo';
     try {
       const raw = JSON.parse(await readFile(source.bundlePath, 'utf8'));
+      title = presentationTitles(raw).page;
       if (raw?.viewport?.width > 0 && raw?.viewport?.height > 0) {
         viewport = { width: Number(raw.viewport.width), height: Number(raw.viewport.height) };
       }
@@ -321,7 +322,7 @@ export async function serveWebBundle(
     const finalBundleUrl = res.url ? new URL(res.url) : new URL(source.bundleUrl);
     const normalized = normalizeRemoteBundleUrl(finalBundleUrl.toString());
     effectiveBaseUrl = new URL(normalized.baseUrl);
-    title = parsed.chapters?.[0]?.title || `${effectiveBaseUrl.host}${effectiveBaseUrl.pathname}`;
+    title = presentationTitles(parsed).page;
   }
 
   const playerHtml = buildFlowWebPlayerHtml(title, viewport, { offline: true });

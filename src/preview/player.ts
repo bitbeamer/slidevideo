@@ -1,5 +1,5 @@
 import { enableRecorder } from './recorder.js';
-import { activeAt, activeKeyframeAt, bindControls, createPlayback, cursorStateAt, formatTime, sceneAt as activeScene, type PlaybackStatus as Status } from '../playback.js';
+import { activeAt, activeKeyframeAt, bindControls, presentationTitles, viewerState, createPlayback, cursorStateAt, formatTime, sceneAt as activeScene, type PlaybackStatus as Status } from '../playback.js';
 import { sceneEffectsAt, effectNeedsBaseFrames, activeViewTransform, annotationPaint, arrowPaint, arrowVisible, cameraPaint, hasActiveSpotlight, laserPaint, laserVisible, paintEffects, spotlightAperturesVisible, stampPaint, stampVisible, targetKey, underlineFragmentsVisible, type PaintableEffect, type ViewTransform } from '../annotation-paint.js';
 import { brandingAtTime, computeStageLayout, paintBrandingChrome, paintCard } from '../branding-paint.js';
 import { activeChapterAt, createCompanionPanel, createSegmentedScrubber, type CompanionPanelController, type CompanionTab, type SegmentedScrubberController } from '../companion-ui.js';
@@ -19,16 +19,17 @@ const workspace = document.querySelector<HTMLElement>('#workspace')!;
 const stage = document.querySelector<HTMLElement>('#stage')!;
 const companionHost = document.querySelector<HTMLElement>('#companion-host')!;
 const timelineHost = document.querySelector<HTMLElement>('#timeline-host')!;
-const panelToggle = document.querySelector<HTMLButtonElement>('#panel-toggle')!;
+const panelToggle = document.querySelector<HTMLButtonElement>('#tr-btn')!;
 const status = document.querySelector<HTMLElement>('#status')!;
-const clock = document.querySelector<HTMLElement>('#clock')!;
-const play = document.querySelector<HTMLButtonElement>('#play')!;
-const pause = document.querySelector<HTMLButtonElement>('#pause')!;
-const restart = document.querySelector<HTMLButtonElement>('#restart')!;
-const prevChapterBtn = document.querySelector<HTMLButtonElement>('#prev-chapter')!;
+const clock = document.querySelector<HTMLElement>('#time-label')!;
+const play = document.querySelector<HTMLButtonElement>('#play-btn')!;
+let pause: () => void;
+play.disabled = true;
+const restart = document.querySelector<HTMLButtonElement>('#restart-btn')!;
+const prevChapterBtn = document.querySelector<HTMLButtonElement>('#prev-ch-btn')!;
 const chapterPill = document.querySelector<HTMLButtonElement>('#chapter-pill')!;
-const nextChapterBtn = document.querySelector<HTMLButtonElement>('#next-chapter')!;
-const mute = document.querySelector<HTMLButtonElement>('#mute')!;
+const nextChapterBtn = document.querySelector<HTMLButtonElement>('#next-ch-btn')!;
+const mute = document.querySelector<HTMLButtonElement>('#mute-btn')!;
 const reload = document.querySelector<HTMLButtonElement>('#reload')!;
 
 let durationMs = 1;
@@ -50,9 +51,11 @@ let brandingSync: ((elapsedMs: number) => void) | undefined;
 let overlaysSync: ((elapsedMs: number) => void) | undefined;
 let captionsSync: ((elapsedMs: number) => void) | undefined;
 let captionsOn = false;
+
 let previewVoiceEnabled = false;
-const ccToggle = document.getElementById('cc-toggle') as HTMLButtonElement | null;
+const ccToggle = document.getElementById('cc-btn') as HTMLButtonElement | null;
 const previewVoiceBtn = document.getElementById('preview-voice') as HTMLButtonElement | null;
+if (ccToggle) ccToggle.hidden = true;
 let brandingLogoImage: HTMLImageElement | undefined;
 
 const engine = createPlayback({
@@ -60,7 +63,7 @@ const engine = createPlayback({
   get cues() { return audioCues; },
   get externalClock() { return !renderComposite; },
   source: src => new URL(src, location.href).href,
-  onPlaybackBlocked: () => pause.click(),
+  onPlaybackBlocked: () => pause(),
   frame() {
     renderComposite?.();
     if (!seekPending()) updateScrubber(engine.elapsedMs);
@@ -71,9 +74,22 @@ const engine = createPlayback({
     if (voice === cue && !seek) return;
     if (voice) window.speechSynthesis.cancel();
     voice = cue;
-    if (voice) window.speechSynthesis.speak(new SpeechSynthesisUtterance(voice.text));
+    if (voice) {
+      const speech = new SpeechSynthesisUtterance(voice.text);
+      speech.volume = engine.volume;
+      speech.rate = engine.rate;
+      window.speechSynthesis.speak(speech);
+    }
   },
 });
+
+const params = new URLSearchParams(location.search);
+let updateDeckRate: (() => void) | undefined;
+const viewer = viewerState(engine, params, () => {
+  updateDeckRate?.();
+  onMuteChanged?.();
+});
+captionsOn = viewer.captions;
 
 function seekPending() {
   return confirmedSeekId < activeSeekId;
@@ -100,6 +116,7 @@ function mediaReadout(elapsedMs: number) {
 
 function updateScrubber(elapsed: number) {
   const clamped = Math.max(0, Math.min(durationMs, elapsed));
+  viewer.update();
   scrubberUi?.update(clamped);
   companionUi?.update(clamped, engine.status === 'playing');
   clock.textContent = `${formatTime(clamped)} / ${formatTime(durationMs)}${mediaReadout(clamped)}`;
@@ -125,16 +142,12 @@ let onMuteChanged: (() => void) | undefined;
 function updateMuteButton() {
   if (!hasNarration() && !standaloneAudioAvailable) {
     mute.disabled = true;
-    mute.textContent = 'No audio';
+    mute.setAttribute('aria-label', 'No audio');
     mute.title = 'Run tts or build first (or pass --cache-dir) to listen to cached narration during preview';
-    mute.setAttribute('aria-pressed', 'true');
     return;
   }
-  const muted = engine.muted;
   mute.disabled = engine.status === 'loading';
-  mute.textContent = muted ? 'Unmute' : 'Mute';
-  mute.title = muted ? 'Unmute preview audio' : 'Mute preview audio';
-  mute.setAttribute('aria-pressed', String(muted));
+  viewer.update();
 }
 
 function display(state: Status, elapsed: number, message?: string, seekId?: number) {
@@ -157,8 +170,7 @@ function display(state: Status, elapsed: number, message?: string, seekId?: numb
   stage.dataset.clickable = String(state !== 'loading' && state !== 'error');
   scrubberUi?.setDisabled(!interactive);
   chapterPill.disabled = !interactive || chapters.length === 0;
-  play.disabled = state !== 'ready' && state !== 'paused' && state !== 'ended';
-  pause.disabled = state !== 'playing';
+  play.disabled = !interactive || state === 'error';
   restart.disabled = state === 'loading' || (state === 'ready' && engine.elapsedMs === 0);
   updateMuteButton();
   if (pendingRestoreMs !== undefined && state === 'ready' && onReadyRestore) {
@@ -227,9 +239,11 @@ function slidevPlayer(url: string, width: number, height: number, reportState: S
       return;
     }
     if (data?.type === 'slidevideo-preview-state' && Object.hasOwn(labels, data.status)) {
+      if (data.status === 'ready') updateDeckRate?.();
       reportState(data.status, data.elapsedMs, data.message, typeof data.seekId === 'number' ? data.seekId : undefined);
     }
   });
+  updateDeckRate = () => frame.contentWindow?.postMessage({ type: 'slidevideo-preview', action: 'rate', rate: engine.rate }, origin);
   frame.addEventListener('load', () => send('hello'));
   frame.src = url;
   viewport.append(frame);
@@ -466,15 +480,14 @@ function fallbackChaptersFromScenes(list: readonly PreviewScene[]): PlayerChapte
 }
 
 function setupCompanionAndChapters(
-  list: PreviewScene[],
-  chapterList: PlayerChapter[] | undefined,
+  config: PlayerConfig,
   onSeek: (ms: number) => void,
   onPauseForLink: () => void,
   initialPanelOpen: boolean,
   initialTab: CompanionTab,
 ) {
-  scenes = list;
-  chapters = chapterList?.length ? chapterList : fallbackChaptersFromScenes(list);
+  scenes = config.scenes;
+  chapters = config.chapters?.length ? config.chapters : fallbackChaptersFromScenes(scenes);
   let panelOpen = initialPanelOpen;
   const setPanelOpen = (open: boolean) => {
     panelOpen = open;
@@ -484,9 +497,30 @@ function setupCompanionAndChapters(
   setPanelOpen(panelOpen);
 
   scrubberUi?.dispose();
+  const thumbnail = (chapter: PlayerChapter) => {
+    const scene = activeScene(scenes, chapter.start_ms);
+    if (!scene) return;
+    if (scene.flow) {
+      const manifest = config.flows?.[scene.flow];
+      return manifest ? activeKeyframeAt(manifest, chapter.start_ms)?.src : undefined;
+    }
+    if (scene.diagram_svg_url) return scene.diagram_svg_url;
+    if (scene.card) {
+      const canvas = document.createElement('canvas');
+      canvas.width = config.width;
+      canvas.height = config.height;
+      paintCard(canvas.getContext('2d')!, config, scene.card, config.branding, brandingLogoImage);
+      return canvas;
+    }
+    if ((scene.kind ?? 'slide') === 'slide' && 'url' in config.stage) {
+      return { url: config.stage.url, width: config.width, height: config.height,
+        message: { type: 'slidevideo-preview', action: 'seek', positionMs: (scene.deck_start_ms ?? scene.start_ms) + chapter.start_ms - scene.start_ms } };
+    }
+  };
   scrubberUi = createSegmentedScrubber(timelineHost, {
     durationMs,
     chapters,
+    thumbnail,
     onSeek: ms => {
       if (engine.status !== 'loading') onSeek(ms);
     },
@@ -495,12 +529,13 @@ function setupCompanionAndChapters(
 
   companionUi?.dispose();
   companionUi = createCompanionPanel(companionHost, {
+    thumbnail,
     chapters,
     initialTab,
     onSeek: ms => {
       if (engine.status !== 'loading') onSeek(ms);
     },
-    onClose: () => setPanelOpen(false),
+    onClose: () => panelToggle.click(),
     onLinkClick: () => {
       if (engine.status === 'playing') onPauseForLink();
     },
@@ -762,7 +797,7 @@ function standaloneCompositePlayer(
 
   function applyMediaAudio(slice: PreviewMediaSlice | undefined) {
     const wantAudio = Boolean(engine.status === 'playing' && slice && slice.audio === 'source' && !engine.muted);
-    const gain = wantAudio ? Math.max(0, slice?.volume ?? 1) : 0;
+    const gain = wantAudio ? engine.volume * Math.max(0, slice?.volume ?? 1) : 0;
     videoEl.muted = !wantAudio;
     if (gain > 1 || gainNode) {
       const node = ensureGainNode();
@@ -792,7 +827,7 @@ function standaloneCompositePlayer(
     const activeSlice = slices.find(s => s.start_ms <= ms && ms < s.end_ms);
     if (activeSlice) {
       const expectedSec = (activeSlice.trim_start_ms + (ms - activeSlice.start_ms) * activeSlice.rate) / 1000;
-      videoEl.playbackRate = activeSlice.rate;
+      videoEl.playbackRate = Math.min(4, Math.max(.25, activeSlice.rate * engine.rate));
       applyMediaAudio(activeSlice);
       if (forceSeek || Math.abs(videoEl.currentTime - expectedSec) > 0.25) {
         if (videoEl.readyState >= 1) videoEl.currentTime = expectedSec;
@@ -1119,6 +1154,7 @@ function standaloneCompositePlayer(
 
 try {
   const config = await request<PlayerConfig>('/config.json');
+  document.title = presentationTitles(config).page + ' preview';
   document.getElementById('deck')!.textContent = config.deck;
   stage.style.setProperty('--ratio', String(config.width / config.height));
   durationMs = Math.max(1, config.duration);
@@ -1133,18 +1169,23 @@ try {
   mediaSlices = config.media ?? [];
   const reloadStateKey = `slidevideo-preview-reload:${location.origin}`;
   let restoredMute = false;
-  let restoredPanelOpen = true;
+  let restoredPanelOpen = viewer.panel;
+  pendingRestoreMs = viewer.restore(config.source_hash ?? config.deck, config.chapters ?? config.scenes, durationMs) || undefined;
+  if ('annotations' in config.stage) {
+    engine.setRate(1);
+    document.getElementById('rate-select')!.hidden = true;
+  }
   let restoredTab: CompanionTab = 'all';
   try {
     const savedRaw = sessionStorage.getItem(reloadStateKey);
     if (savedRaw) {
       sessionStorage.removeItem(reloadStateKey);
       const saved = JSON.parse(savedRaw) as { elapsedMs?: number; muted?: boolean; panelOpen?: boolean; tab?: CompanionTab };
-      if (typeof saved.elapsedMs === 'number' && Number.isFinite(saved.elapsedMs) && saved.elapsedMs > 0) {
+      if (!params.has('scene') && !params.has('t') && typeof saved.elapsedMs === 'number' && Number.isFinite(saved.elapsedMs) && saved.elapsedMs > 0) {
         pendingRestoreMs = Math.min(durationMs, saved.elapsedMs);
       }
       if (typeof saved.muted === 'boolean') restoredMute = saved.muted;
-      if (typeof saved.panelOpen === 'boolean') restoredPanelOpen = saved.panelOpen;
+      if (!params.has('panel') && typeof saved.panelOpen === 'boolean') restoredPanelOpen = saved.panelOpen;
       if (saved.tab === 'all' || saved.tab === 'chapters' || saved.tab === 'code' || saved.tab === 'links') restoredTab = saved.tab;
     }
   } catch {}
@@ -1191,6 +1232,7 @@ try {
   if (config.branding?.logo) {
     const logoImg = new Image();
     logoImg.src = config.branding.logo;
+    viewer.logo(logoImg.src);
     await logoImg.decode().catch(() => {});
     if (logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) brandingLogoImage = logoImg;
   }
@@ -1345,21 +1387,21 @@ try {
     performSeek(restoreTo);
   }
   const companionState = setupCompanionAndChapters(
-    config.scenes ?? [],
-    config.chapters,
+    config,
     performSeek,
-    () => pause.click(),
+    () => pause(),
     restoredPanelOpen,
     restoredTab,
   );
   play.onclick = () => {
+    if (engine.status === 'playing') return pause();
     // A deck acknowledgement may arrive after transient activation expires.
     // Retry blocked narration directly in the user gesture.
     forceAudioAlign = !engine.blocked;
     if (engine.blocked) engine.play();
     controller.play();
   };
-  pause.onclick = () => {
+  pause = () => {
     forceAudioAlign = false;
     engine.hold(true);
     controller.pause();
@@ -1376,11 +1418,7 @@ try {
     onMuteChanged?.();
     updateMuteButton();
   };
-  stage.addEventListener('click', () => {
-    if (engine.status === 'loading' || engine.status === 'error') return;
-    if (engine.status === 'playing') pause.click();
-    else play.click();
-  });
+  stage.addEventListener('click', () => play.click());
   let reloading = false;
   const triggerReload = async () => {
     if (reloading) return;
@@ -1412,19 +1450,19 @@ try {
       reload.disabled = false;
     }
   };
-  const fullscreenBtn = document.getElementById('fullscreen') as HTMLButtonElement | null;
-  const fullscreenStageBtn = document.getElementById('fullscreen-stage') as HTMLButtonElement | null;
-  enableRecorder(config, () => pause.click(), triggerReload);
+  const fullscreenBtn = document.getElementById('fs-btn') as HTMLButtonElement | null;
+  const fullscreenStageBtn = document.getElementById('fs-stage-btn') as HTMLButtonElement | null;
+  enableRecorder(config, () => pause(), triggerReload);
   reload.onclick = () => { void triggerReload(); };
   bindControls({
-    stage, full: fullscreenBtn, slides: fullscreenStageBtn, fullscreenLabels: true,
-    toggle: () => (engine.status === 'playing' ? pause : play).click(),
+    stage, full: fullscreenBtn, slides: fullscreenStageBtn, showPanel: () => companionState.setPanelOpen(true),
+    toggle: () => play.click(),
     skip(delta) {
       if (engine.status !== 'loading' && engine.status !== 'error') performSeek(engine.elapsedMs + delta);
     },
     captions: () => { if (!ccToggle?.hidden) ccToggle?.click(); },
     mute: () => mute.click(),
-    panel: () => companionState.setPanelOpen(!companionState.isPanelOpen()),
+    panel: () => panelToggle.click(),
     chapter: companionState.jumpChapter,
     search() { companionState.setPanelOpen(true); companionUi?.focusSearch(); },
     reload: () => void triggerReload(),

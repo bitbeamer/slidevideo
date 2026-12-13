@@ -44,6 +44,7 @@ import {
   projectFlowSchedule,
   projectFlowStoryboard,
 } from './standalone-media.js';
+import { presentationTitles } from './playback.js';
 import { loadStoryboard } from './storyboard.js';
 import { resolveTiming } from './timing.js';
 import {
@@ -624,10 +625,6 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     stageDir = await mkdtemp(join(outputParent, '.slidevideo-web-stage-'));
 
     options.progress?.('Writing static interactive web player');
-    const pageTitle = basename(source, extname(source));
-    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline });
-    await writeFile(join(stageDir, 'index.html'), html, 'utf8');
-    await writeFile(join(stageDir, '404.html'), html, 'utf8');
     await writeFile(join(stageDir, 'player.js'), buildFlowWebPlayerScript(), 'utf8');
     await mkdir(join(stageDir, 'runtime'), { recursive: true });
     await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
@@ -1027,6 +1024,10 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       ...(fontsManifest ? { fonts: fontsManifest } : {}),
     };
 
+    const pageTitle = presentationTitles(bundle).page;
+    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline });
+    await writeFile(join(stageDir, 'index.html'), html, 'utf8');
+    await writeFile(join(stageDir, '404.html'), html, 'utf8');
     await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
     await writeBundleInventory(stageDir);
 

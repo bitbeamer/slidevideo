@@ -1,3 +1,4 @@
+import { heroIcon, viewerBar, viewerCss } from './viewer.js';
 import { playbackScript } from './playback.js';
 import type { Viewport } from './contracts.js';
 import { loadingSplashUri } from './preview/view.js';
@@ -62,9 +63,15 @@ class SlideVideoPlayerElement extends HTMLElement {
     'title',
     'autoplay',
     'muted',
+    'loop',
+    'controls',
+    'background',
     'start',
     'scene',
     'rate',
+    'volume',
+    'theme',
+    'accent',
     'captions',
     'transcript',
     'panel',
@@ -159,12 +166,18 @@ class SlideVideoPlayerElement extends HTMLElement {
     if (this.hasAttribute('muted') && this.getAttribute('muted') !== 'false') {
       url.searchParams.set('muted', '1');
     }
+    if (this.hasAttribute('loop')) {
+      const loop = this.getAttribute('loop');
+      url.searchParams.set('loop', loop === 'false' || loop === '0' ? '0' : '1');
+    }
     const start = this.getAttribute('start');
     if (start && start.trim()) url.searchParams.set('t', start.trim());
     const scene = this.getAttribute('scene');
     if (scene && scene.trim()) url.searchParams.set('scene', scene.trim());
-    const rate = this.getAttribute('rate');
-    if (rate && rate.trim()) url.searchParams.set('rate', rate.trim());
+    for (const key of ['rate', 'volume', 'theme', 'accent', 'controls', 'background']) {
+      const value = this.getAttribute(key)?.trim();
+      if (value) url.searchParams.set(key, value);
+    }
     const captions = this.getAttribute('captions');
     if (captions === 'off' || captions === '0' || captions === 'false') {
       url.searchParams.set('captions', '0');
@@ -199,6 +212,7 @@ class SlideVideoPlayerElement extends HTMLElement {
       return;
     }
     this.#targetOrigin = url.origin && url.origin !== 'null' ? url.origin : '*';
+    if (frame) frame.style.background = url.searchParams.get('background') === 'transparent' ? 'transparent' : '';
     const nextSrc = url.toString();
     if (this.#iframe.src !== nextSrc) {
       this.#readyDispatched = false;
@@ -256,8 +270,10 @@ if (mode === 'local' || (isLocalHost && mode !== 'live')) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapedTitle}</title>
+<script>if (new URLSearchParams(location.search).get('background') === 'transparent') document.documentElement.classList.add('sv-transparent');</script>
 <style>
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; color: #f8fafc; color-scheme: dark; }
+html.sv-transparent, .sv-transparent body { background: transparent; color-scheme: normal; }
 #slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 </style>
 </head>
@@ -314,7 +330,6 @@ function mountPlayerShell() {
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; }
 #slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 #workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
-#workspace.panel-open { grid-template-columns: minmax(0, 1fr) 380px; }
 #stage-wrap { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; background: #0b0f19; overflow: hidden; container-type: size; }
 #stage { position: relative; width: min(100cqi, calc(100cqb * (var(--sv-stage-ratio)))); max-height: 100cqb; aspect-ratio: var(--sv-stage-ratio); overflow: hidden; background: #0b0f19; }
 #stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: url("${loadingSplashUri}") center / min(360px, 72%) no-repeat, radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
@@ -327,7 +342,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #card-canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; }
 #hero-play { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 0; background: radial-gradient(circle at center, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.28) 70%); color: #f8fafc; cursor: pointer; padding: 24px; transition: background 0.16s ease; }
 #hero-play:hover { background: radial-gradient(circle at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.35) 70%); }
-#hero-play .hero-circle { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #2563eb; color: #ffffff; font-size: 28px; padding-left: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.14s ease; }
+#hero-play .hero-circle { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--svc-accent); color: var(--accent-ink); font-size: 28px; padding-left: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); transition: transform 0.14s ease; }
 #hero-play:hover .hero-circle { transform: scale(1.06); }
 #hero-play .hero-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
 #hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
@@ -351,21 +366,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
 #companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
 #workspace.panel-open #companion-host { display: block; }
-#footer { background: rgba(15, 23, 42, 0.96); border-top: 1px solid rgba(148, 163, 184, 0.22); padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; z-index: 15; }
-#bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sv-btn, .sv-select { border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 7px; background: rgba(30, 41, 59, 0.9); color: #f8fafc; font: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; cursor: pointer; text-decoration: none; }
-.sv-btn:hover:not(:disabled), .sv-select:hover { background: rgba(51, 65, 85, 0.95); }
-.sv-btn:disabled { opacity: 0.42; cursor: default; }
-.sv-btn-primary { background: #2563eb; border-color: #3b82f6; min-width: 34px; }
-.sv-btn-on { background: rgba(37, 99, 235, 0.35); border-color: #60a5fa; }
-.sv-source-pill { color: #93c5fd; border-color: rgba(96, 165, 250, 0.38); font-weight: 500; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#chapter-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-#time-label { font-size: 12px; font-variant-numeric: tabular-nums; color: #cbd5e1; white-space: nowrap; }
-.sv-spacer { flex: 1; min-width: 8px; }
-@media (max-width: 960px) {
-  #workspace.panel-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 48vh) minmax(0, 1fr); }
-  #companion-host { border-left: 0; border-top: 1px solid rgba(148, 163, 184, 0.22); }
-}\`;
+${viewerCss}
+html.sv-transparent, .sv-transparent body, .sv-transparent #workspace, .sv-transparent #workspace #stage-wrap,
+.sv-transparent #stage, .sv-transparent #media-video, .sv-transparent #deck-frame { background: transparent; }
+html.sv-transparent { color-scheme: normal; }
+.sv-transparent #stage[data-loading="true"]::after { background: none; }\`;
     document.head.appendChild(style);
   }
   if (!document.getElementById('stage')) {
@@ -392,45 +397,28 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
       </div>
       <canvas id="branding-canvas" aria-hidden="true"></canvas>
       <div id="overlays-layer" aria-hidden="true"></div>
-      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">▶</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
+      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">${heroIcon}</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
     </div>
     <div id="banner" role="status"></div>
     <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
   </div>
   <div id="companion-host"></div>
 </div>
-<footer id="footer">
-  <div id="timeline-host"></div>
-  <div id="bar" role="region" aria-label="SlideVideo playback controls">
-    <button id="play-btn" type="button" class="sv-btn sv-btn-primary" aria-label="Play">▶</button>
-    <button id="restart-btn" type="button" class="sv-btn" aria-label="Restart" title="Restart">↺</button>
-    <button id="prev-ch-btn" type="button" class="sv-btn" aria-label="Previous chapter" title="Previous chapter ([)">⏮</button>
-    <button id="chapter-pill" type="button" class="sv-btn" title="Open chapters">Chapters</button>
-    <button id="next-ch-btn" type="button" class="sv-btn" aria-label="Next chapter" title="Next chapter (])">⏭</button>
-    <span id="time-label">0:00 / 0:00</span>
-    <a id="source-pill" class="sv-btn sv-source-pill" target="_blank" rel="noopener noreferrer" hidden></a>
-    <span class="sv-spacer"></span>
-    <select id="rate-select" class="sv-select" aria-label="Playback speed">
-      <option value="0.75">0.75×</option>
-      <option value="1" selected>1×</option>
-      <option value="1.25">1.25×</option>
-      <option value="1.5">1.5×</option>
-      <option value="2">2×</option>
-    </select>
-    <button id="cc-btn" type="button" class="sv-btn sv-btn-on" aria-pressed="true" title="Toggle captions">CC</button>
-    <button id="tr-btn" type="button" class="sv-btn" aria-pressed="false" title="Toggle companion panel (T)">Companion</button>
-    <button id="mute-btn" type="button" class="sv-btn" aria-label="Mute" title="Mute (M)">🔊</button>
-    <button id="share-btn" type="button" class="sv-btn" aria-label="Copy timestamped link" title="Copy timestamped link">🔗</button>
-    <button id="fs-stage-btn" type="button" class="sv-btn" aria-label="Slides-only fullscreen" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button>
-    <button id="fs-btn" type="button" class="sv-btn" aria-label="Fullscreen player and companion" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Full</button>
-  </div>
-</footer>\`;
+${viewerBar(false)}\`;
   }
 }
 
 mountPlayerShell();
 
 const params = new URLSearchParams(location.search);
+const controlsHidden = params.get('controls') === 'hidden';
+const loop = params.get('loop') === '1' || params.get('loop') === 'true';
+document.documentElement.classList.toggle('sv-transparent', params.get('background') === 'transparent');
+if (controlsHidden) {
+  document.getElementById('footer').hidden = true;
+  document.getElementById('shortcuts').disabled = true;
+  if (!params.has('panel') && !params.has('transcript')) params.set('panel', '0');
+}
 function resolveBundleEndpoints(rawTargetUrl) {
   if (!rawTargetUrl || !rawTargetUrl.trim()) {
     const bUrl = new URL('./slidevideo/bundle.json', location.href);
@@ -695,7 +683,7 @@ function deckMediaStatesAt(ms) {
         sourceSec,
         rate: Math.max(0.25, Math.min(4, rate * engine.rate)),
         muted: Boolean(engine.muted || item.action.audio === 'muted'),
-        volume: Math.max(0, item.action.volume ?? 1),
+        volume: engine.volume * Math.max(0, item.action.volume ?? 1),
       });
     } else if (!byMediaId.has(mediaId) || !byMediaId.get(mediaId).active) {
       if (ms >= item.end_ms) {
@@ -826,7 +814,6 @@ const prevChBtn = document.getElementById('prev-ch-btn');
 const chapterPill = document.getElementById('chapter-pill');
 const nextChBtn = document.getElementById('next-ch-btn');
 const timeLabel = document.getElementById('time-label');
-const rateSelect = document.getElementById('rate-select');
 const ccBtn = document.getElementById('cc-btn');
 const trBtn = document.getElementById('tr-btn');
 const muteBtn = document.getElementById('mute-btn');
@@ -853,34 +840,21 @@ const engine = createPlayback({
     postState(true);
   },
   frame() {
+    // Re-enter through play so a deck seek and media buffering precede narration.
+    if (loop && engine.status === 'ended' && bundle.duration_ms > 0) return play();
     render();
     if (engine.status === 'ended') postState(true);
   },
 });
-function applyPlaybackRate(raw) {
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0.5 || parsed > 2) return false;
-  engine.setRate(parsed);
-  const valueStr = String(parsed);
-  let option = Array.from(rateSelect.options).find(opt => Number(opt.value) === parsed);
-  if (!option) {
-    option = document.createElement('option');
-    option.value = valueStr;
-    option.textContent = \`\${parsed}×\`;
-    rateSelect.appendChild(option);
-  }
-  rateSelect.value = option.value;
-  return true;
-}
-
-applyPlaybackRate(params.get('rate'));
+const viewer = viewerState(engine, params, () => {
+  const sc = activeSceneAt(engine.elapsedMs);
+  syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
+  render();
+  postState(true);
+});
 engine.setMuted(params.get('muted') === '1' || params.get('muted') === 'true');
-let captionsOn = !(params.get('captions') === '0' || params.get('captions') === 'false' || params.get('captions') === 'off');
-const embedMode = params.get('embed') === '1' || params.get('embed') === 'true' || window.parent !== window;
-const panelParam = params.get('panel') ?? params.get('transcript');
-let panelOpen = panelParam === '1' || panelParam === 'true' || panelParam === 'open'
-  ? true
-  : (panelParam === '0' || panelParam === 'false' || panelParam === 'closed' ? false : !embedMode);
+let captionsOn = viewer.captions;
+let panelOpen = viewer.panel;
 const rawTab = (params.get('tab') || '').trim().toLowerCase();
 const initialTab = rawTab === 'chapters' || rawTab === 'code' || rawTab === 'links' ? rawTab : 'all';
 let lastPostedMs = -1;
@@ -1083,7 +1057,6 @@ window.addEventListener('resize', scheduleLayoutRender);
 function setPanelOpen(next) {
   panelOpen = Boolean(next);
   workspaceEl.classList.toggle('panel-open', panelOpen);
-  trBtn.classList.toggle('sv-btn-on', panelOpen);
   trBtn.setAttribute('aria-pressed', String(panelOpen));
   scheduleLayoutRender();
 }
@@ -1101,12 +1074,8 @@ function render() {
   timeLabel.textContent = \`\${formatTime(engine.elapsedMs)} / \${formatTime(bundle.duration_ms)}\`;
   scrubberUi?.update(engine.elapsedMs);
   companionUi?.update(engine.elapsedMs, engine.status === 'playing');
-  playBtn.textContent = engine.status === 'playing' ? '❚❚' : '▶';
-  playBtn.setAttribute('aria-label', engine.status === 'playing' ? 'Pause' : 'Play');
-  muteBtn.textContent = engine.muted ? '🔇' : '🔊';
-  ccBtn.classList.toggle('sv-btn-on', captionsOn);
+  viewer.update();
   ccBtn.setAttribute('aria-pressed', String(captionsOn));
-  trBtn.classList.toggle('sv-btn-on', panelOpen);
   trBtn.setAttribute('aria-pressed', String(panelOpen));
 
   const scene = activeSceneAt(engine.elapsedMs);
@@ -1114,7 +1083,8 @@ function render() {
     lastPrefetchSceneId = scene.id;
     prefetchAround(engine.elapsedMs);
   }
-  const showHero = engine.status === 'ready' && !hasInteracted && engine.elapsedMs === 0;
+  if (controlsHidden && stageEl.ariaLabel !== playBtn.ariaLabel) stageEl.ariaLabel = playBtn.ariaLabel;
+  const showHero = !controlsHidden && engine.status === 'ready' && !hasInteracted && engine.elapsedMs === 0;
   if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
   if (!scene || scene.kind !== 'media') {
     mediaVideo.style.display = 'none';
@@ -1233,7 +1203,7 @@ function render() {
       const targetRate = Math.max(0.25, Math.min(4, playState.rate * engine.rate));
       if (Math.abs(mediaVideo.playbackRate - targetRate) > 0.01) mediaVideo.playbackRate = targetRate;
       const shouldMute = engine.muted || playState.audio === 'muted' || playState.frozen;
-      setMediaAudioGain(shouldMute, playState.volume);
+      setMediaAudioGain(shouldMute, playState.volume * engine.volume);
       if (mediaVideo.readyState >= 1) {
         pendingMediaSeekSec = null;
         if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (engine.status === 'playing' && !playState.frozen ? 0.3 : 0.06)) {
@@ -1499,26 +1469,31 @@ chapterPill.addEventListener('click', () => {
   setPanelOpen(true);
   companionUi?.setTab('chapters');
 });
-rateSelect.addEventListener('change', () => {
-  engine.setRate(Number(rateSelect.value) || 1);
-  const sc = activeSceneAt(engine.elapsedMs);
-  syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
-  postState(true);
-});
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
 trBtn.addEventListener('click', () => setPanelOpen(!panelOpen));
 muteBtn.addEventListener('click', () => { engine.setMuted(!engine.muted); render(); postState(true); });
 const applyPlayerShortcut = bindControls({
+  showPanel: () => setPanelOpen(true),
   stage: stageEl, full: fsBtn, slides: fsStageBtn,
   toggle: () => playBtn.click(),
   skip: delta => seek(engine.elapsedMs + delta),
   chapter: jumpChapter,
   captions: () => ccBtn.click(),
   mute: () => muteBtn.click(),
-  panel: () => setPanelOpen(!panelOpen),
+  panel: () => trBtn.click(),
   search() { setPanelOpen(true); companionUi?.focusSearch(); },
 });
-heroPlayBtn?.addEventListener('click', () => play());
+if (controlsHidden) {
+  stageEl.tabIndex = 0;
+  stageEl.setAttribute('role', 'button');
+  stageEl.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.code === 'Space') {
+      event.preventDefault();
+      playBtn.click();
+    }
+  });
+}
+stageEl.addEventListener('click', () => playBtn.click());
 shareBtn?.addEventListener('click', async () => {
   const url = new URL(location.href);
   const activeCh = activeChapterAt(chapters, engine.elapsedMs);
@@ -1538,8 +1513,8 @@ shareBtn?.addEventListener('click', async () => {
       ta.remove();
     }
     const prev = shareBtn.textContent;
-    shareBtn.textContent = '✓';
-    setTimeout(() => { shareBtn.textContent = prev || '🔗'; }, 1400);
+    shareBtn.textContent = 'Link copied';
+    setTimeout(() => { shareBtn.textContent = prev; }, 1400);
   } catch {}
 });
 window.addEventListener('message', event => {
@@ -1574,7 +1549,7 @@ window.addEventListener('message', event => {
   else if (data.action === 'pause') pause();
   else if (data.action === 'restart') restart();
   else if (data.action === 'seek') seek(data.ms);
-  else if (data.action === 'setRate' && applyPlaybackRate(data.rate)) {
+  else if (data.action === 'setRate' && viewer.setRate(data.rate)) {
     const sc = activeSceneAt(engine.elapsedMs);
     syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
     postState(true);
@@ -1651,26 +1626,6 @@ async function init() {
           links: [],
           snippets: [],
         }));
-    scrubberUi = createSegmentedScrubber(timelineHost, {
-      durationMs: Math.max(1, bundle.duration_ms),
-      chapters,
-      onSeek: seek,
-    });
-    companionUi = createCompanionPanel(companionHost, {
-      chapters,
-      initialTab,
-      onSeek: seek,
-      onClose: () => setPanelOpen(false),
-      onCopy: detail => postEvent('copy', detail),
-      onLinkClick: detail => {
-        if (engine.status === 'playing') pause();
-        postEvent('link', detail);
-      },
-    });
-    setPanelOpen(panelOpen);
-    if (!bundle.captions?.cues?.length) {
-      ccBtn.style.display = 'none';
-    }
     if (bundle.fonts) {
       const fontRes = await fetch(assetUrl(bundle.fonts));
       if (fontRes.ok) {
@@ -1690,6 +1645,7 @@ async function init() {
     if (bundle.branding?.logo) {
       const logoImg = new Image();
       logoImg.src = assetUrl(bundle.branding.logo);
+      viewer.logo(logoImg.src);
       await logoImg.decode().catch(() => {});
       if (logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) brandingLogo = logoImg;
     }
@@ -1724,15 +1680,50 @@ async function init() {
       }));
     }
     await Promise.all(overlayPreloads);
-    let initialMs = 0;
-    const sceneParam = params.get('scene');
-    const startParam = params.get('t');
-    if (startParam !== null && startParam.trim() !== '' && Number.isFinite(Number(startParam))) {
-      initialMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
-    } else if (sceneParam) {
-      const targetCh = chapters.find(c => c.id === sceneParam);
-      if (targetCh) initialMs = targetCh.start_ms;
+    const thumbnail = chapter => {
+      const scene = activeSceneAt(chapter.start_ms);
+      if (!scene) return;
+      if (scene.kind === 'html-deck') {
+        return { url: deckSceneUrl(scene.src), ...bundle.viewport,
+          message: { type: 'slidevideo-html-deck-step', ...deckStateAt(chapter.start_ms), seek: true, playing: false } };
+      }
+      if (scene.kind === 'diagram') return assetUrl(scene.svg);
+      if (scene.kind === 'webapp-keyframes') {
+        const manifest = flowManifests.get(scene.manifest);
+        const frame = manifest && activeKeyframeAt(manifest, chapter.start_ms);
+        if (frame) return assetUrl(frame.src);
+      }
+      if (scene.kind === 'card') {
+        const canvas = document.createElement('canvas');
+        canvas.width = bundle.viewport.width;
+        canvas.height = bundle.viewport.height;
+        paintCard(canvas.getContext('2d'), bundle.viewport, scene.card, bundle.branding, brandingLogo);
+        return canvas;
+      }
+    };
+    scrubberUi = createSegmentedScrubber(timelineHost, {
+      durationMs: Math.max(1, bundle.duration_ms),
+      thumbnail,
+      chapters,
+      onSeek: seek,
+    });
+    companionUi = createCompanionPanel(companionHost, {
+      thumbnail,
+      chapters,
+      initialTab,
+      onSeek: seek,
+      onClose: () => trBtn.click(),
+      onCopy: detail => postEvent('copy', detail),
+      onLinkClick: detail => {
+        if (engine.status === 'playing') pause();
+        postEvent('link', detail);
+      },
+    });
+    setPanelOpen(panelOpen);
+    if (!bundle.captions?.cues?.length) {
+      ccBtn.style.display = 'none';
     }
+    const initialMs = viewer.restore(rootBase, chapters, bundle.duration_ms);
     const initialScene = activeSceneAt(initialMs);
     const startupTasks = [];
     if (initialScene?.kind === 'webapp-keyframes') {
@@ -1743,8 +1734,9 @@ async function init() {
     const firstAudio = (bundle.audio ?? []).find(cue => cue.end_ms >= initialMs);
     if (firstAudio) startupTasks.push(ensureAudioCue(firstAudio.src).catch(() => {}));
     await Promise.all(startupTasks);
-    if (params.has('url') && chapters[0]?.title) document.title = chapters[0].title;
-    if (heroTitleEl) heroTitleEl.textContent = document.title || chapters[0]?.title || 'SlideVideo';
+    const titles = presentationTitles(bundle);
+    document.title = titles.page;
+    if (heroTitleEl) heroTitleEl.textContent = titles.label;
     if (heroDurEl) heroDurEl.textContent = formatTime(bundle.duration_ms);
     engine.report('ready', initialMs);
     stageEl.dataset.loading = 'false';

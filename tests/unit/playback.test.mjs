@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sceneEffectsAt, targetKey } from '../../dist/annotation-paint.js';
-import { activeAt, activeKeyframeAt, advanceTime, cursorStateAt, sceneAt } from '../../dist/playback.js';
+import { activeAt, activeKeyframeAt, advanceTime, cursorStateAt, sceneAt, presentationTitles, startPosition } from '../../dist/playback.js';
 
 test('a late frame stops at the next narration cue and respects the end of playback', () => {
   const cues = [{ start_ms: 500, end_ms: 1200, src: 'first' }, { start_ms: 1500, end_ms: 1700, src: 'second' }];
@@ -25,6 +25,7 @@ test('seeking in a flow restores its keyframe, cursor glide and click ripple', (
     frames: [{ at_ms: 0 }, { at_ms: 900 }],
     cursor: [{ at_ms: 100, x: 0, y: 1 }, { at_ms: 900, x: 1, y: 0, kind: 'click' }],
   };
+  assert.equal(activeKeyframeAt(flow, 900), flow.frames[1]);
   assert.equal(activeKeyframeAt(flow, 950), flow.frames[1]);
   assert.equal(cursorStateAt(flow, 950).clicking, true);
   assert.equal(cursorStateAt(flow, 950).rippleProgress, 50 / 420);
@@ -75,4 +76,23 @@ test('missing slide geometry skips only dependent effects and standalone regions
   const slide = { ...visit, viewport, content: { x: 0, y: 0, ...viewport }, key: 'slide', fragments: [] };
   assert.deepEqual(render([slide]).map(item => item.effect), ['laser']);
   assert.deepEqual(render().map(item => item.effect), ['laser', 'arrow']);
+});
+
+test('timestamps and chapters take precedence over a saved viewing position', () => {
+  const chapters = [{ id: 'intro', start_ms: 0 }, { id: 'demo', start_ms: 4000 }];
+  const start = (query, saved = 1200) => startPosition(new URLSearchParams(query), chapters, 6000, saved);
+  assert.equal(start(''), 1200);
+  assert.equal(start('t=0'), 0);
+  assert.equal(start('scene=demo'), 4000);
+  assert.equal(start('t=2.5&scene=demo'), 2500);
+  assert.equal(start('t=10'), 6000);
+  assert.equal(start('t=bad&scene=demo'), 4000);
+  assert.equal(start('', 6000), 0);
+});
+
+test('player labels prefer presentation metadata and omit generated chapter IDs', () => {
+  const chapters = [{ id: 'intro', title: 'Totality' }];
+  assert.deepEqual(presentationTitles({ chapters }), { label: 'Totality', page: 'Totality · SlideVideo' });
+  assert.equal(presentationTitles({ chapters, branding: { title: ' Eclipse tour ' } }).page, 'Eclipse tour · SlideVideo');
+  assert.equal(presentationTitles({ chapters: [{ id: 'scene-1', title: 'scene-1' }] }).page, 'SlideVideo');
 });

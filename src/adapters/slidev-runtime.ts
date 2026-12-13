@@ -125,6 +125,17 @@ export async function loadSlidevCli(deck: string, options?: SlidevRuntimeOptions
   };
 }
 
+export const viewerRecordingGuard = {
+  name: 'slidevideo-viewer-recording-guard',
+  enforce: 'pre' as const,
+  // Only the parent recorder needs devices. Slidev also probes a missing global on WebKit.
+  transform(code: string, id: string) {
+    if (!id.split('?')[0].replaceAll('\\', '/').endsWith('/@slidev/client/logic/recording.ts')) return null;
+    return code.replace('if (MediaRecorder &&', 'if (globalThis.MediaRecorder &&')
+      .replace('useDevicesList({', 'useDevicesList({ navigator: null,');
+  },
+};
+
 export function createAddonResolvePlugin(addonDir: string, entry: string, slidevManifestPath: string) {
   const normalizedAddon = addonDir.replaceAll('\\', '/').replace(/\/+$/, '');
   return {
