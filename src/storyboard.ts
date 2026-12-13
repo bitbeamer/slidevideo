@@ -45,8 +45,13 @@ export function validateStoryboard(data: unknown, file: string): Storyboard {
     if ('src' in data.soundtrack) {
       data.soundtrack.src = resolve(dirname(file), data.soundtrack.src);
     } else {
+      const { preset, options = {}, accents = [] } = data.soundtrack.procedural;
+      requireCondition(preset === 'ambient', 'SOUNDTRACK_PRESET', `Unsupported soundtrack preset "${preset}". This CLI supports "ambient".`);
+      const [option] = Object.keys(options);
+      requireCondition(option === undefined, 'SOUNDTRACK_OPTION', `Unsupported option "${option}" for soundtrack preset "${preset}".`);
       const cues = new Set(data.cues.map(cue => cue.id));
-      for (const accent of data.soundtrack.procedural.accents ?? []) {
+      for (const accent of accents) {
+        requireCondition(accent.sound === 'bell', 'SOUNDTRACK_SOUND', `Unsupported sound "${accent.sound}" for soundtrack preset "${preset}". This preset supports "bell".`);
         requireCondition(cues.has(accent.cue), 'SOUNDTRACK_CUE', `Unknown soundtrack cue ${accent.cue}`);
       }
     }

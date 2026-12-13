@@ -3389,7 +3389,10 @@
           "additionalProperties": false,
           "properties": {
             "preset": {
-              "const": "ambient"
+              "$ref": "#/definitions/StableId"
+            },
+            "options": {
+              "type": "object"
             },
             "seed": {
               "type": "integer",
@@ -3407,7 +3410,7 @@
                     "$ref": "#/definitions/StableId"
                   },
                   "sound": {
-                    "const": "bell"
+                    "$ref": "#/definitions/StableId"
                   }
                 },
                 "required": [
