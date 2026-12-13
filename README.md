@@ -78,7 +78,9 @@ Add [a local soundtrack or generated score](skills/slidevideo/references/storybo
 
 Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
 
-To build a standalone, embeddable interactive web bundle (auto-updating its player UI from `slidevideo.dev/player/v1/` with offline fallback to `./player.js`, or `--offline` for 100% air-gapped local-only bundles), or both MP4 and web bundle in one command—and then play the built web bundle locally or from a deployed `https://` URL:
+Deployed web bundles without music load player updates from `slidevideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player.
+
+Build a web bundle alone or alongside an MP4, then play it locally or from a deployed HTTPS URL.
 
 ```sh
 slidevideo build --web
