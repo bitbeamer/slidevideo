@@ -59,6 +59,7 @@ const engine = createPlayback({
   get cues() { return audioCues; },
   get externalClock() { return !renderComposite; },
   source: src => new URL(src, location.href).href,
+  onPlaybackBlocked: () => pause.click(),
   frame() {
     renderComposite?.();
     if (!seekPending()) updateScrubber(engine.elapsedMs);
@@ -1351,7 +1352,10 @@ try {
     restoredTab,
   );
   play.onclick = () => {
-    forceAudioAlign = true;
+    // A deck acknowledgement may arrive after transient activation expires.
+    // Retry blocked narration directly in the user gesture.
+    forceAudioAlign = !engine.blocked;
+    if (engine.blocked) engine.play();
     controller.play();
   };
   pause.onclick = () => {

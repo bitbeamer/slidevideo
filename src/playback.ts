@@ -8,6 +8,9 @@ type PlaybackAdapter = {
   cues: readonly Cue[];
   source: (src: string) => string | Promise<string>;
   frame: () => void;
+  onPlaybackBlocked: () => void;
+  // The media renderer releases the hold after checking the new video position.
+  mediaAt?: (ms: number) => boolean;
   // A live deck reports its own transitions. Its clock cannot wait for audio.
   externalClock?: boolean;
   browserVoice?: (ms: number | undefined, seek: boolean) => void;
@@ -44,12 +47,15 @@ export function createPlayback(adapter: PlaybackAdapter) {
   let held = false;
   let pending: Cue | undefined;
   let active: Cue | undefined;
+  let attempt = 0;
+  let blocked = false;
   const failed = new Set<string>();
   // Keep the element unlocked by the user's play gesture across cue changes.
   const audio = new Audio();
   const clamp = (ms: number) => Math.min(adapter.duration, Math.max(0, Number(ms) || 0));
 
   function silence() {
+    if (active) attempt++;
     pending = active = undefined;
     if (!audio.paused) audio.pause();
   }
@@ -61,8 +67,16 @@ export function createPlayback(adapter: PlaybackAdapter) {
     audio.playbackRate = rate;
     const target = Math.max(0, elapsedMs - cue.start_ms) / 1000;
     if (audio.currentTime !== target) audio.currentTime = target;
-    if (audio.paused) void audio.play().catch(error => {
-      if (active !== cue || error.name === 'AbortError') return;
+    if (!audio.paused) return;
+    const id = ++attempt;
+    void audio.play().catch(error => {
+      if (id !== attempt || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') {
+        blocked = true;
+        report('paused', elapsedMs);
+        adapter.onPlaybackBlocked();
+        return;
+      }
       failed.add(cue.src);
       active = undefined;
     });
@@ -141,6 +155,7 @@ export function createPlayback(adapter: PlaybackAdapter) {
     get status() { return status; },
     get elapsedMs() { return elapsedMs; },
     get held() { return held; },
+    get blocked() { return blocked; },
     get bufferingAudio() { return Boolean(pending); },
     get muted() { return muted; },
     get rate() { return rate; },
@@ -150,10 +165,16 @@ export function createPlayback(adapter: PlaybackAdapter) {
     // Wait for the embedded slide to confirm the new position before starting sound.
     prepare(state: PlaybackStatus, ms: number) { position(state, ms, true); },
     syncVoice() { sync(); },
-    play() { report('playing', elapsedMs >= adapter.duration ? 0 : elapsedMs); },
+    play() {
+      blocked = false;
+      const ms = elapsedMs >= adapter.duration ? 0 : elapsedMs;
+      position('playing', ms, Boolean(adapter.mediaAt?.(ms)));
+    },
     pause() { if (status === 'playing') report('paused', elapsedMs); },
     seek(ms: number) {
-      report(status === 'ended' && clamp(ms) < adapter.duration ? 'paused' : status, ms, true);
+      const target = clamp(ms);
+      const state = status === 'ended' && target < adapter.duration ? 'paused' : status;
+      position(state, target, state === 'playing' && (held || Boolean(adapter.mediaAt?.(target))), true);
     },
   };
 }

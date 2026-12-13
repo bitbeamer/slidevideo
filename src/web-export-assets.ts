@@ -527,9 +527,7 @@ const prefetchedFrames = new Set();
 let lastPrefetchSceneId = '';
 
 function resumeFromMediaBuffer() {
-  if (engine.held && (mediaLoadFailed || (mediaVideo.readyState >= 3 && !mediaVideo.seeking))) {
-    engine.hold(false);
-  }
+  // render checks the latest seek target before releasing the narration hold.
   if (bundle) render();
 }
 
@@ -849,6 +847,11 @@ const engine = createPlayback({
   get duration() { return bundle?.duration_ms ?? 0; },
   get cues() { return bundle?.audio ?? []; },
   source: src => audioUrls.get(src) ?? ensureAudioCue(src),
+  mediaAt: ms => activeSceneAt(ms)?.kind === 'media',
+  onPlaybackBlocked() {
+    render();
+    postState(true);
+  },
   frame() {
     render();
     if (engine.status === 'ended') postState(true);
@@ -1222,7 +1225,7 @@ function render() {
     if (activeMediaSrc !== mediaUrl) {
       activeMediaSrc = mediaUrl;
       mediaLoadFailed = false;
-      engine.hold(false);
+      pendingMediaSeekSec = null;
       mediaVideo.src = mediaUrl;
     }
     const playState = mediaPlayAt(scene.id, engine.elapsedMs);
@@ -1240,20 +1243,11 @@ function render() {
         pendingMediaSeekSec = playState.sourceSec;
       }
       const needVideoBuffer = engine.status === 'playing' && !playState.frozen && !mediaLoadFailed && (mediaVideo.readyState < 3 || mediaVideo.seeking);
-      if (needVideoBuffer) {
-        if (!engine.held) {
-          engine.hold(true);
-        }
-        if (!mediaVideo.paused) mediaVideo.pause();
-      } else {
-        if (engine.held) {
-          engine.hold(false);
-        }
-        if (engine.status === 'playing' && !engine.bufferingAudio && !playState.frozen) {
-          if (mediaVideo.paused) mediaVideo.play().catch(() => {});
-        } else if (!mediaVideo.paused) {
-          mediaVideo.pause();
-        }
+      engine.hold(needVideoBuffer);
+      if (!needVideoBuffer && engine.status === 'playing' && !engine.bufferingAudio && !playState.frozen) {
+        if (mediaVideo.paused) mediaVideo.play().catch(() => {});
+      } else if (!mediaVideo.paused) {
+        mediaVideo.pause();
       }
     } else {
       engine.hold(false);
@@ -1361,9 +1355,7 @@ function render() {
     const rawSceneId = baseDeckSceneId(scene.id);
     resetOverlayCanvases(w, h);
     const htmlGeometry = deckFrameLoaded ? measureHtmlDeckGeometry(scene, engine.elapsedMs) : [];
-    const effects = htmlGeometry.length
-      ? effectsAt(rawSceneId, htmlGeometry)
-      : effectsAt(rawSceneId);
+    const effects = effectsAt(rawSceneId, htmlGeometry);
     const view = activeViewTransform(effects, engine.elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;

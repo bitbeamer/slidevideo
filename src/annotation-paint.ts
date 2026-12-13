@@ -2252,13 +2252,11 @@ export function sceneEffectsAt(
   for (const annotation of annotations) {
     if (annotation.scene !== scene || ms < annotation.start_ms || ms >= annotation.end_ms) continue;
     const geometry = (target: GeometryTarget) => {
-      const measured = observations && findTargetGeometry(observations, annotation, target);
-      if (measured) return measured;
+      if (observations) return findTargetGeometry(observations, annotation, target);
       if (target.type === 'slide') return { ...base, fragments: [] };
       if (target.type === 'region') return { ...base, fragments: [target] };
       return undefined;
     };
-    const fragments = (target: GeometryTarget) => geometry(target)?.fragments;
     switch (annotation.effect) {
       case 'highlight':
       case 'underline':
@@ -2271,9 +2269,27 @@ export function sceneEffectsAt(
         effects.push(effect);
         break;
       }
-      case 'laser': {
-        const effect = laserPaint(annotation, geometry({ type: 'slide' }) ?? base, fragments);
-        if (laserVisible(effect)) effects.push(effect);
+      case 'laser':
+      case 'arrow': {
+        // A remote frame can report the slide before its anchored targets.
+        // Leave this effect pending until every required measurement is usable.
+        const slide = geometry({ type: 'slide' });
+        if (!slide) continue;
+        const fragments = new Map<string, readonly Rectangle[]>();
+        const targets = annotationTargets(annotation).filter(target => target.type !== 'slide');
+        for (const target of targets) {
+          const boxes = geometry(target)?.fragments;
+          if (boxes?.length) fragments.set(targetKey(target), boxes);
+        }
+        if (fragments.size !== targets.length) continue;
+        const resolve = (target: ResolvedAnnotationTarget) => fragments.get(targetKey(target));
+        if (annotation.effect === 'laser') {
+          const effect = laserPaint(annotation, slide, resolve);
+          if (laserVisible(effect)) effects.push(effect);
+        } else {
+          const effect = arrowPaint(annotation, slide, resolve);
+          if (arrowVisible(effect)) effects.push(effect);
+        }
         break;
       }
       case 'stamp': {
@@ -2281,11 +2297,6 @@ export function sceneEffectsAt(
         if (!record) continue;
         const effect = stampPaint(annotation, record, measureText);
         if (!effect.overflow_error && stampVisible(effect)) effects.push(effect);
-        break;
-      }
-      case 'arrow': {
-        const effect = arrowPaint(annotation, geometry({ type: 'slide' }) ?? base, fragments);
-        if (arrowVisible(effect)) effects.push(effect);
         break;
       }
     }
