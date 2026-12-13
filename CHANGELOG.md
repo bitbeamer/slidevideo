@@ -9,6 +9,7 @@
 - Keep local diagram paths out of published web bundles.
 - Preserve the active preview when a replacement diagram fails to render.
 - Recover a published MP4 after an interrupted assembly when its saved checksums match.
+- Isolate external diagrams and offer direct or local playback when a remote host blocks the web player.
 
 - Narrate slides with Gemini TTS using your own API key, voice and delivery style.
 - Split authoring preview and bundle playback into `slidevideo dev [path]` (live hot-reload authoring on `slidevideo.yaml` with `--tts` and an opt-in Browser Preview Voice toggle) and `slidevideo play [path|url]` (playing built local web bundles or deployed `https://` web bundle URLs with the CLI's current player).

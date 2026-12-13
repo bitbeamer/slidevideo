@@ -354,7 +354,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
 #hero-dur { font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
 #diagram-container { display: none; position: absolute; inset: 0; box-sizing: border-box; align-items: center; justify-content: center; }
-#diagram-container svg { width: 100%; height: 100%; display: block; }
+#diagram-container svg, #diagram-container img { object-fit: contain; width: 100%; height: 100%; display: block; }
 #overlay-spotlight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #overlay-blend-layers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #overlay-blend-layers canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -366,6 +366,9 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #overlays-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .sv-overlay-item { position: absolute; object-fit: contain; pointer-events: none; }
 #banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; display: none; z-index: 12; }
+#banner { width: max-content; overflow-wrap: anywhere; max-height: calc(100% - 28px); overflow: auto; }
+#banner a { color: inherit; }
+#banner input { width: 100%; margin-top: 8px; padding: 6px; font: 12px monospace; }
 #captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
 #companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
 #workspace.panel-open #companion-host { display: block; }
@@ -461,10 +464,11 @@ function resolveBundleEndpoints(rawTargetUrl) {
   }
   let parsed;
   try {
-    parsed = new URL(rawTargetUrl.trim(), location.href);
+    parsed = new URL(rawTargetUrl.trim());
   } catch {
     throw new Error('Invalid bundle URL');
   }
+  if (parsed.username || parsed.password) throw new Error('Use a public bundle URL without credentials.');
   const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]';
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
     throw new Error('External bundle URLs must use https:// (or http://localhost for local development).');
@@ -620,6 +624,12 @@ function sanitizeSvgElement(svg) {
   for (const forbidden of Array.from(svg.querySelectorAll(forbiddenTags))) {
     forbidden.remove();
   }
+  if (externalHost) {
+    // Locally generated diagrams can use HTML labels. Never mount remote HTML in the player.
+    for (const node of svg.querySelectorAll('*')) {
+      if (node.localName.toLowerCase() === 'foreignobject') node.remove();
+    }
+  }
   const nodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
   for (const el of nodes) {
     for (const attr of Array.from(el.attributes)) {
@@ -681,7 +691,7 @@ function measureHtmlDeckGeometry(scene, ms) {
         click: st.click,
         viewport: bundle.viewport,
         requests,
-      }, '*');
+      }, new URL(rootBase).origin);
     }
     return remoteDeckGeometryCache.get(geomKey) || [];
   }
@@ -760,7 +770,7 @@ function syncHtmlDeckMedia(deckVisible, force = false) {
   }
   lastDeckMediaSignature = sig;
   lastDeckMediaPostAt = now;
-  deckFrame.contentWindow.postMessage({ type: 'slidevideo-html-deck-media', playing, media }, '*');
+  deckFrame.contentWindow.postMessage({ type: 'slidevideo-html-deck-media', playing, media }, new URL(rootBase).origin);
 }
 const cardCtx = cardCanvas.getContext('2d');
 const diagramContainer = document.getElementById('diagram-container');
@@ -1577,7 +1587,7 @@ function render() {
           seek: elapsedMs > 0,
           elapsedSinceVisualMs: st.elapsedSinceVisualMs,
           playing: isPlaying,
-        }, '*');
+        }, new URL(rootBase).origin);
         syncHtmlDeckMedia(true, true);
         render();
       };
@@ -1597,7 +1607,7 @@ function render() {
           seek: isSeek,
           elapsedSinceVisualMs: st.elapsedSinceVisualMs,
           playing: isPlaying,
-        }, '*');
+        }, new URL(rootBase).origin);
       }
       syncHtmlDeckMedia(true);
     }
@@ -1631,7 +1641,15 @@ function render() {
         const svg = doc.documentElement;
         if (svg && svg.tagName.toLowerCase() === 'svg') {
           const adopted = sanitizeSvgElement(document.importNode(svg, true));
-          diagramContainer.replaceChildren(adopted);
+          if (externalHost) {
+            // An image document also keeps remote SVG styles out of the player UI.
+            const image = new Image();
+            image.alt = scene.title || 'Diagram';
+            image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(adopted));
+            diagramContainer.replaceChildren(image);
+          } else {
+            diagramContainer.replaceChildren(adopted);
+          }
         }
       };
       const cached = diagramSvgCache.get(svgUrl);
@@ -1892,6 +1910,7 @@ window.addEventListener('keydown', event => {
 window.addEventListener('message', event => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
+  if (event.source === deckFrame.contentWindow && event.origin !== new URL(rootBase).origin) return;
   if (data.type === 'slidevideo-html-deck-key' && event.source === deckFrame.contentWindow) {
     applyPlayerShortcut(typeof data.key === 'string' ? data.key : '', typeof data.code === 'string' ? data.code : '');
     return;
@@ -1915,7 +1934,7 @@ window.addEventListener('message', event => {
     }
     return;
   }
-  if (data.type !== 'slidevideo-embed-command') return;
+  if (data.type !== 'slidevideo-embed-command' || event.source !== window.parent) return;
   if (data.action === 'play') play();
   else if (data.action === 'pause') pause();
   else if (data.action === 'restart') restart();
@@ -1933,15 +1952,42 @@ window.addEventListener('message', event => {
   }
 });
 
+function offerDirectPlayback() {
+  const link = document.createElement('a');
+  link.href = rootBase;
+  link.rel = 'noopener noreferrer';
+  link.target = '_blank';
+  link.textContent = 'Open on ' + externalHost;
+  const command = document.createElement('input');
+  command.readOnly = true;
+  command.setAttribute('aria-label', 'Local playback command');
+  command.value = "npx @slidevideo/cli play '" + rootBase.replaceAll("'", '%27') + "'";
+  command.addEventListener('focus', () => command.select());
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy command';
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(command.value);
+      copy.textContent = 'Copied';
+    } catch {
+      command.select();
+    }
+  };
+  banner.append(document.createElement('br'), link, ' or run this command locally.', command, copy);
+}
+
 async function init() {
+  let remoteFetchFailed = false;
   try {
     if (endpointError) throw new Error(endpointError);
     let res;
     try {
       res = await fetch(bundleUrl.toString());
     } catch {
+      remoteFetchFailed = Boolean(externalHost);
       throw new Error(externalHost
-        ? \`Could not fetch \${bundleUrl} (check the URL and CORS headers, or open \${rootBase} directly).\`
+        ? 'Could not load the presentation. Check the URL and the host’s CORS settings.'
         : \`Failed to fetch \${bundleUrl}\`);
     }
     if (!res.ok) throw new Error(\`Failed to load bundle.json (\${res.status})\`);
@@ -2063,6 +2109,7 @@ async function init() {
     const firstAudio = (bundle.audio ?? []).find(cue => cue.end_ms >= elapsedMs);
     if (firstAudio) startupTasks.push(ensureAudioCue(firstAudio.src).catch(() => {}));
     await Promise.all(startupTasks);
+    if (params.has('url') && chapters[0]?.title) document.title = chapters[0].title;
     if (heroTitleEl) heroTitleEl.textContent = document.title || chapters[0]?.title || 'SlideVideo';
     if (heroDurEl) heroDurEl.textContent = formatTime(bundle.duration_ms);
     status = 'ready';
@@ -2077,6 +2124,7 @@ async function init() {
     status = 'error';
     stageEl.dataset.loading = 'false';
     banner.textContent = error instanceof Error ? error.message : String(error);
+    if (remoteFetchFailed) offerDirectPlayback();
     banner.style.display = 'block';
     postState(true);
   }
