@@ -59,12 +59,23 @@ button:focus-visible, .svc-scrub:focus-visible { outline: 2px solid #adedd6; out
   #companion-host { border-left: 0; border-top: 1px solid #333942 }
 }
 @media (max-width: 550px) { .transport { gap: .4rem } #status { width: 100% } }
+#recorder { max-width: min(32rem, 90vw); background: #191d23; border: 1px solid #46515b; border-radius: 1rem; color: inherit; padding: 1.5rem }
+#recorder::backdrop { background: #000a }
+#recorder p { font-size: 1.25rem; line-height: 1.5; white-space: pre-wrap }
+#recorder output { display: block; margin: 1rem 0 }
+#recorder audio { width: 100% }
+#recorder select { font: inherit; padding: .3rem }
+#accept:enabled { color: #111419; background: var(--svc-accent) }
 </style></head>
 <body><header><div class="header-left"><span class="brand">${logoSvg.replace('<svg ', '<svg aria-hidden="true" ')}<strong>SlideVideo</strong></span><span id="deck">Storyboard preview</span></div><div class="header-actions"><button id="fullscreen-stage" type="button" aria-pressed="false" title="Slides-only fullscreen (S)">⛶ Slides</button><button id="fullscreen" type="button" aria-pressed="false" title="Fullscreen player &amp; companion (F)">⛶ Fullscreen</button><button id="panel-toggle" type="button" aria-pressed="true" title="Toggle companion panel (T)">Companion</button></div></header>
 <div id="workspace" class="workspace panel-open"><main><div id="stage" data-loading="true"></div></main><div id="companion-host"></div></div>
 <footer>
 <div id="timeline-host"></div>
 <div class="controls"><div class="transport">
-<button id="play" disabled>Play</button><button id="pause" disabled>Pause</button><button id="restart" disabled>Replay</button><button id="prev-chapter" type="button" title="Previous chapter ([)" disabled>⏮</button><button id="chapter-pill" type="button" title="Open chapters" disabled>Chapters</button><button id="next-chapter" type="button" title="Next chapter (])" disabled>⏭</button><button id="mute" type="button" aria-pressed="false" disabled>Audio</button><button id="preview-voice" type="button" aria-pressed="false" title="Speak uncached narration using browser speech synthesis" hidden>Preview voice</button><button id="cc-toggle" type="button" aria-pressed="false" title="Toggle captions (C)" hidden>CC</button><button id="reload" type="button" title="Reload storyboard (R)">Reload</button>
+<button id="play" disabled>Play</button><button id="pause" disabled>Pause</button><button id="restart" disabled>Replay</button><button id="prev-chapter" type="button" title="Previous chapter ([)" disabled>⏮</button><button id="chapter-pill" type="button" title="Open chapters" disabled>Chapters</button><button id="next-chapter" type="button" title="Next chapter (])" disabled>⏭</button><button id="mute" type="button" aria-pressed="false" disabled>Audio</button><button id="preview-voice" type="button" aria-pressed="false" title="Speak uncached narration using browser speech synthesis" hidden>Preview voice</button><button id="cc-toggle" type="button" aria-pressed="false" title="Toggle captions (C)" hidden>CC</button><button id="record" hidden>Record</button><button id="reload" type="button" title="Reload storyboard (R)">Reload</button>
 </div><span id="status" role="status">Loading presentation…</span><span id="clock"></span></div><p id="pacing" hidden></p></footer>
+<dialog id="recorder" aria-label="Record narration">
+<label>Segment <select></select></label><p></p><audio controls hidden></audio><output></output>
+<button id="take">Start recording</button> <button id="accept" disabled>Accept</button> <button id="cancel">Cancel</button>
+</dialog>
 <script type="module" src="/preview/player.js"></script></body></html>`;

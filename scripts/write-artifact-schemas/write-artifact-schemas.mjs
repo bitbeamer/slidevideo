@@ -16,8 +16,21 @@ const speech = object({
   duration_ms: ms,
   transcript: object({original: string, normalized: string}),
   alignment: {anyOf: [{type: 'null'}, alignment]},
-  provenance: object({adapter: string, version: string, provider: string, voice: string, options: {type: 'object'}, endpoint: string, generated_at: string}, ['adapter', 'version', 'provider', 'voice', 'options', 'generated_at']),
-});
+  alignment_warning: string,
+  timing_provenance: object({
+    provider: {const: 'echogarden'}, version: string, engine: {const: 'whisper'},
+    model: string, language: string, key: string,
+  }),
+  provenance: {
+    oneOf: [
+      object({provider: {const: 'recording'}, adapter: {const: 'local'}, version: {const: '1'}}),
+      object({
+        adapter: string, version: string, provider: string, voice: string,
+        options: {type: 'object'}, endpoint: string, generated_at: string,
+      }, ['adapter', 'version', 'provider', 'voice', 'options', 'generated_at']),
+    ],
+  },
+}, ['id', 'key', 'audio', 'sha256', 'format', 'duration_ms', 'transcript', 'alignment', 'provenance']);
 const video = object({
   width: {type: 'integer', minimum: 640, maximum: 3840, multipleOf: 2},
   height: {type: 'integer', minimum: 360, maximum: 2160, multipleOf: 2},

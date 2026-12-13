@@ -11,7 +11,7 @@ import { json } from './media.js';
 import type { FrameRate, RunManifest, Viewport } from './contracts.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath, userConfigFile } from './installation.js';
-import { projectDefaults, speechProviderNames, requireProviderAllowed, withExecutables } from './executables.js';
+import { projectDefaults, speechProviderNames, withExecutables } from './executables.js';
 import { setup, type SetupReadiness } from './setup.js';
 import { installSkill } from './skill-install.js';
 import { initStoryboard } from './init.js';
@@ -176,7 +176,7 @@ init scaffolds the bundled Slidev starter project, or creates slidevideo.yaml fr
 Normal production leaves timing unevaluated and the video for user review.
 inspect lists slide targets, click counts, speaker notes, media IDs and annotation targets from --deck or --storyboard without recording.
 validate checks inputs without recording.
-dev [path] serves a live authoring preview for a local directory (default .) or storyboard file with hot reload (R), cached or preview voiceover, and optional --tts synthesis. Ctrl+C stops the server.
+dev [path] serves a live authoring preview for a local directory (default .) or storyboard file with hot reload (R), recorded or cached narration, and optional --tts synthesis. Use Record on localhost to save a microphone take. Ctrl+C stops the server.
 build [path] produces a narrated MP4 (default), a standalone static web bundle (--web / --format web), or both (--format mp4,web).
 play [path|url] serves a built web bundle locally (default ./slidevideo-web in .) or from a deployed https:// URL using the CLI's current player. Ctrl+C stops the server.
 skill displays or registers (--install) the bundled coding-agent skill; see skill --help for references and options.
@@ -410,11 +410,6 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         try {
           if (values.tts) {
             const story = await loadStoryboard(targetStoryboard);
-            if (story.voice) requireProviderAllowed(story.voice.provider);
-            for (const segment of story.narration) {
-              const voice = segment.voice ?? story.voice;
-              if (voice) requireProviderAllowed(voice.provider);
-            }
             if (story.narration.length > 0) {
               const ttsWorkDir = await mkdtemp(join(tmpdir(), 'slidevideo-dev-tts-'));
               try {

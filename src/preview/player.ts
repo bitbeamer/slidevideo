@@ -1,3 +1,4 @@
+import { enableRecorder } from './recorder.js';
 import { activeAt, activeKeyframeAt, bindControls, createPlayback, cursorStateAt, formatTime, sceneAt as activeScene, type PlaybackStatus as Status } from '../playback.js';
 import { sceneEffectsAt, effectNeedsBaseFrames, activeViewTransform, annotationPaint, arrowPaint, arrowVisible, cameraPaint, hasActiveSpotlight, laserPaint, laserVisible, paintEffects, spotlightAperturesVisible, stampPaint, stampVisible, targetKey, underlineFragmentsVisible, type PaintableEffect, type ViewTransform } from '../annotation-paint.js';
 import { brandingAtTime, computeStageLayout, paintBrandingChrome, paintCard } from '../branding-paint.js';
@@ -1413,6 +1414,7 @@ try {
   };
   const fullscreenBtn = document.getElementById('fullscreen') as HTMLButtonElement | null;
   const fullscreenStageBtn = document.getElementById('fullscreen-stage') as HTMLButtonElement | null;
+  enableRecorder(config, () => pause.click(), triggerReload);
   reload.onclick = () => { void triggerReload(); };
   bindControls({
     stage, full: fullscreenBtn, slides: fullscreenStageBtn, fullscreenLabels: true,

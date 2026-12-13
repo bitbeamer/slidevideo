@@ -1,12 +1,16 @@
 # Operate SlideVideo
 
+## Recorded narration and local alignment
+
+In local `slidevideo dev`, choose **Record** to read the selected text, listen and retake. **Accept** writes a new WAV under `recordings/` and updates the segment. Use `audio` to import WAV or MP3 directly. For local English word timing, follow the [Echogarden installation instructions](https://github.com/bitbeamer/slidevideo/blob/main/docs/production.md#install-the-optional-english-model). The adapter requires an explicit model download and works offline afterward. Review word timing around pauses. A combined MP4 and web build shares one alignment.
+
 ## Set up the host
 
 Use the installed `slidevideo` executable in the presentation folder. Check host readiness without prompts or changes by running `slidevideo setup --manual --json`. In non-interactive shells, `slidevideo setup` exits `3` when prerequisites are missing unless you pass `--install`. Run `slidevideo setup --install --json` to install supported missing tools, and pass `--presentation slidev` or `--presentation powerpoint` and `--provider edge-tts` or `--provider elevenlabs` to scope checks and installation. Run `slidevideo skill --install` to link the bundled skill into `~/.agents/skills/slidevideo`, or add `--project` for project-local registration. Windows PowerShell can use `slidevideo.cmd` when execution policy blocks the generated `.ps1` launcher.
 
 Slidev needs its browser runtime. Native PowerPoint needs installed desktop PowerPoint on Windows with an unlocked interactive desktop. Both use FFmpeg and ffprobe. Edge TTS uses the pinned local Python adapter. Interactive `slidevideo setup` saves an ElevenLabs API key in the mode-`600` per-user config file reported as `config_file` by `slidevideo setup --manual --json`. In non-interactive environments, set `ELEVENLABS_API_KEY` in the environment or in a mode-`600` `.env` file in the working directory, or write `"elevenlabs_api_key"` in that mode-`600` per-user `config.json`. Never print credentials or `.env` values, and never place credentials in storyboards or chat output.
 
-Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings. Gemini returns audio without word or character timestamps. Use sequential actions and time-based annotations. Phrase cues and `follow` annotations on these segments fail with `CUE_ALIGNMENT_REQUIRED` during timing resolution. Override the voice on those segments with an aligned provider such as Edge TTS.
+Run `slidevideo setup --provider gemini-tts` to save a key as `gemini_api_key` in the mode-`600` per-user `config.json`. Alternatively, set `GEMINI_API_KEY` in the environment or a mode-`600` `.env` file in the working directory. The environment takes precedence over `.env`, then saved settings. Gemini supplies audio without timestamps. For phrase cues and `follow` annotations, install [local word alignment](production.md#recorded-narration-and-local-alignment).
 
 To discover valid Edge TTS voice names, run `<edge-python> -m edge_tts --list-voices` using the `python` path reported in `slidevideo setup --manual --json`. To discover ElevenLabs voice IDs, copy an ID from the ElevenLabs dashboard or query `https://api.elevenlabs.io/v1/voices` with the `xi-api-key` header and read `voices[].voice_id` and `voices[].name`.
 

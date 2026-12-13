@@ -102,7 +102,7 @@ test('Gemini measures and caches a WAV response and rejects speech-dependent cue
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ status: 'completed', steps: [
     { type: 'model_output', content: [{ type: 'audio', data: wav.toString('base64') }] },
   ] }));
-  const story = { version: 1, voice, narration: [segment], media: [], cues: [], annotations: [],
+  const story = { version: 1, alignment: { provider: 'none' }, voice, narration: [segment], media: [], cues: [], annotations: [],
     scenes: [{ id: 'opening', slide: 'first', actions: [{ id: 'say', type: 'speak', segment: segment.id }] }] };
   const manifest = await generateSpeech(story, join(dir, 'first'), ttsAdapters, cache);
   const [url, init] = request.mock.calls[0].arguments;

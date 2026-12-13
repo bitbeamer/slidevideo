@@ -27,11 +27,10 @@ import { compileMarpHtml } from './adapters/marp.js';
 import { resolveExcalidrawBundle, resolveMermaidBundle } from './diagram-renderer.js';
 import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions.js';
 import { ProductionError, requireCondition } from './errors.js';
-import { requireProviderAllowed } from './executables.js';
 import { packagePath } from './installation.js';
-import { json } from './media.js';
+import { hashFile, json } from './media.js';
 import { loadOverlayImage } from './overlay-assets.js';
-import { generateSpeech, resolveSpeechCache, speechKey, type VerifiedSpeech } from './speech.js';
+import { validateSources, generateSpeech, resolveSpeechCache, speechKey, type VerifiedSpeech } from './speech.js';
 import { BUNDLED_STAMP_FONTS, bundledFontPath, stampFontInputFiles } from './stamp-fonts.js';
 import {
   flowIdsInStoryboard,
@@ -470,15 +469,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     3,
   );
 
-  if (story.voice) requireProviderAllowed(story.voice.provider);
-  for (const segment of story.narration) {
-    const voice = segment.voice ?? story.voice;
-    requireCondition(voice, 'VOICE_REQUIRED', `Narration ${segment.id} needs a voice`);
-    const tts = ttsAdapters.get(voice.provider);
-    requireCondition(tts, 'TTS_ADAPTER', `Unsupported TTS provider ${voice.provider}`, 3);
-    requireProviderAllowed(voice.provider);
-    tts.validate(voice);
-  }
+  const recordings = await validateSources(story, ttsAdapters, true);
 
   let inspection: PresentationInspection | undefined;
   if ((isSlidevDeck || isHtmlDeck) && deckAdapter) {
@@ -520,6 +511,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
   const outputParent = dirname(outputDir);
   const speechCacheDir = resolveSpeechCache(source, options.cache);
   const protectedPaths = [
+    ...recordings,
     source,
     dirname(source),
     ...(story.deck ? [resolve(story.deck), dirname(resolve(story.deck))] : []),
@@ -551,19 +543,18 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         `Invalid retained speech manifest: ${manifestPath}`,
       );
       const loadedById = new Map(loaded.assets.map(asset => [asset.id, asset]));
-      const assets = story.narration.map(segment => {
-        const voice = segment.voice ?? story.voice!;
-        const adapter = ttsAdapters.get(voice.provider)!;
+      const assets = await Promise.all(story.narration.map(async segment => {
         const asset = loadedById.get(segment.id);
         requireCondition(asset, 'SPEECH_INPUT', `Retained speech manifest is missing segment ${segment.id}`);
-        const expectedKey = speechKey(segment, voice, adapter);
+        const voice = segment.voice ?? story.voice!;
+        const expectedKey = segment.audio ? await hashFile(segment.audio) : speechKey(segment, voice, ttsAdapters.get(voice.provider)!);
         requireCondition(
-          asset.key === expectedKey && asset.transcript.original === segment.text,
+          asset.key === expectedKey && (!segment.audio || asset.sha256 === expectedKey) && asset.transcript.original === segment.text,
           'SPEECH_MISMATCH',
           `Retained speech does not match segment ${segment.id}`,
         );
         return { ...asset, audio: resolve(manifestDir, asset.audio) };
-      });
+      }));
       speech = { version: 1, assets };
     } else {
       const speechDir = join(workDir, 'speech');
@@ -590,6 +581,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
           ...(declaredFlowTransitions.size ? { flowTransitions: declaredFlowTransitions } : {}),
         }
       : undefined;
+    for (const asset of speech.assets) if (asset.alignment_warning) warnings.push(asset.alignment_warning);
     const schedule = await resolveTiming(story, speech, verifiedSpeech, timingOptions);
 
     if ((isSlidevDeck || isHtmlDeck) && deckAdapter && inspection && hasSlideScenes(story)) {

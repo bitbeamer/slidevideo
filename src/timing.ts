@@ -36,7 +36,7 @@ import {
 import { isCardScene, isDiagramScene, isFlowScene, isMediaScene } from './standalone-media.js';
 import { requireCondition } from './errors.js';
 import { probe } from './media.js';
-import { checkSpeech, retainedSpeechTiming, type SpeechTiming, type VerifiedSpeech, type VerifiedSpeechAudio } from './speech.js';
+import { checkSpeech, previewSpeech, type SpeechTiming, type VerifiedSpeech, type VerifiedSpeechAudio } from './speech.js';
 export type TimingOptions = {
   deckTransitions?: ReadonlyMap<string, number>;
   flowTransitions?: ReadonlyMap<string, ReadonlyMap<string, number>>;
@@ -61,13 +61,12 @@ export async function resolvePreviewTiming(story: Storyboard, adapters: Readonly
   const approximate: string[] = [];
   const audio = new Map<string, VerifiedSpeechAudio>();
   for (const segment of story.narration) {
-    const voice = segment.voice ?? story.voice;
-    requireCondition(voice, 'VOICE_REQUIRED', `Narration ${segment.id} needs a voice`);
-    const adapter = adapters.get(voice.provider);
-    requireCondition(adapter, 'TTS_ADAPTER', `Unsupported TTS provider ${voice.provider}`, 3);
-    adapter.validate(voice);
-    const retained = await retainedSpeechTiming(segment, voice, adapter, cache);
+    const retained = await previewSpeech(segment, story, adapters, cache);
     if (retained) {
+      if (!retained.timing.alignment?.units.length && (segment.audio || retained.timing.alignment_warning)) {
+        approximate.push(segment.id);
+        retained.timing.alignment = approximateAlignment(segment.text, retained.timing.duration_ms);
+      }
       assets.push(retained.timing);
       if (retained.audio) audio.set(segment.id, retained.audio);
     } else {
@@ -123,7 +122,7 @@ async function resolveSchedule(story: Storyboard, speech: SpeechTiming[], option
   function resolvePhraseOffset(ownerLabel: string, segmentId: string, spec: { phrase: string; occurrence?: number; boundary: 'start' | 'end'; offset_ms?: number }, context: Record<string, unknown>) {
     const asset = assets.get(segmentId)!;
     const alignment = asset.alignment;
-    requireCondition(alignment && alignment.units.length > 0, 'CUE_ALIGNMENT_REQUIRED', `${ownerLabel} requires alignment for ${segmentId}`, 2, context);
+    requireCondition(alignment && alignment.units.length > 0, 'CUE_ALIGNMENT_REQUIRED', asset.alignment_warning ?? `${ownerLabel} requires alignment for ${segmentId}. Install local alignment or use timed actions.`, 2, context);
     const matches: number[] = [];
     let pos = alignment.text.indexOf(spec.phrase);
     while (pos >= 0) { matches.push(pos); pos = alignment.text.indexOf(spec.phrase, pos + 1); }
@@ -756,7 +755,7 @@ async function resolveSchedule(story: Storyboard, speech: SpeechTiming[], option
     const asset = assets.get(follow.segment)!;
     const alignment = asset.alignment;
     const context = { annotation: annotation.id, segment: follow.segment, target: normalizedTarget };
-    requireCondition(alignment && alignment.units.length > 0, 'CUE_ALIGNMENT_REQUIRED', `Annotation ${annotation.id} requires alignment for ${follow.segment}`, 2, context);
+    requireCondition(alignment && alignment.units.length > 0, 'CUE_ALIGNMENT_REQUIRED', asset.alignment_warning ?? `Annotation ${annotation.id} requires alignment for ${follow.segment}. Install local alignment or use a timed annotation.`, 2, context);
     const offsetMs = follow.offset_ms ?? 0;
     const lingerMs = follow.linger_ms ?? 180;
     const extendWithLinger = (startMs: number, rawEndMs: number) => {

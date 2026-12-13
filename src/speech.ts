@@ -1,6 +1,7 @@
-import { mkdir, copyFile, readFile, link, rm } from 'node:fs/promises';
+import { access, mkdir, copyFile, readFile, link, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { join, resolve, dirname } from 'node:path';
+import { extname, join, resolve, dirname } from 'node:path';
+import { alignSpeech } from './alignment.js';
 import { Ajv } from 'ajv';
 import type { SpeechManifest, Storyboard, Narration, Voice, TtsAdapter, SpeechAsset, ProgressReporter } from './contracts.js';
 import { digest, json, saveJson, probe, hashFile, executionScope, executionSignal, audioDuration } from './media.js';
@@ -33,6 +34,7 @@ export function speechKey(segment: Narration, voice: Voice, adapter: Pick<TtsAda
 function matchesSpeechCache(asset: SpeechAsset, segment: Narration, voice: Voice, adapter: TtsAdapter) {
   const key = speechKey(segment, voice, adapter);
   const provenance = asset.provenance;
+  if (!('voice' in provenance) || asset.timing_provenance) return false;
   const provenanceKey = speechKey(
     { ...segment, text: asset.transcript.original },
     { provider: provenance.provider, voice: provenance.voice, options: provenance.options },
@@ -40,8 +42,53 @@ function matchesSpeechCache(asset: SpeechAsset, segment: Narration, voice: Voice
   );
   return asset.key === key && provenanceKey === key && asset.transcript.original === segment.text;
 }
+function synthesisSource(segment: Narration, story: Storyboard, adapters: ReadonlyMap<string, TtsAdapter>, enforce: boolean) {
+  const voice = segment.voice ?? story.voice;
+  requireCondition(voice, 'VOICE_REQUIRED', `Narration ${segment.id} needs a voice or audio file`);
+  const adapter = adapters.get(voice.provider);
+  requireCondition(adapter, 'TTS_ADAPTER', `Unsupported TTS provider ${voice.provider}`, 3);
+  if (enforce) requireProviderAllowed(voice.provider);
+  adapter.validate(voice);
+  return { voice, adapter };
+}
+
+function recordingError(segment: Narration) {
+  return new ProductionError('RECORDING_INPUT', `Narration ${segment.id}: check the path and supply a readable WAV or MP3 recording at ${segment.audio}`);
+}
+
+export async function validateSources(story: Storyboard, adapters: ReadonlyMap<string, TtsAdapter>, enforce: boolean) {
+  const recordings: string[] = [];
+  for (const segment of story.narration) {
+    if (segment.audio) {
+      await access(segment.audio).catch(() => { throw recordingError(segment); });
+      recordings.push(segment.audio);
+    } else synthesisSource(segment, story, adapters, enforce);
+  }
+  return recordings;
+}
+
+async function recording(segment: Narration, directory?: string, expected?: string): Promise<SpeechAsset> {
+  const source = segment.audio!;
+  const format = extname(source).slice(1).toLowerCase();
+  const audio = directory ? speechPath(directory, segment.id, format) : source;
+  try {
+    if (directory) await copyFile(source, audio);
+    const sha256 = await hashFile(audio);
+    const duration_ms = await audioDuration(audio);
+    requireCondition(duration_ms > 0 && (!expected || expected === sha256), 'RECORDING_INPUT', segment.id);
+    return {
+      id: segment.id, key: sha256, sha256, format, audio, duration_ms, alignment: null,
+      transcript: { original: segment.text, normalized: segment.text },
+      provenance: { provider: 'recording', adapter: 'local', version: '1' },
+    };
+  } catch {
+    executionSignal()?.throwIfAborted();
+    throw recordingError(segment);
+  }
+}
+
 export type VerifiedSpeechAudio = { path: string; format: string };
-export type SpeechTiming = Pick<SpeechAsset, 'id' | 'duration_ms' | 'transcript' | 'alignment'>;
+export type SpeechTiming = Pick<SpeechAsset, 'id' | 'duration_ms' | 'transcript' | 'alignment' | 'alignment_warning'>;
 export type RetainedSpeech = { timing: SpeechTiming; audio?: VerifiedSpeechAudio };
 function checkAlignment(asset: SpeechTiming) {
   if (asset.alignment) {
@@ -54,7 +101,7 @@ function checkAlignment(asset: SpeechTiming) {
     }
   }
 }
-export async function retainedSpeechTiming(segment: Narration, voice: Voice, adapter: TtsAdapter, cache?: string): Promise<RetainedSpeech | undefined> {
+export async function retainedSpeechTiming(segment: Narration, voice: Voice, adapter: TtsAdapter, cache?: string, settings?: Storyboard['alignment']): Promise<RetainedSpeech | undefined> {
   if (!cache) return undefined;
   const key = speechKey(segment, voice, adapter);
   const cached = join(resolve(cache), `${key}.json`);
@@ -68,6 +115,7 @@ export async function retainedSpeechTiming(segment: Narration, voice: Voice, ada
   const asset = manifest.assets[0];
   if (!matchesSpeechCache(asset, segment, voice, adapter)) return undefined;
   requireCondition(Number.isFinite(asset.duration_ms) && asset.duration_ms > 0, 'SPEECH_DURATION', `Invalid retained speech duration: ${segment.id}`);
+  retainNativeTiming(asset, settings);
   checkAlignment(asset);
   let audio: VerifiedSpeechAudio | undefined;
   if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(asset.format)) {
@@ -78,8 +126,41 @@ export async function retainedSpeechTiming(segment: Narration, voice: Voice, ada
       } catch {}
     }
   }
-  return { timing: { id: segment.id, duration_ms: asset.duration_ms, transcript: asset.transcript, alignment: asset.alignment }, ...(audio ? { audio } : {}) };
+  const resolved = audio ? await alignSpeech({ ...asset, id: segment.id, audio: audio.path }, settings, cache) : { ...asset, id: segment.id };
+  const { id, duration_ms, transcript, alignment, alignment_warning } = resolved;
+  return { timing: { id, duration_ms, transcript, alignment, ...(alignment_warning ? { alignment_warning } : {}) }, ...(audio ? { audio } : {}) };
 }
+
+export async function previewSpeech(segment: Narration, story: Storyboard, adapters: ReadonlyMap<string, TtsAdapter>, cache?: string): Promise<RetainedSpeech | undefined> {
+  if (segment.audio) {
+    const asset = await alignSpeech(await recording(segment), story.alignment, cache);
+    return { timing: asset, audio: { path: asset.audio, format: asset.format } };
+  }
+  if (!segment.voice && !story.voice) return undefined;
+  const { voice, adapter } = synthesisSource(segment, story, adapters, false);
+  return retainedSpeechTiming(segment, voice, adapter, cache, story.alignment);
+}
+function retainNativeTiming(asset: SpeechAsset, settings?: Storyboard['alignment']) {
+  if (settings?.provider === 'none') return;
+  try {
+    checkAlignment(asset);
+    const alignment = asset.alignment;
+    if (!alignment) return;
+    let end = 0;
+    for (const unit of alignment.units) {
+      if (/[\p{L}\p{N}]/u.test(alignment.text.slice(end, unit.start))) {
+        asset.alignment = null;
+        return;
+      }
+      end = unit.end;
+    }
+    if (/[\p{L}\p{N}]/u.test(alignment.text.slice(end))) asset.alignment = null;
+  } catch (error) {
+    if (!(error instanceof ProductionError)) throw error;
+    asset.alignment = null;
+  }
+}
+
 export type VerifiedSpeech = Map<string, number>;
 export async function checkSpeech(asset: SpeechAsset, verified?: VerifiedSpeech) {
   requireCondition(/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(asset.format), 'SPEECH_FORMAT', `Invalid speech file format for ${asset.id}`);
@@ -129,18 +210,14 @@ class ConcurrencyLimiter {
     }
   }
 }
-export async function generateSpeech(story: Storyboard, directory: string, adapters: Map<string, TtsAdapter>, cache?: string, progress?: ProgressReporter, verified?: VerifiedSpeech): Promise<SpeechManifest> {
+export async function generateSpeech(story: Storyboard, directory: string, adapters: Map<string, TtsAdapter>, cache?: string, progress?: ProgressReporter, verified?: VerifiedSpeech, inputs?: Record<string, string>): Promise<SpeechManifest> {
   await mkdir(directory, { recursive: true });
   const total = story.narration.length;
   const assets = new Array<SpeechAsset>(total);
   progress?.(`Speech: ${total} segments`);
   const prepared = story.narration.map((segment, index) => {
-    const voice = segment.voice ?? story.voice;
-    requireCondition(voice, 'VOICE_REQUIRED', `Narration ${segment.id} needs a voice`);
-    const adapter = adapters.get(voice.provider);
-    requireCondition(adapter, 'TTS_ADAPTER', `Unsupported TTS provider ${voice.provider}`, 3);
-    requireProviderAllowed(voice.provider);
-    adapter.validate(voice);
+    if (segment.audio) return { index, segment };
+    const { voice, adapter } = synthesisSource(segment, story, adapters, true);
     const key = speechKey(segment, voice, adapter);
     const cached = cache ? join(resolve(cache), `${key}.json`) : undefined;
     return { index, segment, voice, adapter, key, cached };
@@ -172,6 +249,10 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
       executionScope.run({ signal: local.signal, bounded: parentScope?.bounded ?? false }, async () => {
         try {
           local.signal.throwIfAborted();
+          if (!adapter) {
+            assets[index] = await cacheLimiter.run(local.signal, () => recording(segment, directory, inputs?.[segment.audio!]));
+            return;
+          }
           let cachedAsset: SpeechAsset | undefined;
           if (cached && !inFlightByKey.has(key)) {
             let entry: unknown;
@@ -188,6 +269,7 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
               const resolvedAudio = resolve(dirname(cached!), cachedAsset!.audio);
               const candidate: SpeechAsset = { ...cachedAsset!, audio: resolvedAudio };
               requireCondition(matchesSpeechCache(candidate, segment, voice, adapter), 'CACHE_MISMATCH', `Cache does not match ${segment.id}`);
+              retainNativeTiming(candidate, story.alignment);
               await checkSpeech(candidate, verified);
               const destination = speechPath(directory, segment.id, candidate.format);
               await copyFile(candidate.audio, destination);
@@ -209,6 +291,7 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
             progress?.(`Generating speech ${segment.id} (${++started}/${total})`);
             const generated = await adapter.synthesize(segment, voice, speechPath(directory, segment.id, adapter.format));
             const asset: SpeechAsset = { ...generated, key };
+            retainNativeTiming(asset, story.alignment);
             await checkSpeech(asset, verified);
             if (cached) {
               const directory = dirname(cached);
@@ -243,6 +326,10 @@ export async function generateSpeech(story: Storyboard, directory: string, adapt
   }
   if (firstError !== undefined) throw firstError;
   executionSignal()?.throwIfAborted();
+  for (const [index, asset] of assets.entries()) {
+    assets[index] = await alignSpeech(asset, story.alignment, cache);
+    if (assets[index].alignment_warning) progress?.(assets[index].alignment_warning!);
+  }
   const manifest: SpeechManifest = { version: 1, assets };
   await saveJson(join(directory, 'manifest.json'), manifest);
   return manifest;
