@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.1
+
 - Get specific errors for unsupported soundtrack presets, accent sounds and preset options before rendering.
 
 ## 1.1.0
