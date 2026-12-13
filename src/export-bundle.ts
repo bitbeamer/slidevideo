@@ -29,6 +29,7 @@ import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath } from './installation.js';
 import { hashFile, json } from './media.js';
+import { exportSoundtrack, validateMusicFile } from './soundtrack.js';
 import { loadOverlayImage } from './overlay-assets.js';
 import { validateSources, generateSpeech, resolveSpeechCache, speechKey, type VerifiedSpeech } from './speech.js';
 import { BUNDLED_STAMP_FONTS, bundledFontPath, stampFontInputFiles } from './stamp-fonts.js';
@@ -511,7 +512,10 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
   const outputDir = resolve(options.output ?? join(dirname(source), 'slidevideo-web'));
   const outputParent = dirname(outputDir);
   const speechCacheDir = resolveSpeechCache(source, options.cache);
+  const musicFile = story.soundtrack && 'src' in story.soundtrack ? story.soundtrack.src : undefined;
+  if (musicFile) await validateMusicFile(musicFile);
   const protectedPaths = [
+    ...(musicFile ? [musicFile] : []),
     ...recordings,
     source,
     dirname(source),
@@ -612,7 +616,6 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       }
     }
 
-    const assetById = new Map(speech.assets.map(asset => [asset.id, asset]));
     const overlaySources = story.overlays ?? [];
     for (const overlay of overlaySources) {
       await loadOverlayImage(overlay);
@@ -812,6 +815,10 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     }
 
     const audioDir = join(bundleDir, 'audio');
+    const soundtrack = story.soundtrack
+      ? await exportSoundtrack(story.soundtrack, schedule, workDir, audioDir, speechCacheDir)
+      : undefined;
+    const assetById = new Map(speech.assets.map(asset => [asset.id, asset]));
     const copiedSegments = new Map<string, string>();
     const audioCues: PlayerBundleAudioCue[] = [];
     for (const item of schedule.actions) {
@@ -1015,6 +1022,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       chapters,
       schedule: bundleSchedule,
       audio: audioCues,
+      ...(soundtrack ? { soundtrack } : {}),
       captions: {
         ...(captionsVtt ? { vtt: captionsVtt } : {}),
         cues: captionCues,
@@ -1025,7 +1033,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     };
 
     const pageTitle = presentationTitles(bundle).page;
-    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline });
+    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline || Boolean(story.soundtrack) });
     await writeFile(join(stageDir, 'index.html'), html, 'utf8');
     await writeFile(join(stageDir, '404.html'), html, 'utf8');
     await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');

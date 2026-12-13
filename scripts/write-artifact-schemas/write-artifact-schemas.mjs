@@ -300,6 +300,7 @@ const artifacts = {
       chapters: array(bundleChapter),
       schedule: scheduleBody,
       audio: array(bundleAudioCue),
+      soundtrack: object({src: string, duration_ms: ms, volume: {type: 'number', minimum: 0, maximum: 1}}),
       captions: object({vtt: string, cues: array(bundleCaptionCue)}, ['cues']),
       overlays: array(resolvedOverlay),
       branding: resolvedBranding,

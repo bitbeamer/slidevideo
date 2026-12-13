@@ -102,6 +102,8 @@ Validation rejects known unsupported operations before capture. Failures that de
 
 ### Assets, provenance, and speech reuse
 
+The [soundtrack](production.md#soundtracks) uses the resolved scene boundaries and cue times without adding actions or changing capture. The CLI generates music and applies fades for both formats. MP4 assembly mixes and limits the tracks. The web player synchronizes a separate music file with the playback clock.
+
 Recorded narration contributes its file hash to the run inputs. Local alignment uses a separate cache keyed by audio hash, transcript, language, model, adapter and settings. The resolver consumes the same word spans for recordings and synthesized speech.
 
 The existing speech key includes narration text, provider, voice, options, adapter identity, and adapter version. It excludes annotations. Effect-only changes reuse matching speech and its paired alignment. Changed narration or generation inputs require matching assets and fresh dependent timing. Resolution never invents alignment or implicitly calls a provider.

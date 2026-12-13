@@ -1099,6 +1099,7 @@ async function resolveSchedule(story: Storyboard, speech: SpeechTiming[], option
     || diagramSceneSet.size > 0
     || resolvedScenes.some(scene => scene.kind === 'flow')
     || Boolean(branding)
+    || Boolean(story.soundtrack && 'procedural' in story.soundtrack)
     || story.scenes.some(scene => scene.title !== undefined);
   return {
     version: 1, annotations,

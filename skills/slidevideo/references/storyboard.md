@@ -20,6 +20,8 @@ IDs and slide targets use `^[a-zA-Z][a-zA-Z0-9_-]*$`. They start with an ASCII l
 | `alignment` | No | Optional local timing settings, independent of voice options. |
 | `flows` | No | Optional array of declared Playwright live web app flows referenced by `scenes[].flow`. Each entry is either an inline pure-YAML declarative flow (`{ id, url, locale?, cursor?, storage_state?, server?: { command, cwd?, ready_url?, timeout_ms?, inputs? }, setup?, beats: [{ id, notes?, duration_ms?, ops?, steps?: [{ id?, duration_ms?, ops }] }] }` using ops `navigate`, `click`, `fill`, `type`, `press`, `hover`, `scroll`, `select`, `wait_for`, `wait`, with `selector`/`role`+`name`/`text`, 1-based `occurrence`, `optional: true`, and `env` for secret inputs) or a `.mjs`/`.js` module escape hatch (`{ id, src }`). |
 | `media` | No | Array of declared source media. Defaults to `[]`. |
+| `soundtrack` | No | [Local music or a generated score](#soundtracks) for MP4 and web exports. |
+| `mix` | No | Narration gain and peak ceiling for the MP4 mix. |
 | `narration` | No | Array of text segments. Defaults to `[]` for silent or source-audio-only productions. |
 | `scenes` | Yes | Ordered scenes and their sequential actions. Total resolved production duration must be positive. |
 | `cues` | No | Array of phrase-driven or video-anchored actions. Defaults to `[]`. |
@@ -72,6 +74,42 @@ Credentials never belong in YAML. Run `slidevideo setup` in a terminal or `slide
 Each `media` item has required `id` and nonempty `src`. The ID identifies the controlled element in the presentation. The source file supplies measured duration and, when selected, audio for assembly.
 
 For Slidev, the ID matches the actual media element's `id`. For PowerPoint, it matches the embedded video's `Shape.Name`. The declared source must match the actual presented media bytes. A visually similar re-encode is not the same source.
+
+## Soundtracks
+
+Choose one music source. A local file starts at the presentation origin and plays across scene boundaries. SlideVideo trims it to the film length. Short files stop unless you set `loop: true`. The fades apply once, at the beginning and end of the resulting music.
+
+```yaml
+soundtrack:
+  src: ./music/ambient.wav
+  loop: true
+  volume_db: -18.6
+  fade_in_ms: 1500
+  fade_out_ms: 2500
+mix:
+  narration_db: 3
+  limiter: 0.82
+```
+
+For generated music, replace the `soundtrack` block with the following example and substitute a cue ID from your storyboard for `eclipse`. The local `ambient` preset changes chords at scene boundaries. Each optional bell starts at the resolved cue time, including its offset. Changing the narration moves the bell with the cue.
+
+```yaml
+soundtrack:
+  procedural:
+    preset: ambient
+    seed: 73
+    accents:
+      - { cue: eclipse, sound: bell }
+  volume_db: -18.6
+  fade_out_ms: 1350
+```
+
+- `seed` accepts integers from 0 to 4294967295 and defaults to 0. Use each cue once. Only file sources accept `loop`.
+- `fade_in_ms` and `fade_out_ms` default to 0. Use whole milliseconds from 0 to 2147483647. Each fade is capped at the music duration.
+- `volume_db` and `narration_db` accept −96 to +24 dB and default to 0 dB. Each source clip keeps its own `play.volume`.
+- In MP4 builds with either block present, `limiter` sets the linear peak ceiling from 0.0625 to 1 (default 1) before AAC encoding. Decoded AAC peaks can differ slightly. Omit both blocks to keep the original mix.
+
+Web exports keep one music file alongside the individual narration clips. The player starts at the authored music level. Select **♫** to adjust the music volume or mute the score independently. Master mute silences all tracks. The `mix` settings apply only to MP4. Live preview with `slidevideo dev` omits music. Music leaves the timeline and captions unchanged.
 
 ## Narration segments
 
@@ -265,7 +303,7 @@ Changing narration text, voice, provider options or adapter version invalidates 
 
 Changing only a hold can reuse unchanged speech through a matching cache. A changed storyboard or deck requires a new run. Existing completed stages cannot be resumed against edited inputs.
 
-The YAML has no fields for output dimensions, frame rate, output filenames, run directories, caches, credentials, timeouts, or timing-verification mode. Those belong to CLI options or the environment. It also has no arbitrary absolute action timestamp or dedicated settings for captions, background music, or automatic ducking. Extra fields are rejected rather than silently interpreted.
+The YAML has no fields for output dimensions, frame rate, output filenames, run directories, caches, credentials, timeouts, or timing-verification mode. Those belong to CLI options or the environment. It also has no arbitrary absolute action timestamp or dedicated settings for captions or automatic ducking. Extra fields are rejected rather than silently interpreted.
 
 ## Branding and deck-free title cards
 

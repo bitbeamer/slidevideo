@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add local or generated music to MP4 and interactive exports, with separate music controls in the web player.
+- Keep slides aligned with narration when a recording skips frames near the opening trim.
+
 - Identify the presentation by name in browser tabs and the play overlay.
 
 - Browse slide thumbnails in Chapters and follow narration in a dedicated Transcript view.

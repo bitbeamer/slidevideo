@@ -3012,6 +3012,29 @@
         "additionalProperties": false
       }
     },
+    "soundtrack": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "src",
+        "duration_ms",
+        "volume"
+      ],
+      "additionalProperties": false
+    },
     "captions": {
       "type": "object",
       "properties": {

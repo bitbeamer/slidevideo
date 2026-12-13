@@ -449,3 +449,18 @@ test('v1 schema cleanup: minimal storyboard, omitted defaults, locator occurrenc
   assert.ok(schema.definitions && Object.keys(schema.definitions).length >= 20);
   assert.ok(schemaText.length < 120_000, `Expected compact schema, got ${schemaText.length} bytes`);
 });
+
+test('soundtrack requires one valid source, known cues and bounded mix settings', () => {
+  const parse = (soundtrack, mix) => validateStoryboard(minimalValid({ soundtrack, mix }), '/tmp/project/story.yaml');
+  const procedural = { preset: 'ambient', seed: 73 };
+  assert.equal(parse({ src: 'music.wav', loop: true }).soundtrack.src, resolve('/tmp/project/music.wav'));
+  assert.deepEqual(parse({ procedural }).soundtrack.procedural, procedural);
+  for (const invalid of [{}, { src: 'song', procedural }, { procedural, loop: true }, { procedural: { preset: 'unknown' } },
+    { procedural: { ...procedural, seed: -1 } }, { src: 'song', fade_in_ms: -1 }, { src: 'song', volume_db: 25 }]) {
+    assert.throws(() => parse(invalid), { code: 'SCHEMA' });
+  }
+  assert.throws(() => parse({ procedural: { ...procedural, accents: [{ sound: 'bell', cue: 'say1' }] } }), { code: 'SOUNDTRACK_CUE' });
+  for (const mix of [{ limiter: 0 }, { limiter: 1.1 }, { narration_db: -100 }]) {
+    assert.throws(() => parse(undefined, mix), { code: 'SCHEMA' });
+  }
+});

@@ -359,6 +359,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #branding-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 #overlays-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .sv-overlay-item { position: absolute; object-fit: contain; pointer-events: none; }
+#footer #music-btn { font-size:18px; line-height:1 }
+#music-panel { inset:auto 12px 72px auto; margin:0; color:var(--ink,#f8fafc); background:var(--surface,#151d28); border:1px solid #8996aa42; border-radius:12px; box-shadow:0 10px 40px #0005; padding:14px; font-size:14px }
+#music-panel label { display:flex; align-items:center; gap:10px; cursor:pointer }
+#music-panel label + label { margin-top:12px }
+#music-panel input { accent-color:var(--svc-accent,#adedd6) }
 #banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(720px, calc(100% - 32px)); padding: 8px 14px; border-radius: 8px; background: rgba(127, 29, 29, 0.94); border: 1px solid rgba(252, 165, 165, 0.45); color: #fef2f2; font-size: 13px; display: none; z-index: 12; }
 #banner { width: max-content; overflow-wrap: anywhere; max-height: calc(100% - 28px); overflow: auto; }
 #banner a { color: inherit; }
@@ -902,6 +907,32 @@ function measureText(font, text) {
 function effectsAt(sceneId, geometry) {
   return sceneEffectsAt(sceneId, engine.elapsedMs, bundle.viewport, bundle.schedule.annotations,
     bundle.schedule.camera ?? [], measureText, geometry);
+}
+
+function installSoundtrack(track) {
+  engine.setSoundtrack({ ...track, src: assetUrl(track.src) });
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'sv-btn';
+  button.id = 'music-btn';
+  button.textContent = '♫';
+  button.title = 'Background music';
+  button.setAttribute('aria-label', button.title);
+  const panel = document.createElement('div');
+  panel.id = 'music-panel';
+  panel.popover = 'auto';
+  panel.innerHTML = '<label>Music volume <input type="range" min="0" max="1" step="0.001" id="music-volume"></label><label><input type="checkbox" id="music-mute"> Mute music</label>';
+  button.popoverTargetElement = panel;
+  muteBtn.before(button);
+  document.getElementById('footer').append(panel);
+  const volume = panel.querySelector('#music-volume');
+  const mute = panel.querySelector('#music-mute');
+  volume.value = String(track.volume);
+  volume.oninput = () => {
+    engine.setMusicVolume(volume.valueAsNumber);
+    if (volume.valueAsNumber && mute.checked) mute.click();
+  };
+  mute.onchange = () => engine.setMusicMuted(mute.checked);
 }
 
 function ensureAudioCue(src) {
@@ -1607,6 +1638,7 @@ async function init() {
       else if (sc.kind === 'webapp-keyframes') assetUrl(sc.manifest);
     }
     for (const cue of bundle?.audio ?? []) assetUrl(cue.src);
+    if (bundle.soundtrack) installSoundtrack(bundle.soundtrack);
     for (const ov of bundle?.overlays ?? []) assetUrl(ov.src);
     if (bundle?.branding?.logo) assetUrl(bundle.branding.logo);
     if (bundle?.fonts) assetUrl(bundle.fonts);

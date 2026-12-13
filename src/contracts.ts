@@ -468,7 +468,19 @@ export type FlowDeclaration =
       setup?: WebAppOp[];
       beats: DeclarativeFlowBeat[];
     };
+export type ProceduralScore = {
+  preset: 'ambient';
+  seed?: number;
+  accents?: { cue: string; sound: 'bell' }[];
+};
+export type Soundtrack = {
+  volume_db?: number;
+  fade_in_ms?: number;
+  fade_out_ms?: number;
+} & ({ src: string; loop?: boolean } | { procedural: ProceduralScore });
 export type Storyboard = {
+  soundtrack?: Soundtrack;
+  mix?: { narration_db?: number; limiter?: number };
   version: 1; deck?: string; voice?: Voice; alignment?: AlignmentSettings;
   branding?: Branding;
   flows?: FlowDeclaration[];
@@ -606,6 +618,7 @@ export type PlayerBundle = {
   chapters?: PlayerChapter[];
   schedule: Schedule;
   audio: PlayerBundleAudioCue[];
+  soundtrack?: { src: string; duration_ms: number; volume: number };
   captions: {
     vtt?: string;
     cues: PlayerBundleCaptionCue[];
