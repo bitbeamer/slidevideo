@@ -32,6 +32,7 @@ test('CLI --version --json, --help --json, and skill --json return valid envelop
   assert.match(hJson.help, /\binit\b/);
   assert.match(hJson.help, /\binspect\b/);
   assert.match(hJson.help, /--watermark/);
+  assert.match(hJson.help, /--quality <standard\|high>/);
 
   const skill = runCli(['skill', '--json']);
   assert.equal(skill.status, 0);
@@ -42,6 +43,9 @@ test('CLI --version --json, --help --json, and skill --json return valid envelop
 
 test('CLI rejects invalid option combinations with structured JSON errors', () => {
   const cases = [
+    ['build', '--quality', 'ultra', '--json'],
+    ['build', '--web', '--quality', 'high', '--json'],
+    ['record', '--quality', 'standard', '--json'],
     ['init', '--deck', '', '--json'],
     ['build', '--storyboard', 'a.yaml', '--cache-dir', 'c', '--no-cache', '--json'],
     ['validate', '--storyboard', 'a.yaml', '--width', '1280', '--json'],

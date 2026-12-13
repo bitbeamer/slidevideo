@@ -24,7 +24,7 @@ function browserFailure(error: unknown, phase: string): never {
   throw new ProductionError(phase, message, 5);
 }
 export class SlidevAdapter implements PresentationAdapter {
-  id = 'slidev'; version = '53.1.0-adapter-6';
+  id = 'slidev'; version = '53.1.0-adapter-7';
   browser?: Browser; page?: Page; server?: ChildProcess; log = '';
   private cleanupPromise?: Promise<void>;
   private closed = false;

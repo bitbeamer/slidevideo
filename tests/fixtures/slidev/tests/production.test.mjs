@@ -18,12 +18,15 @@ function toneFraction(values,hz){let sin=0,cos=0,energy=0;for(let i=0;i<values.l
 
 test('complete production delivers calibrated visuals and scheduled narration with source audio', {timeout:240000},async()=>{
  const run=join(suite,'success');
- const {code,result,stderr}=cli(['build','--verify-timing','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
+ const {code,result,stderr}=cli(['build','--quality','high','--verify-timing','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
  await writeFile(join(suite,'success-result.json'),JSON.stringify(result,null,2));
  assert.equal(code,0,`${JSON.stringify(result)}\n${stderr}`);
  assert.deepEqual(result.completed_stages,['tts','resolve','record','assemble']);
  assert.equal(result.timing_status,'accepted');
  const schedule=await load(join(run,'timing/schedule.json'));const visual=await load(join(run,'recording/visual.json'));const report=await load(join(run,'assembly/report.json'));
+ assert.equal(report.quality,'high');assert.equal(report.crf,14);
+ const mismatch=cli(['build','--resume','--quality','standard','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
+ assert.equal(mismatch.result.errors[0].code,'RUN_MODE_MISMATCH');
  assert.equal(report.decode,'passed');assert.equal(report.properties.width,1920);assert.equal(report.properties.height,1080);assert.equal(report.properties.has_audio,true);assert.ok(Math.abs(report.properties.duration_ms-schedule.duration_ms)<100);
  for(const id of ['opening:slide','phrase-slide','reveal-benefit','show-clip','clip-playback','clip-playback:ended','conclusion-speech'])assert.ok(visual.events.some(e=>e.id===id),`Missing observed event ${id}`);
  for(const id of ['phrase-slide','reveal-benefit','show-clip','clip-playback-500','clip-playback-1500']){const check=visual.timing.checks.find(c=>c.id===id);assert.ok(check,`Missing decoded evidence ${id}`);assert.ok(Math.abs(check.error_ms)+(check.uncertainty_ms??visual.timing.uncertainty_ms)<=100,`Timing exceeds target for ${id}`);}
