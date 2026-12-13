@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Isolate external diagrams and offer direct or local playback when a remote host blocks the web player.
+
 - Narrate slides with Gemini TTS using your own API key, voice and delivery style.
 - Split authoring preview and bundle playback into `slidevideo dev [path]` (live hot-reload authoring on `slidevideo.yaml` with `--tts` and an opt-in Browser Preview Voice toggle) and `slidevideo play [path|url]` (playing built local web bundles or deployed `https://` web bundle URLs with the CLI's current player).
 - Unify static web output and merge `export` into `slidevideo build [path] [--web | --format mp4|web|mp4,web] [--offline]` so every deck source (including Slidev inside `deck/`) emits one consistent web bundle structure with live `slidevideo.dev` player updates (plus automatic local `./player.js` fallback), cross-origin `?url=` viewer support, and single-pass MP4 + web builds.

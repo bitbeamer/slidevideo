@@ -208,6 +208,9 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
     assert.match(playerJs, /sandbox="allow-scripts allow-same-origin"/);
     assert.match(playerJs, /slidevideo-html-deck-key/);
     assert.match(playerJs, /function sanitizeSvgElement/);
+    assert.match(playerJs, /node.localName.toLowerCase\(\) === 'foreignobject'/);
+    assert.match(playerJs, /event.origin !== new URL\(rootBase\).origin/);
+    assert.match(playerJs, /if \(remoteFetchFailed\) offerDirectPlayback\(\)/);
     assert.doesNotMatch(playerJs, /const forbiddenTags = '[^']*foreignObject/);
     assert.match(playerJs, /function resolveBundleEndpoints/);
     assert.match(playerJs, /function resolveScopedBundleUrl/);
