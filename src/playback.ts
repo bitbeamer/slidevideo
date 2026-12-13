@@ -346,6 +346,61 @@ export function presentationTitles(presentation: {
   };
 }
 
+export type PresentationSocialMeta = {
+  label: string;
+  page: string;
+  description: string;
+};
+
+export function presentationSocialMeta(
+  presentation: {
+    duration_ms?: number;
+    branding?: { title?: string; subtitle?: string };
+    scenes?: readonly { title?: string; card?: { title: string; subtitle?: string; layout?: string } }[];
+    chapters?: readonly { id: string; title: string; transcript?: readonly { text: string }[] }[];
+    audio?: readonly { text: string }[];
+  },
+  options?: { deckTitle?: string },
+): PresentationSocialMeta {
+  const rawDeckTitle = options?.deckTitle?.trim();
+  const cleanDeckTitle = rawDeckTitle && !['slidev', 'slidevideo', 'reveal.js', 'marp'].includes(rawDeckTitle.toLowerCase())
+    ? rawDeckTitle
+    : undefined;
+  const fallback = presentationTitles(presentation);
+  const label = cleanDeckTitle || (fallback.label !== 'SlideVideo' ? fallback.label : '') || 'SlideVideo';
+  const page = label.toLowerCase() !== 'slidevideo' ? `${label} · SlideVideo` : 'SlideVideo';
+
+  const totalSec = Math.max(0, Math.round((presentation.duration_ms ?? 0) / 1000));
+  const durationLabel = totalSec > 0
+    ? `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`
+    : '';
+  const chapterCount = presentation.chapters?.length ?? presentation.scenes?.length ?? 0;
+  const chapterLabel = chapterCount > 1 ? `${chapterCount} chapters` : '';
+  const prefix = [durationLabel, chapterLabel].filter(Boolean).join(' · ');
+
+  const openingCard = presentation.scenes?.[0]?.card;
+  const openingSpoken = [
+    presentation.audio?.[0]?.text,
+    presentation.chapters?.[0]?.transcript?.[0]?.text,
+    openingCard?.subtitle,
+    presentation.branding?.subtitle,
+  ]
+    .find(value => typeof value === 'string' && value.trim())
+    ?.replace(/\s+/g, ' ')
+    .trim();
+
+  const body = openingSpoken || 'Interactive SlideVideo presentation.';
+  const combined = prefix ? `${prefix} — ${body}` : body;
+  const maxLen = 160;
+  let description = combined;
+  if (combined.length > maxLen) {
+    const slice = combined.slice(0, maxLen - 1);
+    const boundary = slice.lastIndexOf(' ');
+    description = `${(boundary > 60 ? slice.slice(0, boundary) : slice).replace(/[.,;:!\-\s]+$/, '')}…`;
+  }
+  return { label, page, description };
+}
+
 export function startPosition(params: URLSearchParams, chapters: readonly { id: string; start_ms: number }[], duration: number, saved: number) {
   const t = params.get('t');
   if (t?.trim() && Number.isFinite(Number(t))) return Math.min(duration, Math.max(0, Number(t) * 1000));

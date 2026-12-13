@@ -373,7 +373,7 @@ annotations:
     appearance: &gold_marker
       color: "#FFB444"
       opacity: 0.34
-      padding: { x: 0.006, y: 0.003 }
+      padding: { x: 0.002, y: 0.003 }
       bottom_border: { color: "#FFD493", opacity: 0.95, height: 0.004 }
 
   # Scene 3: Word-locked markers on Moon/Sun/Earth, laser shadow path, drawn arrow, and spotlight under camera zoom
@@ -459,7 +459,7 @@ annotations:
     appearance:
       color: "#D8FF69"
       opacity: 0.24
-      padding: { x: 0.006, y: 0.004 }
+      padding: { x: 0.002, y: 0.004 }
       bottom_border: { color: "#D8FF69", opacity: 0.92, height: 0.004 }
 
   - id: spot-soundtrack

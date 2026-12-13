@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generate a `poster.jpg` thumbnail and OpenGraph social preview metadata in web builds, with `--public-url` for absolute share-card links.
+- Keep word-by-word and text marker highlights clear of neighboring spaces and words by scaling horizontal padding cap to the text height.
+
 ## 1.1.2
 
 - Interactive playback preloads slides during opening clips and follows the video clock to avoid skipping speech.

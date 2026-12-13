@@ -564,6 +564,7 @@ export interface PresentationAdapter {
   validate(storyboard: Storyboard, inspection: PresentationInspection, options?: { viewport?: Viewport; schedule?: Schedule }): void | Promise<void>;
   startPreview?(storyboard: Storyboard, schedule: Schedule, directory: string, parentOrigin: string, viewport: Viewport): Promise<import('./preview/contracts.js').PreviewSession>;
   updatePreview?(storyboard: Storyboard, schedule: Schedule, directory: string, parentOrigin: string, viewport: Viewport): Promise<void>;
+  capturePoster?(options: { deckDir: string; slideIndex: number; click?: number; viewport: Viewport }): Promise<Buffer | undefined>;
   prepare(storyboard: Storyboard, schedule: Schedule, directory: string, options?: ProductionOptions): Promise<void>;
   execute(progress?: ProgressReporter): Promise<VisualArtifact>;
   cleanup(): Promise<void>;

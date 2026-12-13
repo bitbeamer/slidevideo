@@ -2,9 +2,11 @@ import './browser-runtime.js';
 import { chromium, type Browser, type Page } from 'playwright';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:net';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultVideoOutput, type PresentationAdapter, type Schedule, type Storyboard, type Viewport, type VisualArtifact, type ProgressReporter, type ProductionOptions, type PresentationInspection } from '../contracts.js';
 import { geometryRequests } from '../annotation-paint.js';
@@ -124,6 +126,112 @@ export class SlidevAdapter implements PresentationAdapter {
   async updatePreview(story: Storyboard, schedule: Schedule, directory: string, parentOrigin: string, _viewport?: Viewport): Promise<void> {
     const mediaHashes = Object.fromEntries(await Promise.all(story.media.map(async media => [media.id, await hashFile(media.src)])));
     await saveJson(resolve(directory, 'preview.json'), { schedule, mediaHashes, parentOrigin });
+  }
+  async capturePoster(options: {
+    deckDir: string;
+    slideIndex: number;
+    click?: number;
+    viewport: Viewport;
+  }): Promise<Buffer | undefined> {
+    executionSignal()?.throwIfAborted();
+    if (this.closed) return undefined;
+    let browserPath: string;
+    try {
+      browserPath = executable('browser');
+    } catch {
+      return undefined;
+    }
+    const rootDir = resolve(options.deckDir);
+    const mimeByExt: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.mjs': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.woff2': 'font/woff2',
+      '.woff': 'font/woff',
+      '.ttf': 'font/ttf',
+    };
+    const httpServer = createHttpServer((req, res) => {
+      const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
+      const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const target = resolve(rootDir, relPath);
+      const rel = relative(rootDir, target);
+      if ((rel !== '' && (rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)))
+        || !existsSync(target)
+        || statSync(target).isDirectory()) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      const mime = mimeByExt[extname(target).toLowerCase()] ?? 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': mime });
+      createReadStream(target).pipe(res);
+    });
+    await new Promise<void>((resolveListen, rejectListen) => {
+      httpServer.once('error', rejectListen);
+      httpServer.listen(0, '127.0.0.1', () => resolveListen());
+    });
+    let posterBrowser: Browser | undefined;
+    const signal = executionSignal();
+    const onAbort = () => {
+      void posterBrowser?.close().catch(() => {});
+      httpServer.close();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      signal?.throwIfAborted();
+      if (this.closed) return undefined;
+      const { port } = httpServer.address() as AddressInfo;
+      const slideNo = Math.max(1, Math.trunc(options.slideIndex) || 1);
+      const clickNo = Math.max(0, Math.trunc(options.click ?? 0) || 0);
+      posterBrowser = await chromium.launch({
+        executablePath: browserPath,
+        headless: true,
+        args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      });
+      if (this.closed || signal?.aborted) {
+        signal?.throwIfAborted();
+        return undefined;
+      }
+      const context = await posterBrowser.newContext({
+        viewport: { width: options.viewport.width, height: options.viewport.height },
+        deviceScaleFactor: 1,
+      });
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${port}/index.html?slidevideo=1#/${slideNo}?clicks=${clickNo}`, {
+        waitUntil: 'networkidle',
+        timeout: 15000,
+      });
+      await page.evaluate(
+        async ({ s, c }) => {
+          const w = window as Window & { __slidevideo?: { navigate?: (index: number, click?: number) => Promise<void> } };
+          if (typeof w.__slidevideo?.navigate === 'function') {
+            await w.__slidevideo.navigate(s, c);
+          }
+          await (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready;
+        },
+        { s: slideNo, c: clickNo },
+      ).catch(() => {});
+      await page.waitForTimeout(300);
+      signal?.throwIfAborted();
+      return await page.screenshot({ type: 'png' });
+    } catch (error) {
+      if (this.closed || signal?.aborted) {
+        signal?.throwIfAborted();
+        throw error;
+      }
+      return undefined;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      await posterBrowser?.close().catch(() => {});
+      await new Promise<void>(resolveClose => httpServer.close(() => resolveClose()));
+    }
   }
   private async start(deck: string, viewport: Viewport, mode?: ServerMode) {
     const executablePath = executable('browser');

@@ -413,7 +413,7 @@ annotations:
       color: '#D8FF69'
       opacity: 0.55
       blend: darken
-      padding: { x: 0.004, y: 0.003 }
+      padding: { x: 0.002, y: 0.003 }
     follow:
       segment: introduction
       phrase: Every word lands on beat
@@ -439,7 +439,7 @@ annotations:
         - { text: arrows, phrase: arrows }
 ```
 
-Regions require `x` and `y` in `[0,1]`, positive `width` and `height` at most one, and `x + width` and `y + height` at most one. Appearance color is `#RRGGBB`, and opacity is greater than zero and at most one. Highlight padding has normalized `x` and `y` from zero to one, applied on each side relative to slide width and height. Expanded rectangles clip to slide bounds. Pixel mapping uses the actual captured slide-content rectangle, including letterboxing, rather than assuming the slide fills the output. Edges round outward to captured pixels before clipping.
+Regions require `x` and `y` in `[0,1]`, positive `width` and `height` at most one, and `x + width` and `y + height` at most one. Appearance color is `#RRGGBB`, and opacity is greater than zero and at most one. Highlight padding has normalized `x` and `y` from zero to one, applied on each side relative to slide width and height (for `type: text` targets, horizontal padding is capped proportionally to the measured line height so word-level highlights stay clear of inter-word spaces and neighboring words). Expanded rectangles clip to slide bounds. Pixel mapping uses the actual captured slide-content rectangle, including letterboxing, rather than assuming the slide fills the output. Edges round outward to captured pixels before clipping.
 
 Optional `appearance.blend` accepts `source-over` or `darken`, with `source-over` as the default. `darken` combines each channel using the darker source or captured value before applying opacity, keeping dark lettering legible on light backgrounds.
 

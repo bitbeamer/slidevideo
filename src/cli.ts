@@ -127,7 +127,7 @@ try {
     storyboard: { type: 'string' }, deck: { type: 'string' }, format: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, run: { type: 'string' }, 'cache-dir': { type: 'string' }, output: { type: 'string' }, captions: { type: 'string' }, export: { type: 'string' }, 'timeout-minutes': { type: 'string' },
     browser: { type: 'string' }, python: { type: 'string' }, ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     presentation: { type: 'string' }, provider: { type: 'string' }, 'voice-id': { type: 'string' }, voice: { type: 'string' }, force: { type: 'boolean' }, install: { type: 'boolean' }, project: { type: 'boolean' }, manual: { type: 'boolean' },
-    web: { type: 'boolean' }, offline: { type: 'boolean' }, tts: { type: 'boolean' },
+    web: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-url': { type: 'string' }, tts: { type: 'boolean' },
     json: { type: 'boolean' }, quiet: { type: 'boolean' }, resume: { type: 'boolean' }, 'no-cache': { type: 'boolean' }, 'verify-timing': { type: 'boolean' }, watermark: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
   }, allowPositionals: true });
   command = positionals[0] ?? 'help';
@@ -150,6 +150,7 @@ try {
 --format <mp4|web|mp4,web>  Output format(s) for build (default: mp4; pass mp4,web to produce both in one pass).
 --web                 Shorthand for --format web on build (standalone static web bundle + embed.js).
 --offline             Use the bundled player without live updates (automatic with a soundtrack).
+--public-url <url>    Public https:// base URL for web-bundle OpenGraph / WhatsApp social cards and embed snippets.
 --width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
 --quality <standard|high>  MP4 encoding for build or assemble. Standard uses CRF 18 (default), high uses CRF 14.
 --fps <15|24|30|60>   Output frame rate for record, assemble, or MP4 build (default: 30).
@@ -234,7 +235,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       console.log(`Next steps:\n  slidevideo dev --storyboard ${result.output}\n  slidevideo build --storyboard ${result.output}`);
     }
   } else if (command === 'setup') {
-    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'tts', 'width', 'height', 'fps', 'quality', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
+    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'public-url', 'tts', 'width', 'height', 'fps', 'quality', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
     let initialChecklist: string | undefined;
     const report = await withExecutables(values, () => setup(values, current => {
       initialChecklist = setupChecklist(current);
@@ -304,6 +305,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       requireCondition(!(values.web && !buildFormats.has('web')), 'OPTION', 'Cannot combine --web with --format mp4');
     }
     requireCondition(!values.offline || (command === 'build' && buildFormats.has('web')), 'OPTION', '--offline requires build --web or --format mp4,web');
+    requireCondition(values['public-url'] === undefined || (command === 'build' && buildFormats.has('web')), 'OPTION', '--public-url requires build --web or --format mp4,web');
     const isWebOnlyBuild = command === 'build' && !buildFormats.has('mp4');
     const isCombinedBuild = command === 'build' && buildFormats.has('mp4') && buildFormats.has('web');
     const quality = values.quality;
@@ -489,6 +491,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
           cache,
           viewport: webViewport,
           offline: Boolean(values.offline),
+          publicUrl: values['public-url'],
           progress,
         });
         if (values.json) {
@@ -497,6 +500,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
           const flowNote = result.flows ? `, ${result.flows} web flow${result.flows === 1 ? '' : 's'}` : '';
           console.log(`Built web bundle at ${result.output_dir} (${result.scenes} scene${result.scenes === 1 ? '' : 's'}${flowNote}, ${result.audio_cues} audio cue${result.audio_cues === 1 ? '' : 's'}).`);
           console.log(`  Entry: ${result.index}`);
+          console.log(`  Social poster: ${result.poster}`);
           console.log(`  Embed component: ${result.embed_script}`);
           for (const warning of result.warnings) console.log(`Warning: ${warning}`);
         }
@@ -540,8 +544,10 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
               output: join(result.run_dir!, 'web'),
               cache,
               retainedSpeechManifest: result.artifacts.speech,
+              sourceVideo: result.artifacts.video,
               viewport: resolvedViewport,
               offline: Boolean(values.offline),
+              publicUrl: values['public-url'],
               progress,
             });
             progress?.(`${command} completed`);
@@ -554,6 +560,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
                 web_dir: webResult.output_dir,
                 web_bundle: webResult.bundle,
                 web_index: webResult.index,
+                web_poster: webResult.poster,
                 web_embed_script: webResult.embed_script,
               },
               web: webResult,

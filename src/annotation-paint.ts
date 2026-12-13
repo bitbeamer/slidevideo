@@ -407,19 +407,28 @@ export function findTargetGeometry(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+const TEXT_MARKER_MAX_PAD_X_HEIGHT_RATIO = 0.07;
+
 export function highlightPaint(
-  annotation: Pick<ResolvedHighlightAnnotation, 'appearance' | 'start_ms' | 'end_ms'>,
-  { content, fragments, viewport }: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'>,
+  annotation: Pick<ResolvedHighlightAnnotation, 'appearance' | 'start_ms' | 'end_ms'> & { target?: ResolvedAnnotationTarget },
+  { content, fragments, viewport, target: geometryTarget }: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'> & { target?: GeometryTarget },
   options?: { allowOffscreen?: boolean },
 ): HighlightEffect {
   const padding = annotation.appearance.padding;
   const border = annotation.appearance.bottom_border;
   const blend = annotation.appearance.blend ?? 'source-over';
+  const isTextTarget = (annotation.target?.type ?? geometryTarget?.type) === 'text';
   const painted = fragments.map((bounds): HighlightFragmentPaint => {
-    const rawX = Math.floor(content.x + (bounds.x - padding.x) * content.width);
-    const rawY = Math.floor(content.y + (bounds.y - padding.y) * content.height);
-    const rawRight = Math.ceil(content.x + (bounds.x + bounds.width + padding.x) * content.width);
-    const rawBottom = Math.ceil(content.y + (bounds.y + bounds.height + padding.y) * content.height);
+    const requestedPadXPx = padding.x * content.width;
+    const fragmentHeightPx = bounds.height * content.height;
+    const padXPx = isTextTarget
+      ? Math.min(requestedPadXPx, Math.max(0, fragmentHeightPx * TEXT_MARKER_MAX_PAD_X_HEIGHT_RATIO))
+      : requestedPadXPx;
+    const padYPx = padding.y * content.height;
+    const rawX = Math.floor(content.x + bounds.x * content.width - padXPx);
+    const rawY = Math.floor(content.y + bounds.y * content.height - padYPx);
+    const rawRight = Math.ceil(content.x + (bounds.x + bounds.width) * content.width + padXPx);
+    const rawBottom = Math.ceil(content.y + (bounds.y + bounds.height) * content.height + padYPx);
     const x = options?.allowOffscreen ? rawX : Math.max(0, content.x, rawX);
     const y = options?.allowOffscreen ? rawY : Math.max(0, content.y, rawY);
     const right = options?.allowOffscreen ? rawRight : Math.min(viewport.width, content.x + content.width, rawRight);
@@ -454,8 +463,8 @@ export function highlightPaint(
 }
 
 export function underlinePaint(
-  annotation: Pick<ResolvedUnderlineAnnotation, 'appearance' | 'motion' | 'start_ms' | 'end_ms'>,
-  { content, fragments, viewport }: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'>,
+  annotation: Pick<ResolvedUnderlineAnnotation, 'appearance' | 'motion' | 'start_ms' | 'end_ms'> & { target?: ResolvedAnnotationTarget },
+  { content, fragments, viewport, target: geometryTarget }: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'> & { target?: GeometryTarget },
   options?: { allowOffscreen?: boolean },
 ): UnderlineEffect {
   const { appearance, motion } = annotation;
@@ -463,13 +472,19 @@ export function underlinePaint(
   const offset = appearance.offset ?? 0;
   const blend = appearance.blend ?? 'source-over';
   const style = appearance.style ?? 'solid';
+  const isTextTarget = (annotation.target?.type ?? geometryTarget?.type) === 'text';
   const clipLeft = Math.max(0, content.x);
   const clipTop = Math.max(0, content.y);
   const clipRight = Math.min(viewport.width, content.x + content.width);
   const clipBottom = Math.min(viewport.height, content.y + content.height);
   const painted = fragments.map((bounds): UnderlineFragmentPaint => {
-    const rawLeft = content.x + (bounds.x - paddingX) * content.width;
-    const rawRight = content.x + (bounds.x + bounds.width + paddingX) * content.width;
+    const requestedPadXPx = paddingX * content.width;
+    const fragmentHeightPx = bounds.height * content.height;
+    const padXPx = isTextTarget
+      ? Math.min(requestedPadXPx, Math.max(0, fragmentHeightPx * TEXT_MARKER_MAX_PAD_X_HEIGHT_RATIO))
+      : requestedPadXPx;
+    const rawLeft = content.x + bounds.x * content.width - padXPx;
+    const rawRight = content.x + (bounds.x + bounds.width) * content.width + padXPx;
     const rawTop = content.y + (bounds.y + bounds.height + offset) * content.height;
     const rawBottom = rawTop + appearance.width * content.height;
     if (!options?.allowOffscreen && (rawRight <= clipLeft || rawLeft >= clipRight || rawBottom <= clipTop || rawTop >= clipBottom)) {
@@ -1728,10 +1743,10 @@ export function laserDotSample(
 
 export function annotationPaint(
   annotation:
-    | Pick<ResolvedHighlightAnnotation, 'effect' | 'appearance' | 'start_ms' | 'end_ms'>
-    | Pick<ResolvedUnderlineAnnotation, 'effect' | 'appearance' | 'motion' | 'start_ms' | 'end_ms'>
-    | Pick<ResolvedSpotlightAnnotation, 'effect' | 'appearance' | 'motion' | 'start_ms' | 'end_ms'>,
-  geometry: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'>,
+    | (Pick<ResolvedHighlightAnnotation, 'effect' | 'appearance' | 'start_ms' | 'end_ms'> & { target?: ResolvedAnnotationTarget })
+    | (Pick<ResolvedUnderlineAnnotation, 'effect' | 'appearance' | 'motion' | 'start_ms' | 'end_ms'> & { target?: ResolvedAnnotationTarget })
+    | (Pick<ResolvedSpotlightAnnotation, 'effect' | 'appearance' | 'motion' | 'start_ms' | 'end_ms'> & { target?: ResolvedAnnotationTarget }),
+  geometry: Pick<AnnotationGeometry, 'content' | 'fragments' | 'viewport'> & { target?: GeometryTarget },
   options?: { allowOffscreen?: boolean },
 ): PaintableEffect {
   switch (annotation.effect) {
