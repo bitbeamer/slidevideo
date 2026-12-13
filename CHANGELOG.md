@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Autoplay web presentations muted with captions and a stage unmute/restart prompt when a browser blocks unmuted audio on load.
+
 ## 1.1.3
 
 - Generate a `poster.jpg` thumbnail and OpenGraph social preview metadata in web builds, with `--public-url` for absolute share-card links.

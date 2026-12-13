@@ -414,6 +414,13 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #banner a { color: inherit; }
 #banner input { width: 100%; margin-top: 8px; padding: 6px; font: 12px monospace; }
 #captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
+#auto-mute-pill { position: absolute; top: 14px; right: 14px; z-index: 14; display: none; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(216, 255, 105, 0.45); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48); backdrop-filter: blur(8px); }
+#auto-mute-pill button { appearance: none; border: 0; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease; }
+#auto-unmute-btn { background: transparent; color: #f8fafc; font-size: 13px; font-weight: 700; padding: 4px 6px 4px 2px; border-radius: 999px; }
+#auto-unmute-btn svg { color: #d8ff69; flex: none; }
+#auto-unmute-btn:hover { color: #d8ff69; }
+#auto-restart-btn { background: rgba(255, 255, 255, 0.1); color: #cbd5e1; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.24); }
+#auto-restart-btn:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
 #companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
 #workspace.panel-open #companion-host { display: block; }
 ${viewerCss}
@@ -450,6 +457,10 @@ html.sv-transparent { color-scheme: normal; }
       <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">${heroIcon}</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
     </div>
     <div id="banner" role="status"></div>
+    <div id="auto-mute-pill" role="region" aria-label="Audio muted by browser">
+      <button id="auto-unmute-btn" type="button" aria-label="Unmute audio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg><span>Tap to unmute</span></button>
+      <button id="auto-restart-btn" type="button" title="Unmute and restart from the beginning">↺ From start</button>
+    </div>
     <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
   </div>
   <div id="companion-host"></div>
@@ -863,6 +874,9 @@ const workspaceEl = document.getElementById('workspace');
 const companionHost = document.getElementById('companion-host');
 const timelineHost = document.getElementById('timeline-host');
 const banner = document.getElementById('banner');
+const autoMutePill = document.getElementById('auto-mute-pill');
+const autoUnmuteBtn = document.getElementById('auto-unmute-btn');
+const autoRestartBtn = document.getElementById('auto-restart-btn');
 const captionsEl = document.getElementById('captions');
 const playBtn = document.getElementById('play-btn');
 const restartBtn = document.getElementById('restart-btn');
@@ -883,6 +897,7 @@ let companionUi = null;
 let lastChapterId = '';
 let brandingLogo = undefined;
 let lastBrandingScene = undefined;
+let initialStartMs = 0;
 const flowManifests = new Map();
 const audioUrls = new Map();
 const overlayNodes = new Map();
@@ -902,6 +917,7 @@ const engine = createPlayback({
     return Math.min(state.endMs, ms + (mediaVideo.currentTime - state.sourceSec) * 1000 / state.rate);
   },
   onPlaybackBlocked() {
+    if (engine.autoMuted && bundle?.captions?.cues?.length) captionsOn = true;
     render();
     postState(true);
   },
@@ -1199,8 +1215,9 @@ function render() {
     prefetchAround(engine.elapsedMs);
   }
   if (controlsHidden && stageEl.ariaLabel !== playBtn.ariaLabel) stageEl.ariaLabel = playBtn.ariaLabel;
-  const showHero = !controlsHidden && engine.status === 'ready' && !hasInteracted && engine.elapsedMs === 0;
+  const showHero = !controlsHidden && !hasInteracted && ((engine.status === 'ready' && engine.elapsedMs === 0) || engine.blocked);
   if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
+  if (autoMutePill) autoMutePill.style.display = engine.autoMuted ? 'flex' : 'none';
   if (!scene || scene.kind !== 'media') {
     activeMediaAction = '';
     mediaVideo.style.display = 'none';
@@ -1333,7 +1350,12 @@ function render() {
       const needVideoBuffer = engine.status === 'playing' && !playState.frozen && !mediaLoadFailed && (mediaVideo.readyState < 3 || mediaVideo.seeking);
       engine.hold(needVideoBuffer);
       if (!needVideoBuffer && engine.status === 'playing' && !engine.bufferingAudio && !playState.frozen) {
-        if (mediaVideo.paused) mediaVideo.play().catch(() => {});
+        if (mediaVideo.paused) mediaVideo.play().catch(err => {
+          if (err?.name === 'NotAllowedError' && engine.muteForAutoplay()) {
+            setMediaAudioGain(true, 0);
+            mediaVideo.play().catch(() => {});
+          }
+        });
       } else if (!mediaVideo.paused) {
         mediaVideo.pause();
       }
@@ -1523,11 +1545,11 @@ function render() {
   postState(false);
 }
 
-function play() {
+function play(auto = false) {
   if (!bundle) return;
-  hasInteracted = true;
+  if (!auto) hasInteracted = true;
   if (engine.elapsedMs >= bundle.duration_ms) pendingDeckSeek = true;
-  engine.play();
+  engine.play(auto ? { auto: true } : undefined);
   prefetchAround(engine.elapsedMs);
   render();
   postState(true);
@@ -1567,6 +1589,18 @@ chapterPill.addEventListener('click', () => {
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
 trBtn.addEventListener('click', () => setPanelOpen(!panelOpen));
 muteBtn.addEventListener('click', () => { engine.setMuted(!engine.muted); render(); postState(true); });
+autoUnmuteBtn?.addEventListener('click', () => {
+  hasInteracted = true;
+  engine.setMuted(false);
+  render();
+  postState(true);
+});
+autoRestartBtn?.addEventListener('click', () => {
+  hasInteracted = true;
+  engine.setMuted(false);
+  seek(initialStartMs);
+  play();
+});
 const applyPlayerShortcut = bindControls({
   showPanel: () => setPanelOpen(true),
   stage: stageEl, full: fsBtn, slides: fsStageBtn,
@@ -1820,6 +1854,7 @@ async function init() {
       ccBtn.style.display = 'none';
     }
     const initialMs = viewer.restore(rootBase, chapters, bundle.duration_ms);
+    initialStartMs = startPosition(params, chapters, bundle.duration_ms, 0);
     const initialScene = activeSceneAt(initialMs);
     const startupTasks = [];
     if (initialScene?.kind === 'webapp-keyframes') {
@@ -1840,7 +1875,7 @@ async function init() {
     render();
     postState(true);
     if (params.get('autoplay') === '1' || params.get('autoplay') === 'true') {
-      play();
+      play(true);
     }
   } catch (error) {
     engine.report('error', engine.elapsedMs);
