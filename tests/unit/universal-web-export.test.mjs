@@ -8,7 +8,8 @@ import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { injectStaticHtmlDeckBridge } from '../../dist/adapters/html-deck.js';
 import { buildWebBundle } from '../../dist/export-bundle.js';
-import { narrationTime, resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
+import { narrationTime } from '../../dist/playback.js';
+import { resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
 
 async function loadBundleValidator() {
   const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/player-bundle.v1.json'), 'utf8'));

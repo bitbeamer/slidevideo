@@ -1,3 +1,4 @@
+import { playbackScript } from './playback.js';
 import type { Viewport } from './contracts.js';
 import { loadingSplashUri } from './preview/view.js';
 
@@ -27,17 +28,6 @@ export function resolveScopedBundleUrl(rel: string, base: string): string {
     throw new Error(`Bundle asset path escapes bundle root: ${rel}`);
   }
   return resolved.toString();
-}
-
-// A media element already accounts for playback speed and output latency.
-// Advancing by the animation clock during speech can skip words on slow devices.
-export function narrationTime(
-  elapsedMs: number, cue: { start_ms: number; end_ms: number },
-  audio: Pick<HTMLAudioElement, 'currentTime' | 'ended' | 'seeking'>,
-): number {
-  if (audio.seeking) return elapsedMs;
-  if (audio.ended) return cue.end_ms;
-  return Math.max(elapsedMs, Math.min(cue.end_ms, cue.start_ms + audio.currentTime * 1000));
 }
 
 export function buildEmbedSnippets(viewport: Viewport): WebExportEmbedSnippets {
@@ -282,29 +272,18 @@ ${loaderScript}
 export function buildFlowWebPlayerScript(): string {
   return `import {
   activeViewTransform,
-  annotationPaint,
-  arrowPaint,
-  arrowVisible,
-  cameraEffects,
-  cameraPaint,
-  findTargetGeometry,
+  sceneEffectsAt,
   geometryRequests,
   groupEffectsByBlend,
   hasActiveArrow,
   hasActiveLaser,
   hasActiveSpotlight,
   hasActiveStamp,
-  laserPaint,
-  laserVisible,
   paintArrows,
   paintLasers,
   paintPrimitives,
   paintSpotlightMask,
   paintStamps,
-  spotlightAperturesVisible,
-  stampPaint,
-  stampVisible,
-  underlineFragmentsVisible,
 } from './runtime/annotation-paint.js';
 import {
   brandingAtTime,
@@ -534,7 +513,7 @@ if (externalHost && sourcePill) {
 }
 let activeMediaSrc = '';
 let pendingMediaSeekSec = null;
-let bufferingMedia = false;
+
 let mediaLoadFailed = false;
 let mediaAudioCtx = null;
 let mediaGainNode = null;
@@ -548,11 +527,7 @@ const prefetchedFrames = new Set();
 let lastPrefetchSceneId = '';
 
 function resumeFromMediaBuffer() {
-  if (bufferingMedia && (mediaLoadFailed || (mediaVideo.readyState >= 3 && !mediaVideo.seeking))) {
-    bufferingMedia = false;
-    lastTick = performance.now();
-    if (status === 'playing') syncAudio(true);
-  }
+  // render checks the latest seek target before releasing the narration hold.
   if (bundle) render();
 }
 
@@ -568,13 +543,12 @@ mediaVideo.addEventListener('canplay', resumeFromMediaBuffer);
 mediaVideo.addEventListener('playing', resumeFromMediaBuffer);
 mediaVideo.addEventListener('seeked', resumeFromMediaBuffer);
 mediaVideo.addEventListener('waiting', () => {
-  if (status !== 'playing' || mediaLoadFailed || !bundle) return;
-  const sc = activeSceneAt(elapsedMs);
+  if (engine.status !== 'playing' || mediaLoadFailed || !bundle) return;
+  const sc = activeSceneAt(engine.elapsedMs);
   if (sc?.kind !== 'media') return;
-  const ps = mediaPlayAt(sc.id, elapsedMs);
+  const ps = mediaPlayAt(sc.id, engine.elapsedMs);
   if (ps && !ps.frozen) {
-    bufferingMedia = true;
-    syncAudio(true);
+    engine.hold(true);
   }
 });
 mediaVideo.addEventListener('error', () => {
@@ -719,8 +693,8 @@ function deckMediaStatesAt(ms) {
         id: mediaId,
         active: true,
         sourceSec,
-        rate: Math.max(0.25, Math.min(4, rate * playbackRate)),
-        muted: Boolean(muted || item.action.audio === 'muted'),
+        rate: Math.max(0.25, Math.min(4, rate * engine.rate)),
+        muted: Boolean(engine.muted || item.action.audio === 'muted'),
         volume: Math.max(0, item.action.volume ?? 1),
       });
     } else if (!byMediaId.has(mediaId) || !byMediaId.get(mediaId).active) {
@@ -750,8 +724,8 @@ function deckMediaStatesAt(ms) {
 
 function syncHtmlDeckMedia(deckVisible, force = false) {
   if (!deckFrameLoaded || !deckFrame.contentWindow) return;
-  const media = deckMediaStatesAt(elapsedMs);
-  const playing = Boolean(deckVisible && status === 'playing' && !bufferingAudio && !bufferingMedia);
+  const media = deckMediaStatesAt(engine.elapsedMs);
+  const playing = Boolean(deckVisible && engine.status === 'playing' && !engine.bufferingAudio && !engine.held);
   const anyActive = media.some(m => m.active);
   const sig = JSON.stringify({
     playing,
@@ -868,17 +842,25 @@ let brandingLogo = undefined;
 let lastBrandingScene = undefined;
 const flowManifests = new Map();
 const audioUrls = new Map();
-const narration = new Audio();
-let narrationCue = null;
-const failedAudio = new Set();
 const overlayNodes = new Map();
-let status = 'loading';
-let bufferingAudio = false;
-let elapsedMs = 0;
+const engine = createPlayback({
+  get duration() { return bundle?.duration_ms ?? 0; },
+  get cues() { return bundle?.audio ?? []; },
+  source: src => audioUrls.get(src) ?? ensureAudioCue(src),
+  mediaAt: ms => activeSceneAt(ms)?.kind === 'media',
+  onPlaybackBlocked() {
+    render();
+    postState(true);
+  },
+  frame() {
+    render();
+    if (engine.status === 'ended') postState(true);
+  },
+});
 function applyPlaybackRate(raw) {
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed < 0.5 || parsed > 2) return false;
-  playbackRate = parsed;
+  engine.setRate(parsed);
   const valueStr = String(parsed);
   let option = Array.from(rateSelect.options).find(opt => Number(opt.value) === parsed);
   if (!option) {
@@ -890,9 +872,9 @@ function applyPlaybackRate(raw) {
   rateSelect.value = option.value;
   return true;
 }
-let playbackRate = 1;
+
 applyPlaybackRate(params.get('rate'));
-let muted = params.get('muted') === '1' || params.get('muted') === 'true';
+engine.setMuted(params.get('muted') === '1' || params.get('muted') === 'true');
 let captionsOn = !(params.get('captions') === '0' || params.get('captions') === 'false' || params.get('captions') === 'off');
 const embedMode = params.get('embed') === '1' || params.get('embed') === 'true' || window.parent !== window;
 const panelParam = params.get('panel') ?? params.get('transcript');
@@ -901,21 +883,11 @@ let panelOpen = panelParam === '1' || panelParam === 'true' || panelParam === 'o
   : (panelParam === '0' || panelParam === 'false' || panelParam === 'closed' ? false : !embedMode);
 const rawTab = (params.get('tab') || '').trim().toLowerCase();
 const initialTab = rawTab === 'chapters' || rawTab === 'code' || rawTab === 'links' ? rawTab : 'all';
-let rafId = 0;
-let lastTick = 0;
 let lastPostedMs = -1;
 let lastPostedStatus = '';
 
-function formatTime(ms) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  return h > 0 ? \`\${h}:\${String(m).padStart(2, '0')}:\${String(s).padStart(2, '0')}\` : \`\${m}:\${String(s).padStart(2, '0')}\`;
-}
-
 ${resolveScopedBundleUrl.toString()}
-${narrationTime.toString()}
+${playbackScript()}
 
 function assetUrl(rel) {
   return resolveScopedBundleUrl(rel, bundleBase);
@@ -926,83 +898,7 @@ function deckSceneUrl(rel) {
 }
 
 function activeSceneAt(ms) {
-  if (!bundle?.scenes?.length) return undefined;
-  for (let i = bundle.scenes.length - 1; i >= 0; i--) {
-    const s = bundle.scenes[i];
-    if (ms >= s.start_ms && ms <= s.end_ms) return s;
-  }
-  return bundle.scenes[0];
-}
-
-function activeCaptionAt(ms) {
-  if (!bundle?.captions?.cues) return undefined;
-  for (const cue of bundle.captions.cues) {
-    if (ms >= cue.start_ms && ms < cue.end_ms) return cue;
-  }
-  return undefined;
-}
-
-function activeKeyframeAt(manifest, ms) {
-  if (!manifest.frames.length) return undefined;
-  let chosen = manifest.frames[0];
-  for (const frame of manifest.frames) {
-    if (frame.at_ms <= ms) chosen = frame;
-    else break;
-  }
-  return chosen;
-}
-
-function easeInOutCubic(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
-function cursorStateAt(manifest, ms) {
-  const events = manifest.cursor;
-  if (!events.length) return undefined;
-  let prevIndex = -1;
-  for (let i = 0; i < events.length; i++) {
-    if (events[i].at_ms <= ms) prevIndex = i;
-    else break;
-  }
-  const next = events[prevIndex + 1];
-  const prev = prevIndex >= 0 ? events[prevIndex] : undefined;
-  const GLIDE_MS = 280;
-  const RIPPLE_MS = 420;
-  let x;
-  let y;
-  if (!prev && next) {
-    if (next.at_ms - ms > GLIDE_MS * 2) return undefined;
-    x = next.x;
-    y = next.y;
-  } else if (prev && next) {
-    const glideStart = Math.max(prev.at_ms, next.at_ms - GLIDE_MS);
-    if (ms >= glideStart && next.at_ms > glideStart) {
-      const t = easeInOutCubic((ms - glideStart) / (next.at_ms - glideStart));
-      x = prev.x + (next.x - prev.x) * t;
-      y = prev.y + (next.y - prev.y) * t;
-    } else {
-      x = prev.x;
-      y = prev.y;
-    }
-  } else if (prev) {
-    x = prev.x;
-    y = prev.y;
-  } else {
-    return undefined;
-  }
-  let clicking = false;
-  let rippleProgress = 0;
-  for (let i = prevIndex; i >= 0; i--) {
-    const ev = events[i];
-    if (ev.kind !== 'click') continue;
-    const dt = ms - ev.at_ms;
-    if (dt >= 0 && dt <= RIPPLE_MS) {
-      rippleProgress = dt / RIPPLE_MS;
-      clicking = dt <= 140;
-    }
-    break;
-  }
-  return { x, y, clicking, rippleProgress };
+  return sceneAt(bundle?.scenes ?? [], ms);
 }
 
 function overlayOpacityAt(overlay, ms) {
@@ -1029,148 +925,9 @@ function measureText(font, text) {
   return ctx.measureText(text).width;
 }
 
-function flowEffectsAt(manifest, sceneId, ms) {
-  const geometry = manifest.annotation_geometry;
-  const effects = [
-    ...cameraEffects((bundle.schedule.camera ?? []).filter(cam => cam.scene === sceneId), geometry),
-  ];
-  for (const annotation of bundle.schedule.annotations) {
-    if (annotation.scene !== sceneId) continue;
-    if (ms < annotation.start_ms || ms >= annotation.end_ms) continue;
-    switch (annotation.effect) {
-      case 'highlight':
-      case 'underline':
-      case 'spotlight': {
-        const record = findTargetGeometry(geometry, annotation, annotation.target);
-        if (!record) continue;
-        const painted = annotationPaint(annotation, record);
-        if (painted.effect === 'underline' && !underlineFragmentsVisible(painted)) continue;
-        if (painted.effect === 'spotlight' && !spotlightAperturesVisible(painted)) continue;
-        effects.push(painted);
-        break;
-      }
-      case 'laser': {
-        const slideRecord = findTargetGeometry(geometry, annotation, { type: 'slide' });
-        if (!slideRecord) continue;
-        const painted = laserPaint(annotation, slideRecord, target => findTargetGeometry(geometry, annotation, target)?.fragments);
-        if (laserVisible(painted)) effects.push(painted);
-        break;
-      }
-      case 'stamp': {
-        const target = annotation.target.type === 'point' ? { type: 'slide' } : annotation.target;
-        const record = findTargetGeometry(geometry, annotation, target);
-        if (!record) continue;
-        const painted = stampPaint(annotation, record, measureText);
-        if (!painted.overflow_error && stampVisible(painted)) effects.push(painted);
-        break;
-      }
-      case 'arrow': {
-        const slideRecord = findTargetGeometry(geometry, annotation, { type: 'slide' });
-        if (!slideRecord) continue;
-        const painted = arrowPaint(annotation, slideRecord, target => findTargetGeometry(geometry, annotation, target)?.fragments);
-        if (arrowVisible(painted)) effects.push(painted);
-        break;
-      }
-    }
-  }
-  return effects;
-}
-
-function cardEffectsAt(sceneId, ms) {
-  const vp = bundle.viewport;
-  const baseGeometry = { viewport: vp, content: { x: 0, y: 0, width: vp.width, height: vp.height } };
-  const targetFragments = target =>
-    target.type === 'region' && typeof target.x === 'number' && typeof target.y === 'number' && typeof target.width === 'number' && typeof target.height === 'number'
-      ? [{ x: target.x, y: target.y, width: target.width, height: target.height }]
-      : [];
-  const effects = [];
-  const prevSourceByVisit = new Map();
-  for (const cam of bundle.schedule.camera ?? []) {
-    if (cam.scene !== sceneId) continue;
-    const fragments = cam.target.type === 'region'
-      ? [{ x: cam.target.x, y: cam.target.y, width: cam.target.width, height: cam.target.height }]
-      : [];
-    const visitKey = \`\${cam.scene}\\0\${cam.visit}\`;
-    const painted = cameraPaint(cam, { ...baseGeometry, fragments }, { fromSource: prevSourceByVisit.get(visitKey), clampToSlide: true });
-    prevSourceByVisit.set(visitKey, painted.to_source);
-    if (ms >= cam.start_ms && ms < cam.end_ms) effects.push(painted);
-  }
-  for (const annotation of bundle.schedule.annotations) {
-    if (annotation.scene !== sceneId) continue;
-    if (ms < annotation.start_ms || ms >= annotation.end_ms) continue;
-    switch (annotation.effect) {
-      case 'highlight':
-      case 'underline':
-      case 'spotlight': {
-        const painted = annotationPaint(annotation, { ...baseGeometry, fragments: targetFragments(annotation.target) });
-        if (painted.effect === 'underline' && !underlineFragmentsVisible(painted)) continue;
-        if (painted.effect === 'spotlight' && !spotlightAperturesVisible(painted)) continue;
-        effects.push(painted);
-        break;
-      }
-      case 'laser': {
-        const painted = laserPaint(annotation, baseGeometry, target => targetFragments(target));
-        if (laserVisible(painted)) effects.push(painted);
-        break;
-      }
-      case 'stamp': {
-        const painted = stampPaint(annotation, { ...baseGeometry, fragments: targetFragments(annotation.target) }, measureText);
-        if (!painted.overflow_error && stampVisible(painted)) effects.push(painted);
-        break;
-      }
-      case 'arrow': {
-        const painted = arrowPaint(annotation, baseGeometry, target => targetFragments(target));
-        if (arrowVisible(painted)) effects.push(painted);
-        break;
-      }
-    }
-  }
-  return effects;
-}
-
-function syncAudio(playing, seekRequested = false) {
-  if (!bundle) return;
-  const cue = playing && !bufferingMedia
-    ? bundle.audio.find(item => elapsedMs >= item.start_ms && elapsedMs < item.end_ms)
-    : null;
-  if (!cue || failedAudio.has(cue.src)) {
-    bufferingAudio = false;
-    if (!narration.paused) narration.pause();
-    narrationCue = null;
-    return;
-  }
-
-  const url = audioUrls.get(cue.src);
-  if (!url) {
-    bufferingAudio = true;
-    if (!narration.paused) narration.pause();
-    narrationCue = null;
-    ensureAudioCue(cue.src).catch(() => failedAudio.add(cue.src)).then(() => {
-      if (status === 'playing') syncAudio(true);
-    });
-    return;
-  }
-  if (bufferingAudio) {
-    bufferingAudio = false;
-    lastTick = performance.now();
-  }
-
-  // Reuse the element started by the user's play gesture across chapter changes.
-  const changed = narrationCue !== cue;
-  narrationCue = cue;
-  if (narration.src !== url) narration.src = url;
-  if (narration.muted !== muted) narration.muted = muted;
-  if (narration.playbackRate !== playbackRate) narration.playbackRate = playbackRate;
-  if (!changed && !seekRequested) return;
-  const target = (elapsedMs - cue.start_ms) / 1000;
-  if (narration.currentTime !== target) narration.currentTime = target;
-  if (narration.paused) {
-    narration.play().catch(error => {
-      if (narrationCue !== cue || error.name === 'AbortError') return;
-      narrationCue = null;
-      failedAudio.add(cue.src);
-    });
-  }
+function effectsAt(sceneId, geometry) {
+  return sceneEffectsAt(sceneId, engine.elapsedMs, bundle.viewport, bundle.schedule.annotations,
+    bundle.schedule.camera ?? [], measureText, geometry);
 }
 
 function ensureAudioCue(src) {
@@ -1288,18 +1045,18 @@ function mediaPlayAt(sceneId, ms) {
 
 function postState(force = false) {
   if (window.parent === window) return;
-  if (!force && status === lastPostedStatus && Math.abs(elapsedMs - lastPostedMs) < 150) return;
-  lastPostedStatus = status;
-  lastPostedMs = elapsedMs;
-  const scene = activeSceneAt(elapsedMs);
+  if (!force && engine.status === lastPostedStatus && Math.abs(engine.elapsedMs - lastPostedMs) < 150) return;
+  lastPostedStatus = engine.status;
+  lastPostedMs = engine.elapsedMs;
+  const scene = activeSceneAt(engine.elapsedMs);
   window.parent.postMessage({
     type: 'slidevideo-embed-state',
-    status,
-    elapsedMs: Math.round(elapsedMs),
+    status: engine.status,
+    elapsedMs: Math.round(engine.elapsedMs),
     durationMs: bundle?.duration_ms ?? 0,
     sceneId: scene?.id ?? '',
-    playbackRate,
-    muted,
+    playbackRate: engine.rate,
+    muted: engine.muted,
   }, '*');
 }
 
@@ -1333,7 +1090,7 @@ function setPanelOpen(next) {
 
 function jumpChapter(delta) {
   if (!chapters.length) return;
-  const active = activeChapterAt(chapters, elapsedMs) ?? chapters[0];
+  const active = activeChapterAt(chapters, engine.elapsedMs) ?? chapters[0];
   const idx = chapters.findIndex(c => c.id === active.id);
   const nextIdx = Math.max(0, Math.min(chapters.length - 1, idx + delta));
   if (nextIdx !== idx) seek(chapters[nextIdx].start_ms);
@@ -1341,38 +1098,34 @@ function jumpChapter(delta) {
 
 function render() {
   if (!bundle) return;
-  timeLabel.textContent = \`\${formatTime(elapsedMs)} / \${formatTime(bundle.duration_ms)}\`;
-  scrubberUi?.update(elapsedMs);
-  companionUi?.update(elapsedMs, status === 'playing');
-  playBtn.textContent = status === 'playing' ? '❚❚' : '▶';
-  playBtn.setAttribute('aria-label', status === 'playing' ? 'Pause' : 'Play');
-  muteBtn.textContent = muted ? '🔇' : '🔊';
+  timeLabel.textContent = \`\${formatTime(engine.elapsedMs)} / \${formatTime(bundle.duration_ms)}\`;
+  scrubberUi?.update(engine.elapsedMs);
+  companionUi?.update(engine.elapsedMs, engine.status === 'playing');
+  playBtn.textContent = engine.status === 'playing' ? '❚❚' : '▶';
+  playBtn.setAttribute('aria-label', engine.status === 'playing' ? 'Pause' : 'Play');
+  muteBtn.textContent = engine.muted ? '🔇' : '🔊';
   ccBtn.classList.toggle('sv-btn-on', captionsOn);
   ccBtn.setAttribute('aria-pressed', String(captionsOn));
   trBtn.classList.toggle('sv-btn-on', panelOpen);
   trBtn.setAttribute('aria-pressed', String(panelOpen));
 
-  const scene = activeSceneAt(elapsedMs);
+  const scene = activeSceneAt(engine.elapsedMs);
   if (scene && scene.id !== lastPrefetchSceneId) {
     lastPrefetchSceneId = scene.id;
-    prefetchAround(elapsedMs);
+    prefetchAround(engine.elapsedMs);
   }
-  const showHero = status === 'ready' && !hasInteracted && elapsedMs === 0;
+  const showHero = engine.status === 'ready' && !hasInteracted && engine.elapsedMs === 0;
   if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
   if (!scene || scene.kind !== 'media') {
     mediaVideo.style.display = 'none';
     if (!mediaVideo.paused) mediaVideo.pause();
-    if (bufferingMedia) {
-      bufferingMedia = false;
-      lastTick = performance.now();
-      if (status === 'playing') syncAudio(true);
-    }
+    engine.hold(false);
   }
   if (!scene || scene.kind !== 'html-deck') {
     deckFrame.style.display = 'none';
     syncHtmlDeckMedia(false);
   }
-  const activeCh = activeChapterAt(chapters, elapsedMs);
+  const activeCh = activeChapterAt(chapters, engine.elapsedMs);
   if (activeCh) {
     const idx = chapters.findIndex(c => c.id === activeCh.id);
     chapterPill.textContent = \`\${String(activeCh.index).padStart(2, '0')}/\${String(chapters.length).padStart(2, '0')} · \${activeCh.title} ▾\`;
@@ -1384,7 +1137,7 @@ function render() {
     }
   }
 
-  const caption = captionsOn ? activeCaptionAt(elapsedMs) : undefined;
+  const caption = captionsOn ? activeAt(bundle.captions?.cues ?? [], engine.elapsedMs) : undefined;
   if (caption) {
     captionsEl.textContent = caption.text;
     captionsEl.style.display = 'block';
@@ -1395,13 +1148,13 @@ function render() {
   for (const overlay of bundle.overlays ?? []) {
     const node = overlayNodes.get(overlay.id);
     if (!node) continue;
-    const opacity = overlayOpacityAt(overlay, elapsedMs);
+    const opacity = overlayOpacityAt(overlay, engine.elapsedMs);
     node.style.opacity = String(opacity);
     node.style.display = opacity > 0.001 ? 'block' : 'none';
   }
 
   if (bundle.branding) {
-    const activeBranding = brandingAtTime(bundle.branding, elapsedMs);
+    const activeBranding = brandingAtTime(bundle.branding, engine.elapsedMs);
     if (activeBranding !== lastBrandingScene) {
       lastBrandingScene = activeBranding;
       const vp = bundle.viewport;
@@ -1442,8 +1195,8 @@ function render() {
     resetOverlayCanvases(w, h);
     cardCtx.clearRect(0, 0, w, h);
     paintCard(cardCtx, bundle.viewport, scene.card, bundle.branding, brandingLogo, measureText);
-    const effects = cardEffectsAt(scene.id, elapsedMs);
-    const view = activeViewTransform(effects, elapsedMs);
+    const effects = effectsAt(scene.id);
+    const view = activeViewTransform(effects, engine.elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;
       zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
@@ -1451,16 +1204,16 @@ function render() {
       zoomLayer.style.transform = '';
     }
     if (effects.length) {
-      if (hasActiveSpotlight(effects, elapsedMs)) paintSpotlightMask(cardCtx, effects, elapsedMs, ensureCardSpotlightScratch(w, h));
-      for (const group of groupEffectsByBlend(effects, elapsedMs)) {
+      if (hasActiveSpotlight(effects, engine.elapsedMs)) paintSpotlightMask(cardCtx, effects, engine.elapsedMs, ensureCardSpotlightScratch(w, h));
+      for (const group of groupEffectsByBlend(effects, engine.elapsedMs)) {
         cardCtx.save();
         cardCtx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over';
         paintPrimitives(cardCtx, group.primitives, { backdrop: true });
         cardCtx.restore();
       }
-      if (hasActiveArrow(effects, elapsedMs)) paintArrows(cardCtx, effects, elapsedMs);
-      if (hasActiveStamp(effects, elapsedMs)) paintStamps(cardCtx, effects, elapsedMs);
-      if (hasActiveLaser(effects, elapsedMs)) paintLasers(cardCtx, effects, elapsedMs);
+      if (hasActiveArrow(effects, engine.elapsedMs)) paintArrows(cardCtx, effects, engine.elapsedMs);
+      if (hasActiveStamp(effects, engine.elapsedMs)) paintStamps(cardCtx, effects, engine.elapsedMs);
+      if (hasActiveLaser(effects, engine.elapsedMs)) paintLasers(cardCtx, effects, engine.elapsedMs);
     }
   } else if (scene && scene.kind === 'media') {
     frameImg.style.display = 'none';
@@ -1472,51 +1225,39 @@ function render() {
     if (activeMediaSrc !== mediaUrl) {
       activeMediaSrc = mediaUrl;
       mediaLoadFailed = false;
-      bufferingMedia = false;
+      pendingMediaSeekSec = null;
       mediaVideo.src = mediaUrl;
     }
-    const playState = mediaPlayAt(scene.id, elapsedMs);
+    const playState = mediaPlayAt(scene.id, engine.elapsedMs);
     if (playState) {
-      const targetRate = Math.max(0.25, Math.min(4, playState.rate * playbackRate));
+      const targetRate = Math.max(0.25, Math.min(4, playState.rate * engine.rate));
       if (Math.abs(mediaVideo.playbackRate - targetRate) > 0.01) mediaVideo.playbackRate = targetRate;
-      const shouldMute = muted || playState.audio === 'muted' || playState.frozen;
+      const shouldMute = engine.muted || playState.audio === 'muted' || playState.frozen;
       setMediaAudioGain(shouldMute, playState.volume);
       if (mediaVideo.readyState >= 1) {
         pendingMediaSeekSec = null;
-        if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (status === 'playing' && !playState.frozen ? 0.3 : 0.06)) {
+        if (Math.abs(mediaVideo.currentTime - playState.sourceSec) > (engine.status === 'playing' && !playState.frozen ? 0.3 : 0.06)) {
           mediaVideo.currentTime = playState.sourceSec;
         }
       } else {
         pendingMediaSeekSec = playState.sourceSec;
       }
-      const needVideoBuffer = status === 'playing' && !playState.frozen && !mediaLoadFailed && (mediaVideo.readyState < 3 || mediaVideo.seeking);
-      if (needVideoBuffer) {
-        if (!bufferingMedia) {
-          bufferingMedia = true;
-          syncAudio(true);
-        }
-        if (!mediaVideo.paused) mediaVideo.pause();
-      } else {
-        if (bufferingMedia) {
-          bufferingMedia = false;
-          lastTick = performance.now();
-          if (status === 'playing') syncAudio(true);
-        }
-        if (status === 'playing' && !bufferingAudio && !playState.frozen) {
-          if (mediaVideo.paused) mediaVideo.play().catch(() => {});
-        } else if (!mediaVideo.paused) {
-          mediaVideo.pause();
-        }
+      const needVideoBuffer = engine.status === 'playing' && !playState.frozen && !mediaLoadFailed && (mediaVideo.readyState < 3 || mediaVideo.seeking);
+      engine.hold(needVideoBuffer);
+      if (!needVideoBuffer && engine.status === 'playing' && !engine.bufferingAudio && !playState.frozen) {
+        if (mediaVideo.paused) mediaVideo.play().catch(() => {});
+      } else if (!mediaVideo.paused) {
+        mediaVideo.pause();
       }
     } else {
-      bufferingMedia = false;
+      engine.hold(false);
       if (!mediaVideo.paused) mediaVideo.pause();
     }
     const w = bundle.viewport.width;
     const h = bundle.viewport.height;
     resetOverlayCanvases(w, h);
-    const effects = cardEffectsAt(scene.id, elapsedMs);
-    const view = activeViewTransform(effects, elapsedMs);
+    const effects = effectsAt(scene.id);
+    const view = activeViewTransform(effects, engine.elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;
       zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
@@ -1537,16 +1278,16 @@ function render() {
         ctx.drawImage(mediaVideo, (w - dw) / 2, (h - dh) / 2, dw, dh);
         hasBackdrop = true;
       }
-      if (hasActiveSpotlight(effects, elapsedMs)) paintSpotlightMask(ctx, effects, elapsedMs);
-      for (const group of groupEffectsByBlend(effects, elapsedMs)) {
+      if (hasActiveSpotlight(effects, engine.elapsedMs)) paintSpotlightMask(ctx, effects, engine.elapsedMs);
+      for (const group of groupEffectsByBlend(effects, engine.elapsedMs)) {
         ctx.save();
         ctx.globalCompositeOperation = group.blend === 'darken' ? 'darken' : 'source-over';
         paintPrimitives(ctx, group.primitives, { backdrop: hasBackdrop });
         ctx.restore();
       }
-      if (hasActiveArrow(effects, elapsedMs)) paintArrows(ctx, effects, elapsedMs);
-      if (hasActiveStamp(effects, elapsedMs)) paintStamps(ctx, effects, elapsedMs);
-      if (hasActiveLaser(effects, elapsedMs)) paintLasers(ctx, effects, elapsedMs);
+      if (hasActiveArrow(effects, engine.elapsedMs)) paintArrows(ctx, effects, engine.elapsedMs);
+      if (hasActiveStamp(effects, engine.elapsedMs)) paintStamps(ctx, effects, engine.elapsedMs);
+      if (hasActiveLaser(effects, engine.elapsedMs)) paintLasers(ctx, effects, engine.elapsedMs);
     }
   } else if (scene && scene.kind === 'html-deck') {
     frameImg.style.display = 'none';
@@ -1558,9 +1299,7 @@ function render() {
       deckUrl = deckSceneUrl(scene.src);
     } catch (err) {
       deckFrame.style.display = 'none';
-      status = 'error';
-      cancelAnimationFrame(rafId);
-      syncAudio(false);
+      engine.report('error', engine.elapsedMs);
       banner.textContent = err instanceof Error ? err.message : String(err);
       banner.style.display = 'block';
       postState(true);
@@ -1576,15 +1315,15 @@ function render() {
       invalidateRemoteDeckGeometry();
       deckFrame.onload = () => {
         deckFrameLoaded = true;
-        const st = deckStateAt(elapsedMs);
-        const isPlaying = Boolean(status === 'playing' && !bufferingAudio && !bufferingMedia);
+        const st = deckStateAt(engine.elapsedMs);
+        const isPlaying = Boolean(engine.status === 'playing' && !engine.bufferingAudio && !engine.held);
         lastDeckStepKey = \`\${st.index}:\${st.click}\`;
         pendingDeckSeek = false;
         deckFrame.contentWindow?.postMessage({
           type: 'slidevideo-html-deck-step',
           index: st.index,
           click: st.click,
-          seek: elapsedMs > 0,
+          seek: engine.elapsedMs > 0,
           elapsedSinceVisualMs: st.elapsedSinceVisualMs,
           playing: isPlaying,
         }, new URL(rootBase).origin);
@@ -1593,11 +1332,11 @@ function render() {
       };
       deckFrame.src = deckUrl;
     } else if (deckFrameLoaded) {
-      const st = deckStateAt(elapsedMs);
+      const st = deckStateAt(engine.elapsedMs);
       const key = \`\${st.index}:\${st.click}\`;
       if (key !== lastDeckStepKey || pendingDeckSeek) {
         const isSeek = pendingDeckSeek;
-        const isPlaying = Boolean(status === 'playing' && !bufferingAudio && !bufferingMedia);
+        const isPlaying = Boolean(engine.status === 'playing' && !engine.bufferingAudio && !engine.held);
         lastDeckStepKey = key;
         pendingDeckSeek = false;
         deckFrame.contentWindow?.postMessage({
@@ -1615,18 +1354,16 @@ function render() {
     const h = bundle.viewport.height;
     const rawSceneId = baseDeckSceneId(scene.id);
     resetOverlayCanvases(w, h);
-    const htmlGeometry = deckFrameLoaded ? measureHtmlDeckGeometry(scene, elapsedMs) : [];
-    const effects = htmlGeometry.length
-      ? flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: htmlGeometry }, rawSceneId, elapsedMs)
-      : cardEffectsAt(rawSceneId, elapsedMs);
-    const view = activeViewTransform(effects, elapsedMs);
+    const htmlGeometry = deckFrameLoaded ? measureHtmlDeckGeometry(scene, engine.elapsedMs) : [];
+    const effects = effectsAt(rawSceneId, htmlGeometry);
+    const view = activeViewTransform(effects, engine.elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;
       zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
     } else {
       zoomLayer.style.transform = '';
     }
-    if (effects.length) paintOverlayEffects(effects, elapsedMs);
+    if (effects.length) paintOverlayEffects(effects, engine.elapsedMs);
   } else if (scene && scene.kind === 'diagram') {
     frameImg.style.display = 'none';
     cardCanvas.style.display = 'none';
@@ -1668,22 +1405,22 @@ function render() {
     const h = bundle.viewport.height;
     resetOverlayCanvases(w, h);
     const geometry = scene.annotation_geometry || [];
-    const effects = flowEffectsAt({ viewport: bundle.viewport, annotation_geometry: geometry }, scene.id, elapsedMs);
-    const view = activeViewTransform(effects, elapsedMs);
+    const effects = effectsAt(scene.id, geometry);
+    const view = activeViewTransform(effects, engine.elapsedMs);
     if (view) {
       const { content: c, source: s, scale } = view;
       zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
     } else {
       zoomLayer.style.transform = '';
     }
-    if (effects.length) paintOverlayEffects(effects, elapsedMs);
+    if (effects.length) paintOverlayEffects(effects, engine.elapsedMs);
   } else if (scene && scene.kind === 'webapp-keyframes') {
     frameImg.style.display = 'block';
     cardCanvas.style.display = 'none';
     diagramContainer.style.display = 'none';
     const manifest = flowManifests.get(scene.manifest);
     if (manifest) {
-      const frame = activeKeyframeAt(manifest, elapsedMs);
+      const frame = activeKeyframeAt(manifest, engine.elapsedMs);
       if (frame) {
         const src = assetUrl(frame.src);
         if (frameImg.src !== src) frameImg.src = src;
@@ -1691,16 +1428,16 @@ function render() {
       const w = manifest.viewport.width;
       const h = manifest.viewport.height;
       resetOverlayCanvases(w, h);
-      const effects = flowEffectsAt(manifest, scene.id, elapsedMs);
-      const view = activeViewTransform(effects, elapsedMs);
+      const effects = effectsAt(scene.id, manifest.annotation_geometry);
+      const view = activeViewTransform(effects, engine.elapsedMs);
       if (view) {
         const { content: c, source: s, scale } = view;
         zoomLayer.style.transform = \`translate(\${(c.x / w) * 100}%, \${(c.y / h) * 100}%) scale(\${scale}) translate(\${(-s.x / w) * 100}%, \${(-s.y / h) * 100}%)\`;
       } else {
         zoomLayer.style.transform = '';
       }
-      if (effects.length) paintOverlayEffects(effects, elapsedMs);
-      const cursor = cursorStateAt(manifest, elapsedMs);
+      if (effects.length) paintOverlayEffects(effects, engine.elapsedMs);
+      const cursor = cursorStateAt(manifest, engine.elapsedMs);
       if (cursor) {
         cursorWrap.style.display = 'block';
         cursorWrap.style.left = \`\${cursor.x * 100}%\`;
@@ -1722,59 +1459,19 @@ function render() {
   postState(false);
 }
 
-function tick(now) {
-  if (status !== 'playing') return;
-  if (bufferingAudio || bufferingMedia) {
-    lastTick = now;
-    rafId = requestAnimationFrame(tick);
-    return;
-  }
-  const delta = Math.max(0, now - lastTick) * playbackRate;
-  lastTick = now;
-  if (narrationCue && !narration.error) {
-    elapsedMs = narrationTime(elapsedMs, narrationCue, narration);
-  } else {
-    // Stop at the next cue even when a delayed frame spans its opening syllables.
-    const next = bundle.audio.find(cue => cue.start_ms > elapsedMs);
-    elapsedMs = Math.min(next?.start_ms ?? bundle.duration_ms, elapsedMs + delta);
-  }
-  if (elapsedMs >= bundle.duration_ms) {
-    status = 'ended';
-    bufferingAudio = false;
-    bufferingMedia = false;
-    syncAudio(false);
-    render();
-    postState(true);
-    return;
-  }
-  syncAudio(true);
-  render();
-  rafId = requestAnimationFrame(tick);
-}
-
 function play() {
   if (!bundle) return;
   hasInteracted = true;
-  if (status === 'ended' || elapsedMs >= bundle.duration_ms) {
-    elapsedMs = 0;
-    pendingDeckSeek = true;
-  }
-  status = 'playing';
-  lastTick = performance.now();
-  prefetchAround(elapsedMs);
-  syncAudio(true);
+  if (engine.elapsedMs >= bundle.duration_ms) pendingDeckSeek = true;
+  engine.play();
+  prefetchAround(engine.elapsedMs);
   render();
   postState(true);
-  cancelAnimationFrame(rafId);
-  rafId = requestAnimationFrame(tick);
 }
 
 function pause() {
-  if (status !== 'playing') return;
-  status = 'paused';
-  bufferingMedia = false;
-  cancelAnimationFrame(rafId);
-  syncAudio(false);
+  if (engine.status !== 'playing') return;
+  engine.pause();
   render();
   postState(true);
 }
@@ -1782,12 +1479,9 @@ function pause() {
 function seek(ms) {
   if (!bundle) return;
   hasInteracted = true;
-  elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(ms) || 0));
   pendingDeckSeek = true;
-  if (status === 'ended' && elapsedMs < bundle.duration_ms) status = 'paused';
-  prefetchAround(elapsedMs);
-  lastTick = performance.now();
-  syncAudio(status === 'playing', true);
+  engine.seek(ms);
+  prefetchAround(engine.elapsedMs);
   render();
   postState(true);
 }
@@ -1797,7 +1491,7 @@ function restart() {
   play();
 }
 
-playBtn.addEventListener('click', () => (status === 'playing' ? pause() : play()));
+playBtn.addEventListener('click', () => (engine.status === 'playing' ? pause() : play()));
 restartBtn.addEventListener('click', restart);
 prevChBtn.addEventListener('click', () => jumpChapter(-1));
 nextChBtn.addEventListener('click', () => jumpChapter(1));
@@ -1806,67 +1500,30 @@ chapterPill.addEventListener('click', () => {
   companionUi?.setTab('chapters');
 });
 rateSelect.addEventListener('change', () => {
-  playbackRate = Number(rateSelect.value) || 1;
-  syncAudio(status === 'playing');
-  const sc = activeSceneAt(elapsedMs);
+  engine.setRate(Number(rateSelect.value) || 1);
+  const sc = activeSceneAt(engine.elapsedMs);
   syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
   postState(true);
 });
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
 trBtn.addEventListener('click', () => setPanelOpen(!panelOpen));
-muteBtn.addEventListener('click', () => { muted = !muted; syncAudio(status === 'playing'); render(); postState(true); });
-const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-const canFs = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-function syncFsBtn() {
-  const fsEl = getFsEl();
-  if (fsBtn) {
-    if (!canFs) { fsBtn.hidden = true; }
-    else {
-      const active = fsEl === document.documentElement;
-      fsBtn.classList.toggle('sv-btn-on', active);
-      fsBtn.setAttribute('aria-pressed', String(active));
-      fsBtn.title = active ? 'Exit fullscreen (F)' : 'Fullscreen player & companion (F)';
-    }
-  }
-  if (fsStageBtn) {
-    if (!canFs) { fsStageBtn.hidden = true; }
-    else {
-      const active = fsEl === stageEl;
-      fsStageBtn.classList.toggle('sv-btn-on', active);
-      fsStageBtn.setAttribute('aria-pressed', String(active));
-      fsStageBtn.title = active ? 'Exit slides-only fullscreen (S)' : 'Slides-only fullscreen (S)';
-    }
-  }
-}
-async function toggleFullscreenTarget(targetEl) {
-  if (!canFs) return;
-  try {
-    const current = getFsEl();
-    if (current === targetEl) {
-      if (document.exitFullscreen) await document.exitFullscreen();
-      else document.webkitExitFullscreen?.();
-    } else {
-      if (current) {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else document.webkitExitFullscreen?.();
-      }
-      if (targetEl.requestFullscreen) await targetEl.requestFullscreen();
-      else await targetEl.webkitRequestFullscreen?.();
-    }
-  } catch {}
-  syncFsBtn();
-}
-syncFsBtn();
-fsBtn?.addEventListener('click', () => { void toggleFullscreenTarget(document.documentElement); });
-fsStageBtn?.addEventListener('click', () => { void toggleFullscreenTarget(stageEl); });
-document.addEventListener('fullscreenchange', syncFsBtn);
-document.addEventListener('webkitfullscreenchange', syncFsBtn);
+muteBtn.addEventListener('click', () => { engine.setMuted(!engine.muted); render(); postState(true); });
+const applyPlayerShortcut = bindControls({
+  stage: stageEl, full: fsBtn, slides: fsStageBtn,
+  toggle: () => playBtn.click(),
+  skip: delta => seek(engine.elapsedMs + delta),
+  chapter: jumpChapter,
+  captions: () => ccBtn.click(),
+  mute: () => muteBtn.click(),
+  panel: () => setPanelOpen(!panelOpen),
+  search() { setPanelOpen(true); companionUi?.focusSearch(); },
+});
 heroPlayBtn?.addEventListener('click', () => play());
 shareBtn?.addEventListener('click', async () => {
   const url = new URL(location.href);
-  const activeCh = activeChapterAt(chapters, elapsedMs);
+  const activeCh = activeChapterAt(chapters, engine.elapsedMs);
   if (activeCh) url.searchParams.set('scene', activeCh.id);
-  url.searchParams.set('t', String(Math.floor(elapsedMs / 1000)));
+  url.searchParams.set('t', String(Math.floor(engine.elapsedMs / 1000)));
   const text = url.toString();
   try {
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -1885,28 +1542,6 @@ shareBtn?.addEventListener('click', async () => {
     setTimeout(() => { shareBtn.textContent = prev || '🔗'; }, 1400);
   } catch {}
 });
-function applyPlayerShortcut(key, code) {
-  if (code === 'Space') { status === 'playing' ? pause() : play(); return true; }
-  if (key === 'ArrowLeft') { seek(elapsedMs - 5000); return true; }
-  if (key === 'ArrowRight') { seek(elapsedMs + 5000); return true; }
-  if (key === 'c' || key === 'C') { captionsOn = !captionsOn; render(); return true; }
-  if (key === 'm' || key === 'M') { muted = !muted; syncAudio(status === 'playing'); render(); postState(true); return true; }
-  if (key === 'f' || key === 'F') { void toggleFullscreenTarget(document.documentElement); return true; }
-  if (key === 's' || key === 'S') { void toggleFullscreenTarget(stageEl); return true; }
-  if (key === 't' || key === 'T') { setPanelOpen(!panelOpen); return true; }
-  if (key === '[') { jumpChapter(-1); return true; }
-  if (key === ']') { jumpChapter(1); return true; }
-  if (key === '/') { setPanelOpen(true); companionUi?.focusSearch(); return true; }
-  return false;
-}
-window.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-  const target = event.target;
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
-  if (event.code === 'Space' && target?.closest?.('button, a, summary, [role="button"], [role="tab"]')) return;
-  if (applyPlayerShortcut(event.key, event.code)) event.preventDefault();
-});
-
 window.addEventListener('message', event => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
@@ -1918,7 +1553,7 @@ window.addEventListener('message', event => {
   if (data.type === 'slidevideo-html-deck-step-applied' && event.source === deckFrame.contentWindow) {
     invalidateRemoteDeckGeometry();
     if (bundle) {
-      const sc = activeSceneAt(elapsedMs);
+      const sc = activeSceneAt(engine.elapsedMs);
       syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
       render();
     }
@@ -1940,13 +1575,11 @@ window.addEventListener('message', event => {
   else if (data.action === 'restart') restart();
   else if (data.action === 'seek') seek(data.ms);
   else if (data.action === 'setRate' && applyPlaybackRate(data.rate)) {
-    syncAudio(status === 'playing');
-    const sc = activeSceneAt(elapsedMs);
+    const sc = activeSceneAt(engine.elapsedMs);
     syncHtmlDeckMedia(Boolean(sc && sc.kind === 'html-deck'), true);
     postState(true);
   } else if (data.action === 'setMuted') {
-    muted = Boolean(data.muted);
-    syncAudio(status === 'playing');
+    engine.setMuted(Boolean(data.muted));
     render();
     postState(true);
   }
@@ -2030,7 +1663,7 @@ async function init() {
       onClose: () => setPanelOpen(false),
       onCopy: detail => postEvent('copy', detail),
       onLinkClick: detail => {
-        if (status === 'playing') pause();
+        if (engine.status === 'playing') pause();
         postEvent('link', detail);
       },
     });
@@ -2091,37 +1724,38 @@ async function init() {
       }));
     }
     await Promise.all(overlayPreloads);
+    let initialMs = 0;
     const sceneParam = params.get('scene');
     const startParam = params.get('t');
     if (startParam !== null && startParam.trim() !== '' && Number.isFinite(Number(startParam))) {
-      elapsedMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
+      initialMs = Math.max(0, Math.min(bundle.duration_ms, Number(startParam) * 1000));
     } else if (sceneParam) {
       const targetCh = chapters.find(c => c.id === sceneParam);
-      if (targetCh) elapsedMs = targetCh.start_ms;
+      if (targetCh) initialMs = targetCh.start_ms;
     }
-    const initialScene = activeSceneAt(elapsedMs);
+    const initialScene = activeSceneAt(initialMs);
     const startupTasks = [];
     if (initialScene?.kind === 'webapp-keyframes') {
       const manifest = flowManifests.get(initialScene.manifest);
-      const firstFrame = manifest ? activeKeyframeAt(manifest, elapsedMs) : null;
+      const firstFrame = manifest ? activeKeyframeAt(manifest, initialMs) : null;
       if (firstFrame) startupTasks.push(ensureFrameImage(firstFrame.src));
     }
-    const firstAudio = (bundle.audio ?? []).find(cue => cue.end_ms >= elapsedMs);
+    const firstAudio = (bundle.audio ?? []).find(cue => cue.end_ms >= initialMs);
     if (firstAudio) startupTasks.push(ensureAudioCue(firstAudio.src).catch(() => {}));
     await Promise.all(startupTasks);
     if (params.has('url') && chapters[0]?.title) document.title = chapters[0].title;
     if (heroTitleEl) heroTitleEl.textContent = document.title || chapters[0]?.title || 'SlideVideo';
     if (heroDurEl) heroDurEl.textContent = formatTime(bundle.duration_ms);
-    status = 'ready';
+    engine.report('ready', initialMs);
     stageEl.dataset.loading = 'false';
-    prefetchAround(elapsedMs);
+    prefetchAround(engine.elapsedMs);
     render();
     postState(true);
     if (params.get('autoplay') === '1' || params.get('autoplay') === 'true') {
       play();
     }
   } catch (error) {
-    status = 'error';
+    engine.report('error', engine.elapsedMs);
     stageEl.dataset.loading = 'false';
     banner.textContent = error instanceof Error ? error.message : String(error);
     if (remoteFetchFailed) offerDirectPlayback();

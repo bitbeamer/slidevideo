@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sceneEffectsAt, targetKey } from '../../dist/annotation-paint.js';
+import { activeAt, activeKeyframeAt, advanceTime, cursorStateAt, sceneAt } from '../../dist/playback.js';
+
+test('a late frame stops at the next narration cue and respects the end of playback', () => {
+  const cues = [{ start_ms: 500, end_ms: 1200, src: 'first' }, { start_ms: 1500, end_ms: 1700, src: 'second' }];
+  assert.equal(advanceTime(400, 900, cues, 2000), 500);
+  assert.equal(advanceTime(1200, 600, cues, 2000), 1500);
+  assert.equal(advanceTime(1700, 600, cues, 2000), 2000);
+  assert.equal(advanceTime(1600, -20, cues, 2000), 1600);
+});
+
+test('both players switch at scene boundaries and hold only the last picture after speech', () => {
+  const items = [{ start_ms: 0, end_ms: 500 }, { start_ms: 500, end_ms: 950 }];
+  assert.equal(sceneAt(items, 500), items[1]);
+  assert.equal(activeAt(items, 500), items[1]);
+  assert.equal(sceneAt(items, 950), items[1]);
+  assert.equal(activeAt(items, 950), undefined);
+  assert.equal(sceneAt([], 0), undefined);
+});
+
+test('seeking in a flow restores its keyframe, cursor glide and click ripple', () => {
+  const flow = {
+    frames: [{ at_ms: 0 }, { at_ms: 900 }],
+    cursor: [{ at_ms: 100, x: 0, y: 1 }, { at_ms: 900, x: 1, y: 0, kind: 'click' }],
+  };
+  assert.equal(activeKeyframeAt(flow, 950), flow.frames[1]);
+  assert.equal(cursorStateAt(flow, 950).clicking, true);
+  assert.equal(cursorStateAt(flow, 950).rippleProgress, 50 / 420);
+  assert.equal(activeKeyframeAt(flow, 760), flow.frames[0]);
+  assert.deepEqual(cursorStateAt(flow, 760), { x: 0.5, y: 0.5, clicking: false, rippleProgress: 0 });
+});
+
+test('measured pointers wait for the slide and every anchor, then use the inset content box', () => {
+  const viewport = { width: 1000, height: 600 };
+  const content = { x: 100, y: 50, width: 800, height: 500 };
+  const visit = { scene: 'demo', slide: 'one', visit: 'first', click: 1, start_ms: 0, end_ms: 1000 };
+  const region = { type: 'region', x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
+  const element = { type: 'element', selector: '#end' };
+  const from = { target: region, anchor: 'center' };
+  const to = { target: element, anchor: 'center' };
+  const annotations = [
+    { ...visit, effect: 'laser', target: { type: 'path', points: [from, to] } },
+    { ...visit, effect: 'arrow', target: { from, to } },
+  ];
+  const record = (target, fragments) => ({ ...visit, content, viewport, key: targetKey(target), fragments });
+  const slide = record({ type: 'slide' }, [{ x: 0, y: 0, width: 1, height: 1 }]);
+  const start = record(region, [region]);
+  const end = record(element, [{ x: 0.6, y: 0.6, width: 0.2, height: 0.2 }]);
+  const render = observations => sceneEffectsAt('demo', 500, viewport, annotations, [], () => 0, observations);
+  for (const observations of [undefined, [], [start, end], [slide, end], [slide, start],
+    [slide, start, { ...end, fragments: [] }], [slide, start, { ...end, click: 0 }]]) {
+    assert.deepEqual(render(observations), []);
+  }
+  const [laser, arrow] = render([slide, start, end]);
+  assert.deepEqual(laser.slide_bounds, content);
+  assert.equal(laser.waypoints[0].x, 260);
+  assert.equal(arrow.start_x, 260);
+  assert.equal(arrow.end_x, 660);
+});
+
+test('missing slide geometry skips only dependent effects and standalone regions still work', () => {
+  const viewport = { width: 800, height: 450 };
+  const visit = { scene: 'card', slide: 'one', visit: 'first', click: 0, start_ms: 0, end_ms: 1000 };
+  const from = { x: 0.2, y: 0.3 };
+  const to = { x: 0.8, y: 0.4 };
+  const region = { type: 'region', x: 0.5, y: 0.5, width: 0.1, height: 0.1 };
+  const annotations = [
+    { ...visit, effect: 'laser', target: { type: 'path', points: [from, to] } },
+    { ...visit, effect: 'arrow', target: { from, to: { target: region, anchor: 'center' } } },
+  ];
+  const render = observations => sceneEffectsAt('card', 200, viewport, annotations, [], () => 0, observations);
+  assert.deepEqual(render([]), []);
+  const slide = { ...visit, viewport, content: { x: 0, y: 0, ...viewport }, key: 'slide', fragments: [] };
+  assert.deepEqual(render([slide]).map(item => item.effect), ['laser']);
+  assert.deepEqual(render().map(item => item.effect), ['laser', 'arrow']);
+});
