@@ -1,0 +1,38 @@
+.film .photosphere { background: #f9ac36 url("/disc.png") center / 453.33% auto no-repeat; }
+@font-face {
+  font-family: Instrument;
+  src: url('/instrument-serif-latin-2.woff2');
+}
+@font-face {
+  font-family: Jakarta;
+  src: url('/plus-jakarta-sans-latin-6.woff2');
+}
+.slidev-layout { padding: 0 !important; background:#02050a !important }
+.film {
+  position:absolute; inset:0; overflow:hidden; isolation:isolate;
+  color:#fff9ed; font: 500 18px/1.35 Jakarta,sans-serif;
+  background: #02050a url('/sky.png') center / cover;
+}
+.film::before {
+  content: ''; position:absolute; inset:0; z-index:-1;
+  background:radial-gradient(ellipse at 42% 42%,#23446640,transparent 70%),
+    linear-gradient(#02050a2b 60%,#02050aaf);
+}
+.film .title { position:absolute; top:30%; left:8% }
+.film h1,.film h2,.film .serif {
+  font-family:Instrument,serif; font-weight:400; letter-spacing:-.03em;
+  color:#fff9ed; padding:0; margin:0; line-height:1.04;
+}
+.film h1 { font-size:128px; margin-left:-3px }
+.film small,.film .tag {
+  font:600 11px/1.5 Jakarta,sans-serif; text-transform:uppercase;
+  letter-spacing:.25em; color:#f5c487;
+}
+.film .tag { fill:#f5c487 }
+.film .legend { fill:#fff9ed; font:400 29px Instrument,serif }
+.film svg { display:block }
+.film svg text.scale { font: 500 12px Jakarta,sans-serif !important }
+.film svg text.tag { font: 600 11px Jakarta,sans-serif !important }
+.film svg text.legend { font: 400 29px Instrument,serif !important }
+.film svg text.map-title { font: 400 54px Instrument,serif !important }
+.film svg text.map-subtitle { font: 400 36px Instrument,serif !important }

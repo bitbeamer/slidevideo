@@ -1,0 +1,91 @@
+version: 1
+deck: ./slides.md
+voice:
+  provider: gemini-tts
+  voice: Achernar
+  options:
+    model_id: gemini-3.8-flash-tts
+    style: "Calm, intimate nature documentary. Speak in clear American English, softly but fully voiced, at a measured, unhurried pace. Quiet wonder, with room between thoughts. Let the final words settle."
+alignment: { provider: auto, language: en, engine: whisper }
+soundtrack:
+  procedural:
+    preset: ambient
+    seed: 73
+    accents:
+      - { cue: halo, sound: bell }
+  volume_db: -21
+  fade_in_ms: 900
+  fade_out_ms: 2200
+mix: { narration_db: 3, limiter: 0.82 }
+
+narration:
+  - id: opening
+    text: "For a few minutes, the middle of the day can look like twilight."
+  - id: orbit
+    text: "As the Moon moves between the Sun and Earth, it casts a shadow on our planet."
+  - id: track
+    text: "The darkest shadow traces a narrow path. Just outside it, a crescent of sunlight remains."
+  - id: shadow
+    text: "But here, the Moon covers the entire bright face of the Sun. This is totality."
+  - id: light
+    text: "That pale halo is the corona. It is the outer atmosphere of the Sun, usually hidden by the glare."
+  - id: end
+    text: "Then daylight returns."
+
+scenes:
+  - id: twilight
+    title: Twilight at midday
+    slide: twilight
+    actions:
+      - { id: settle, type: hold, duration_ms: 500 }
+      - { id: begin, type: speak, segment: opening }
+      - { id: hold-title, type: hold, duration_ms: 450 }
+  - id: alignment
+    title: A shadow on Earth
+    slide: alignment
+    actions:
+      - { id: explain, type: speak, segment: orbit }
+      - { id: hold-shadow, type: hold, duration_ms: 600 }
+  - id: path
+    title: The path of totality
+    slide: path
+    actions:
+      - { id: compare, type: speak, segment: track }
+      - { id: hold-path, type: hold, duration_ms: 450 }
+  - id: totality
+    title: Totality and the corona
+    slide: eclipse
+    resources:
+      links:
+        - { label: Types of eclipses from NASA, url: 'https://science.nasa.gov/eclipses/types/' }
+    actions:
+      - { id: approach, type: hold, duration_ms: 400 }
+      - { id: crossing, type: speak, segment: shadow }
+      - { id: stillness, type: hold, duration_ms: 2000 }
+      - { id: atmosphere, type: speak, segment: light }
+      - { id: last-look, type: hold, duration_ms: 450 }
+      - { id: sunrise, type: speak, segment: end }
+      - { id: fade, type: hold, duration_ms: 1750 }
+
+cues:
+  - id: align
+    at: { segment: orbit, phrase: the Moon, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 1800 }
+  - id: cast
+    at: { segment: orbit, phrase: casts a shadow, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 1400 }
+  - id: band
+    at: { segment: track, phrase: narrow path, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 1400 }
+  - id: crescent
+    at: { segment: track, phrase: outside, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 900 }
+  - id: eclipse
+    at: { segment: shadow, phrase: the Moon, boundary: start }
+    action: { type: reveal, click: 1, duration_ms: 3500 }
+  - id: halo
+    at: { segment: light, phrase: corona, boundary: start }
+    action: { type: reveal, click: 2, duration_ms: 800 }
+  - id: return
+    at: { segment: end, phrase: daylight, boundary: start }
+    action: { type: reveal, click: 3, duration_ms: 1800 }
