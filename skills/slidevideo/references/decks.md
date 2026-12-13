@@ -220,4 +220,4 @@ annotations:
     duration_ms: 1600
 ```
 
-In the SlideVideo repository, `examples/slidev-theme-slidevideo/` provides a complete `16:9` Slidev theme with `<MonitorWindow>`, `<SvCard id="...">`, and local `.woff2` fonts. Bundling a cleared starter deck and storyboard directly inside the published `@slidevideo/cli` npm package is tracked in https://github.com/bitbeamer/slidevideo/issues/53.
+Run `slidevideo init` to scaffold a starter deck and storyboard, or see `examples/totality/` and `examples/making-of-totality/` in the SlideVideo repository for complete `16:9` Slidev productions with bundled `.woff2` fonts.

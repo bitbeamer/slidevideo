@@ -26,7 +26,7 @@
     "pack:addon": "node scripts/pack-addon/pack.mjs",
     "test": "node --test tests/fixtures/slidev/tests/production.test.mjs",
     "test:fast": "node --test tests/unit/*.test.mjs",
-    "demo": "slidev examples/hands-on/slides.md --remote --bind 127.0.0.1 --port 3030",
+    "demo": "slidev examples/totality/slides.md --remote --bind 127.0.0.1 --port 3030",
     "schemas": "node scripts/write-schemas/write-schemas.mjs && node scripts/write-artifact-schemas/write-artifact-schemas.mjs"
   },
   "dependencies": {
