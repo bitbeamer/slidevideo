@@ -2227,3 +2227,68 @@ export function paintEffects<FillStyle, StrokeStyle, CompositeOp>(
   paintStamps(context, effects, timeMs);
   paintLasers(context, effects, timeMs);
 }
+
+// Both browser players render measured scenes (flows, diagrams and decks)
+// and viewport-relative scenes (cards and standalone media).
+export function sceneEffectsAt(
+  scene: string, ms: number, viewport: AnnotationGeometry['viewport'],
+  annotations: readonly ResolvedAnnotation[], cameras: readonly ResolvedCamera[],
+  measureText: TextMeasureFn, observations?: readonly AnnotationGeometry[],
+): PaintableEffect[] {
+  const effects: PaintableEffect[] = [];
+  const base = { viewport, content: { x: 0, y: 0, width: viewport.width, height: viewport.height } };
+  const sceneCameras = cameras.filter(camera => camera.scene === scene);
+  if (observations) {
+    effects.push(...cameraEffects(sceneCameras, observations));
+  } else {
+    const previous = new Map<string, Rectangle>();
+    for (const camera of sceneCameras) {
+      const fragments = camera.target.type === 'region' ? [camera.target] : [];
+      const effect = cameraPaint(camera, { ...base, fragments }, { fromSource: previous.get(camera.visit), clampToSlide: true });
+      previous.set(camera.visit, effect.to_source);
+      if (ms >= camera.start_ms && ms < camera.end_ms) effects.push(effect);
+    }
+  }
+  for (const annotation of annotations) {
+    if (annotation.scene !== scene || ms < annotation.start_ms || ms >= annotation.end_ms) continue;
+    const geometry = (target: GeometryTarget) => {
+      const measured = observations && findTargetGeometry(observations, annotation, target);
+      if (measured) return measured;
+      if (target.type === 'slide') return { ...base, fragments: [] };
+      if (target.type === 'region') return { ...base, fragments: [target] };
+      return undefined;
+    };
+    const fragments = (target: GeometryTarget) => geometry(target)?.fragments;
+    switch (annotation.effect) {
+      case 'highlight':
+      case 'underline':
+      case 'spotlight': {
+        const record = geometry(annotation.target);
+        if (!record) continue;
+        const effect = annotationPaint(annotation, record);
+        if (effect.effect === 'underline' && !underlineFragmentsVisible(effect)) continue;
+        if (effect.effect === 'spotlight' && !spotlightAperturesVisible(effect)) continue;
+        effects.push(effect);
+        break;
+      }
+      case 'laser': {
+        const effect = laserPaint(annotation, geometry({ type: 'slide' }) ?? base, fragments);
+        if (laserVisible(effect)) effects.push(effect);
+        break;
+      }
+      case 'stamp': {
+        const record = geometry(annotation.target.type === 'point' ? { type: 'slide' } : annotation.target);
+        if (!record) continue;
+        const effect = stampPaint(annotation, record, measureText);
+        if (!effect.overflow_error && stampVisible(effect)) effects.push(effect);
+        break;
+      }
+      case 'arrow': {
+        const effect = arrowPaint(annotation, geometry({ type: 'slide' }) ?? base, fragments);
+        if (arrowVisible(effect)) effects.push(effect);
+        break;
+      }
+    }
+  }
+  return effects;
+}

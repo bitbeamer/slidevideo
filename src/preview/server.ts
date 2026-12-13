@@ -551,15 +551,8 @@ export async function servePreview(
       }
       return send(res, 200, 'application/json', JSON.stringify(responseConfig));
     }
-    if (pathname === '/preview/player.js' || pathname === '/annotation-paint.js' || pathname === '/branding-paint.js' || pathname === '/companion-ui.js') {
-      const file = pathname === '/preview/player.js'
-        ? './player.js'
-        : pathname === '/branding-paint.js'
-          ? '../branding-paint.js'
-          : pathname === '/companion-ui.js'
-            ? '../companion-ui.js'
-            : '../annotation-paint.js';
-      return send(res, 200, 'text/javascript', await readFile(new URL(file, import.meta.url)));
+    if (['/preview/player.js', '/playback.js', '/annotation-paint.js', '/branding-paint.js', '/companion-ui.js'].includes(pathname)) {
+      return send(res, 200, 'text/javascript', await readFile(new URL('..' + pathname, import.meta.url)));
     }
     if (pathname === '/branding-logo') {
       if (!brandingLogoFile) return send(res, 404, 'text/plain', 'Not found');
