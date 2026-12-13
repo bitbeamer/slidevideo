@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { servePreview } from './preview/server.js';
+import { isMp4Quality } from './assembly.js';
 import { produce, type InspectInput } from './pipeline.js';
 import type { CaptionSelection } from './captions.js';
 import { dirname, join, resolve } from 'node:path';
@@ -123,7 +124,7 @@ let previewReady = false;
 let runDirectory: string | undefined;
 try {
   const { values, positionals } = parseArgs({ options: {
-    storyboard: { type: 'string' }, deck: { type: 'string' }, format: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, fps: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, run: { type: 'string' }, 'cache-dir': { type: 'string' }, output: { type: 'string' }, captions: { type: 'string' }, export: { type: 'string' }, 'timeout-minutes': { type: 'string' },
+    storyboard: { type: 'string' }, deck: { type: 'string' }, format: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, run: { type: 'string' }, 'cache-dir': { type: 'string' }, output: { type: 'string' }, captions: { type: 'string' }, export: { type: 'string' }, 'timeout-minutes': { type: 'string' },
     browser: { type: 'string' }, python: { type: 'string' }, ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     presentation: { type: 'string' }, provider: { type: 'string' }, 'voice-id': { type: 'string' }, voice: { type: 'string' }, force: { type: 'boolean' }, install: { type: 'boolean' }, project: { type: 'boolean' }, manual: { type: 'boolean' },
     web: { type: 'boolean' }, offline: { type: 'boolean' }, tts: { type: 'boolean' },
@@ -150,6 +151,7 @@ try {
 --web                 Shorthand for --format web on build (standalone static web bundle + embed.js).
 --offline             Use only the local bundled player.js on web builds (disables loading live player updates from slidevideo.dev).
 --width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
+--quality <standard|high>  MP4 encoding for build or assemble. Standard uses CRF 18 (default), high uses CRF 14.
 --fps <15|24|30|60>   Output frame rate for record, assemble, or MP4 build (default: 30).
 --run <directory>     Run directory (default: runs/YYYYMMDD-HHmmss for MP4 build and tts; optional for build --web to write <run>/web; required for resolve, record, assemble, and build --resume).
 --cache-dir <dir>     Speech cache directory for dev, tts, or build (default: .slidevideo/speech beside storyboard).
@@ -232,7 +234,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       console.log(`Next steps:\n  slidevideo dev --storyboard ${result.output}\n  slidevideo build --storyboard ${result.output}`);
     }
   } else if (command === 'setup') {
-    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'tts', 'width', 'height', 'fps', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
+    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'tts', 'width', 'height', 'fps', 'quality', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
     let initialChecklist: string | undefined;
     const report = await withExecutables(values, () => setup(values, current => {
       initialChecklist = setupChecklist(current);
@@ -304,6 +306,9 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     requireCondition(!values.offline || (command === 'build' && buildFormats.has('web')), 'OPTION', '--offline requires build --web or --format mp4,web');
     const isWebOnlyBuild = command === 'build' && !buildFormats.has('mp4');
     const isCombinedBuild = command === 'build' && buildFormats.has('mp4') && buildFormats.has('web');
+    const quality = values.quality;
+    requireCondition(quality === undefined || command === 'assemble' || (command === 'build' && !isWebOnlyBuild), 'OPTION', '--quality requires an MP4 build or assemble');
+    requireCondition(quality === undefined || isMp4Quality(quality), 'OPTION', '--quality must be standard or high');
     if (isWebOnlyBuild) {
       requireCondition(
         values.fps === undefined
@@ -520,6 +525,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
             inspect: inspectInput,
             viewport,
             fps,
+            quality,
             run: values.run,
             cache,
             output: values.output,

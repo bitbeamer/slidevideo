@@ -10,13 +10,13 @@ import { generateSpeech, resolveSpeechCache, type VerifiedSpeech } from './speec
 import { resolveTiming } from './timing.js';
 import { Run, createDefaultRunDirectory, filesIn } from './run.js';
 import { json, saveJson, execute, executionScope } from './media.js';
-import { assemble } from './assembly.js';
+import { assemble, checkMp4Quality, type Mp4Quality } from './assembly.js';
 import { writeCaptions, type CaptionSelection } from './captions.js';
 import { requireProviderAllowed } from './executables.js';
 import { stampFontInputFiles } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
 export type InspectInput = { kind: 'storyboard'; storyboard: string; viewport?: Viewport } | { kind: 'deck'; deck: string; viewport?: Viewport };
-export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void; onVideoResolved?: (video: VideoOutput) => void };
+export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; quality?: Mp4Quality; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void; onVideoResolved?: (video: VideoOutput) => void };
 const baseStageTimeoutMs = 180_000;
 function defaultStageTimeoutMs(stage: Stage, story: Storyboard, options: { schedule?: Schedule; video: VideoOutput; verifyTiming: boolean }): number {
   if (stage === 'tts') return Math.max(baseStageTimeoutMs, 60_000 + story.narration.length * 90_000);
@@ -446,7 +446,7 @@ export async function produce(options: Options) {
           requireCondition(!run!.manifest.output || run!.manifest.output === output, 'OUTPUT_MISMATCH', 'Run is bound to a different output path');
           try {
             const { outputSha256 } = await assemble(schedule!, await json<SpeechManifest>(speechPath), await json<VisualArtifact>(visualPath), join(directory, 'assembly'), output, {
-              ...production, inputHashes: run!.manifest.inputs,
+              ...production, quality: options.quality, inputHashes: run!.manifest.inputs,
               pending: run!.manifest.output === output ? run!.manifest.pending_assembly : undefined,
               onPrepared: async record => {
                 run!.manifest.pending_assembly = record;
@@ -466,7 +466,8 @@ export async function produce(options: Options) {
       };
       if (stage === 'assemble' && reused) {
         await run.verify('assemble');
-        const previousReport = await json<{ watermark?: boolean }>(reportPath);
+        const previousReport = await json<{ watermark?: boolean; quality: Mp4Quality }>(reportPath);
+        checkMp4Quality(options.quality, previousReport.quality);
         requireCondition(
           Boolean(previousReport.watermark) === Boolean(production.watermark),
           'RUN_MODE_MISMATCH',

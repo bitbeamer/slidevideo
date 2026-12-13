@@ -11,7 +11,22 @@ import { brandingAtTime, brandingForScene, computeStageLayout, paintCard, paintS
 import { loadOverlayImage } from './overlay-assets.js';
 import { ensureStampFonts, measureStampText } from './stamp-fonts.js';
 import { needsSplicedAssembly, remapDeckVisualToFull, standaloneAnnotationGeometry, type DeckSceneWindow } from './standalone-media.js';
+
+
+const mp4Crf = { standard: 18, high: 14 } as const;
+export type Mp4Quality = keyof typeof mp4Crf;
+
+export function isMp4Quality(value: string): value is Mp4Quality {
+  return Object.hasOwn(mp4Crf, value);
+}
+
+export function checkMp4Quality(requested: Mp4Quality | undefined, recorded: Mp4Quality) {
+  requireCondition(requested === undefined || requested === recorded, 'RUN_MODE_MISMATCH',
+    'MP4 quality differs from the completed output. Start a new run directory.');
+}
+
 type AssemblyOptions = ProductionOptions & {
+  quality?: Mp4Quality;
   inputHashes?: Record<string, string>;
   onOutputReserved?: () => Promise<void>;
   pending?: RunManifest['pending_assembly'];
@@ -315,6 +330,7 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
     const bytes = await readFile(reportPath);
     requireCondition(digest(bytes) === pending.report_sha256, 'ARTIFACT_CHANGED', 'Prepared assembly report changed');
     const report = JSON.parse(bytes.toString());
+    checkMp4Quality(options.quality, report.quality);
     requireCondition(report.output === output && report.watermark === Boolean(options.watermark),
       'RUN_MODE_MISMATCH', 'Prepared output or watermark differs from this run');
     return { report, outputSha256: pending.output_sha256 };
@@ -475,7 +491,9 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
     const filterFlags = await ffmpegFilterScriptFlags();
     args.push(filterFlags.complex, filterScript, '-map', '[v]');
     if (tracks.length) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000');
-    args.push('-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-t', String(duration), '-movflags', '+faststart');
+    const quality = options.quality ?? 'standard';
+    const crf = mp4Crf[quality];
+    args.push('-c:v', 'libx264', '-preset', 'fast', '-crf', String(crf), '-t', String(duration), '-movflags', '+faststart');
     let compositor;
     if (plan.kind !== 'none') {
       compositor = await renderer!.compositeFrames(baseVideoFile, baseFilter, [...args, temporary], video, annotations, plan, frameCount, audioOrigin, temporaryDirectory, schedule.branding);
@@ -538,7 +556,7 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
       }
       catch (error) { await copyFile(temporary, join(directory, 'failed-composite.mp4')); throw error; }
     }
-    const report = { version: 1, output, properties, watermark, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
+    const report = { version: 1, output, properties, quality, crf, watermark, ...(schedule.overlays?.length ? { image_overlays: schedule.overlays } : {}), decode: options.verify_timing ? 'passed' : 'not_evaluated', timing_status: visual.timing.status, ...(annotations.length ? { compositor, base_capture_timing: visual.timing.status, applied_annotations: annotations, final_composite: annotationEvidence ?? { status: 'not_evaluated', gaps: ['Final annotation frames were not verified. The user reviews the video.'] } } : {}), output_origin_delta_ms: originDelta, audio_origin_ms: audioOrigin, picture_lead_hold_ms: pictureLeadHold, final_hold: 'clone last content frame to scheduled end', trim_start_ms, trim_end_ms, mapping, transformations, editorial_review: 'user' };
     await saveJson(reportPath, report);
     await options.onPrepared?.({ output_sha256: outputSha256, report_sha256: await hashFile(reportPath) });
     try { await link(temporary, output); }

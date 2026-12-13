@@ -72,6 +72,8 @@ slidevideo dev
 slidevideo build
 ```
 
+Use `slidevideo build --quality high` to preserve more fine detail in the final MP4. High quality uses H.264 CRF 14 and typically produces larger files. The default `standard` uses CRF 18.
+
 Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
 
 To build a standalone, embeddable interactive web bundle (auto-updating its player UI from `slidevideo.dev/player/v1/` with offline fallback to `./player.js`, or `--offline` for 100% air-gapped local-only bundles), or both MP4 and web bundle in one command—and then play the built web bundle locally or from a deployed `https://` URL:
