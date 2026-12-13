@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.2
+
 - Interactive playback preloads slides during opening clips and follows the video clock to avoid skipping speech.
 - Enter either fullscreen mode in one click and watch Slidev presentations without the extra Slidev toolbar.
 
