@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { injectStaticHtmlDeckBridge } from '../../dist/adapters/html-deck.js';
-import { buildWebBundle } from '../../dist/export-bundle.js';
-import { narrationTime } from '../../dist/playback.js';
-import { resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
+import { RevealAdapter } from '../../dist/adapters/reveal.js';
+import { buildWebBundle, normalizePublicBundleUrl } from '../../dist/export-bundle.js';
+import { narrationTime, presentationSocialMeta } from '../../dist/playback.js';
+import { buildFlowWebPlayerScript, resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
 
 async function loadBundleValidator() {
   const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/player-bundle.v1.json'), 'utf8'));
@@ -462,4 +463,283 @@ scenes:
   assert.equal(retimed.soundtrack.duration_ms, 1000);
   assert.notEqual(retimed.soundtrack.src, first.soundtrack.src);
   assert.notEqual((await build('Welcome', 550, 74)).soundtrack.src, retimed.soundtrack.src);
+});
+
+test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with optional --public-url', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sv-social-web-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const storyPath = join(dir, 'slidevideo.yaml');
+  await writeFile(storyPath, [
+    'version: 1',
+    'scenes:',
+    '  - id: intro',
+    '    card:',
+    '      layout: title',
+    '      badge: Release Demo',
+    '      title: Eclipse Geometry',
+    '      subtitle: Four hundred times wider and four hundred times farther away.',
+    '    duration_ms: 2400',
+    '  - id: close',
+    '    card: { layout: outro, title: Done }',
+    '    duration_ms: 1600',
+  ].join('\n'), 'utf8');
+
+  const relOut = join(dir, 'web-rel');
+  const relResult = await buildWebBundle({ storyboard: storyPath, output: relOut, cache: false });
+  assert.equal(relResult.poster, join(relOut, 'poster.jpg'));
+  const posterBytes = await readFile(relResult.poster);
+  assert.equal(posterBytes[0], 0xff);
+  assert.equal(posterBytes[1], 0xd8);
+  assert.ok(posterBytes.byteLength > 1000 && posterBytes.byteLength < 280_000);
+
+  const relHtml = await readFile(relResult.index, 'utf8');
+  assert.match(relHtml, /<meta property="og:title" content="Eclipse Geometry">/);
+  assert.match(relHtml, /<meta property="og:description" content="0:04 · 2 chapters — Four hundred times wider and four hundred times farther away\.">/);
+  assert.match(relHtml, /<meta property="og:image" content="\.\/poster\.jpg">/);
+  assert.match(relHtml, /<meta property="og:image:width" content="1280">/);
+  assert.match(relHtml, /<meta property="og:image:height" content="720">/);
+  assert.match(relHtml, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.doesNotMatch(relHtml, /og:url/);
+
+  const pubOut = join(dir, 'web-pub');
+  const pubResult = await buildWebBundle({
+    storyboard: storyPath,
+    output: pubOut,
+    cache: false,
+    publicUrl: 'https://example.com/talks/eclipse',
+  });
+  assert.equal(pubResult.public_url, 'https://example.com/talks/eclipse/');
+  assert.match(pubResult.embed.iframe, /src="https:\/\/example\.com\/talks\/eclipse\/index\.html\?embed=1"/);
+  assert.match(pubResult.embed.web_component, /src="https:\/\/example\.com\/talks\/eclipse\/embed\.js"/);
+
+  const pubHtml = await readFile(pubResult.index, 'utf8');
+  assert.match(pubHtml, /<link rel="canonical" href="https:\/\/example\.com\/talks\/eclipse\/">/);
+  assert.match(pubHtml, /<meta property="og:url" content="https:\/\/example\.com\/talks\/eclipse\/">/);
+  assert.match(pubHtml, /<meta property="og:image" content="https:\/\/example\.com\/talks\/eclipse\/poster\.jpg">/);
+
+  const inventory = JSON.parse(await readFile(join(pubOut, 'slidevideo', 'inventory.json'), 'utf8'));
+  assert.ok(inventory.files.includes('poster.jpg'));
+  assert.ok(inventory.files.includes('runtime/init.js'));
+
+  assert.throws(() => normalizePublicBundleUrl('http://example.com/talks/eclipse'), /https:\/\//);
+  assert.throws(() => normalizePublicBundleUrl('https://user:pass@example.com/talks'), /credentials/);
+  assert.throws(() => normalizePublicBundleUrl('https://example.com/talks?foo=1'), /query/);
+
+  const meta = presentationSocialMeta(
+    {
+      duration_ms: 168_000,
+      chapters: [{ id: 'c1', title: 'Intro' }, { id: 'c2', title: 'Outro' }],
+      audio: [{ text: 'Watch Totality for a second. An eclipsed Sun, a voiceover, ambient music, and visual effects—all built from plain text.' }],
+    },
+    { deckTitle: 'Making of Totality' },
+  );
+  assert.equal(meta.label, 'Making of Totality');
+  assert.equal(meta.page, 'Making of Totality · SlideVideo');
+  assert.match(meta.description, /^2:48 · 2 chapters — Watch Totality for a second\./);
+});
+
+test('buildWebBundle passes opening slide state to adapter capturePoster and enforces < 280 KB poster limit', async t => {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const dir = await mkdtemp(join(tmpdir(), 'sv-poster-limit-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  await writeFile(join(dir, 'deck.html'), [
+    '<!doctype html><html><head><title>Second Slide First</title></head><body>',
+    '<div class="reveal"><div class="slides">',
+    '<section id="unused-cover"><h1>Unused</h1></section>',
+    '<section id="actual-opening"><h1>Shown First</h1></section>',
+    '</div></div></body></html>',
+  ].join('\n'), 'utf8');
+
+  const storyPath = join(dir, 'slidevideo.yaml');
+  await writeFile(storyPath, [
+    'version: 1',
+    'deck: ./deck.html',
+    'scenes:',
+    '  - id: open',
+    '    slide: actual-opening',
+    '    actions:',
+    '      - { id: h1, type: hold, duration_ms: 1200 }',
+  ].join('\n'), 'utf8');
+
+  // Synthesize deterministic high-entropy 1280x1280 RGB noise (> 500 KB at JPEG q=68).
+  const noiseCanvas = createCanvas(1280, 1280);
+  const noiseCtx = noiseCanvas.getContext('2d');
+  const imgData = noiseCtx.createImageData(1280, 1280);
+  let seed = 0x9e3779b9;
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    imgData.data[i] = seed & 0xff;
+    imgData.data[i + 1] = (seed >>> 8) & 0xff;
+    imgData.data[i + 2] = (seed >>> 16) & 0xff;
+    imgData.data[i + 3] = 255;
+  }
+  noiseCtx.putImageData(imgData, 0, 0);
+  const q68 = await noiseCanvas.encode('jpeg', 68);
+  assert.ok(q68.byteLength > 280_000, `expected noisy fixture to exceed 280 KB at q=68, got ${q68.byteLength}`);
+  const noisyPng = await noiseCanvas.encode('png');
+
+  let capturedCall;
+  const prevCapture = RevealAdapter.prototype.capturePoster;
+  RevealAdapter.prototype.capturePoster = async opts => {
+    capturedCall = opts;
+    return noisyPng;
+  };
+  try {
+    const outDir = join(dir, 'web');
+    const result = await buildWebBundle({
+      storyboard: storyPath,
+      output: outDir,
+      cache: false,
+      viewport: { width: 1280, height: 1280 },
+    });
+    assert.ok(capturedCall, 'expected deckAdapter.capturePoster to be invoked');
+    assert.equal(capturedCall.slideIndex, 2);
+    assert.equal(capturedCall.click, 0);
+
+    const posterBytes = await readFile(result.poster);
+    assert.ok(posterBytes.byteLength < 280_000, `expected poster < 280000 bytes, got ${posterBytes.byteLength}`);
+
+    const decoded = await loadImage(posterBytes);
+    const html = await readFile(result.index, 'utf8');
+    assert.match(html, new RegExp(`<meta property="og:image:width" content="${decoded.width}">`));
+    assert.match(html, new RegExp(`<meta property="og:image:height" content="${decoded.height}">`));
+  } finally {
+    if (prevCapture) RevealAdapter.prototype.capturePoster = prevCapture;
+    else delete RevealAdapter.prototype.capturePoster;
+  }
+});
+
+test('buildWebBundle paints branding.logo on opening card posters and respects opening media trim_start_ms', async t => {
+  const { loadImage, createCanvas } = await import('@napi-rs/canvas');
+  const dir = await mkdtemp(join(tmpdir(), 'sv-poster-trim-logo-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  // 1. Opening card scene with bright magenta SVG branding.logo vs without logo
+  const logoPath = join(dir, 'logo.svg');
+  await writeFile(
+    logoPath,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#ff00ff"/></svg>\n',
+    'utf8',
+  );
+  const cardNoLogoStory = join(dir, 'card-no-logo.yaml');
+  await writeFile(cardNoLogoStory, [
+    'version: 1',
+    'branding:',
+    '  title: Brand Check',
+    'scenes:',
+    '  - id: intro',
+    '    card: { layout: title, title: Branded Poster, background: "#0b0f19" }',
+    '    duration_ms: 1000',
+  ].join('\n'), 'utf8');
+  const cardWithLogoStory = join(dir, 'card-with-logo.yaml');
+  await writeFile(cardWithLogoStory, [
+    'version: 1',
+    'branding:',
+    '  logo: ./logo.svg',
+    '  title: Brand Check',
+    'scenes:',
+    '  - id: intro',
+    '    card: { layout: title, title: Branded Poster, background: "#0b0f19" }',
+    '    duration_ms: 1000',
+  ].join('\n'), 'utf8');
+
+  const noLogoRes = await buildWebBundle({ storyboard: cardNoLogoStory, output: join(dir, 'web-no-logo'), cache: false, viewport: { width: 640, height: 360 } });
+  const withLogoRes = await buildWebBundle({ storyboard: cardWithLogoStory, output: join(dir, 'web-with-logo'), cache: false, viewport: { width: 640, height: 360 } });
+
+  const countMagentaPixels = async posterPath => {
+    const img = await loadImage(await readFile(posterPath));
+    const c = createCanvas(img.width, img.height);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, img.width, img.height).data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 180 && data[i + 1] < 80 && data[i + 2] > 180) count++;
+    }
+    return count;
+  };
+  assert.equal(await countMagentaPixels(noLogoRes.poster), 0);
+  assert.ok((await countMagentaPixels(withLogoRes.poster)) > 50, 'expected magenta branding.logo pixels on card poster');
+
+  // 2. Opening media scene with trim_start_ms: 0..1s solid red, 1..2s solid green, trimmed to [1200ms, 1900ms]
+  const clipPath = join(dir, 'two-color.mp4');
+  execFileSync(
+    'ffmpeg',
+    [
+      '-y', '-v', 'error',
+      '-f', 'lavfi', '-i', 'color=c=red:s=320x180:r=15:d=1',
+      '-f', 'lavfi', '-i', 'color=c=green:s=320x180:r=15:d=1',
+      '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]',
+      '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+      clipPath,
+    ],
+    { stdio: 'ignore' },
+  );
+  const mediaStory = join(dir, 'trimmed-media.yaml');
+  await writeFile(mediaStory, [
+    'version: 1',
+    'media:',
+    '  - { id: clip, src: ./two-color.mp4 }',
+    'scenes:',
+    '  - id: open-clip',
+    '    media: clip',
+    '    actions:',
+    '      - { id: p1, type: play, media: clip, audio: muted, trim_start_ms: 1200, trim_end_ms: 1900 }',
+  ].join('\n'), 'utf8');
+  const mediaRes = await buildWebBundle({ storyboard: mediaStory, output: join(dir, 'web-media'), cache: false, viewport: { width: 320, height: 180 } });
+  const posterImg = await loadImage(await readFile(mediaRes.poster));
+  const mc = createCanvas(posterImg.width, posterImg.height);
+  const mctx = mc.getContext('2d');
+  mctx.drawImage(posterImg, 0, 0);
+  const px = mctx.getImageData(160, 90, 1, 1).data;
+  assert.ok(px[1] > 100 && px[0] < 60, `expected trimmed green frame in poster, got rgb(${px[0]},${px[1]},${px[2]})`);
+});
+
+test('player.js resolveBundleEndpoints derives rootBase relative to custom data-bundle manifests', () => {
+  const script = buildFlowWebPlayerScript();
+  const start = script.indexOf('function resolveBundleEndpoints(');
+  assert.ok(start >= 0, 'resolveBundleEndpoints not found in player.js');
+  let depth = 0;
+  let end = -1;
+  for (let i = script.indexOf('{', start); i < script.length; i++) {
+    if (script[i] === '{') depth++;
+    else if (script[i] === '}') {
+      depth--;
+      if (depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  assert.ok(end > start);
+  const fnSource = script.slice(start, end);
+  const runResolve = (viewerHref, dataBundle, rawTargetUrl = '') => {
+    const loc = new URL(viewerHref);
+    const doc = {
+      getElementById(id) {
+        return id === 'slidevideo-root' && dataBundle !== undefined
+          ? { dataset: { bundle: dataBundle } }
+          : null;
+      },
+    };
+    const fn = new Function('location', 'document', `return (${fnSource});`)(loc, doc);
+    return fn(rawTargetUrl);
+  };
+
+  // Standard exported bundle layout (slidevideo/bundle.json)
+  const local = runResolve('https://viewer.example/talk/index.html', undefined);
+  assert.equal(local.rootBase, 'https://viewer.example/talk/');
+  assert.equal(local.bundleBase, 'https://viewer.example/talk/slidevideo/');
+
+  // Short rewritten hosted route (/play/<slug> -> /play/bundles/<slug>/slidevideo/bundle.json)
+  const hosted = runResolve('https://slidevideo.dev/play/totality', '/play/bundles/totality/slidevideo/bundle.json');
+  assert.equal(hosted.rootBase, 'https://slidevideo.dev/play/bundles/totality/');
+  assert.equal(hosted.bundleBase, 'https://slidevideo.dev/play/bundles/totality/slidevideo/');
+
+  // Custom manifest outside a /slidevideo/ folder
+  const customCdn = runResolve('https://viewer.example/player/index.html', 'https://cdn.example/talk/bundle.json');
+  assert.equal(customCdn.rootBase, 'https://cdn.example/talk/');
+  assert.equal(customCdn.bundleBase, 'https://cdn.example/talk/');
+  assert.equal(customCdn.externalHost, 'cdn.example');
 });

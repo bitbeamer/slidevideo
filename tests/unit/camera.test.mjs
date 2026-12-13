@@ -230,3 +230,48 @@ test('cameraEffects holds active camera transform across a positive-duration rev
   assert.ok(duringReveal);
   assert.ok(Math.abs(duringReveal.scale - 4) < 0.01);
 });
+
+test('highlightPaint caps horizontal padding on text targets relative to fragment height so adjacent words do not overlap', () => {
+  const content = { x: 0, y: 0, width: 1920, height: 1080 };
+  // "Outer" [200..298], 9px space [298..307], "atmosphere" [307..495], fragment height = 45px (~36px font)
+  const outerRightPx = 298;
+  const atmoLeftPx = 307;
+  const textHeightNorm = 45 / 1080;
+  const textGeom = {
+    viewport,
+    content,
+    target: { type: 'text', text: 'Outer atmosphere', slice: { start: 6, end: 16 } },
+    fragments: [{ x: atmoLeftPx / 1920, y: 500 / 1080, width: 188 / 1920, height: textHeightNorm }],
+  };
+  const textPainted = highlightPaint(
+    {
+      target: textGeom.target,
+      appearance: { color: '#ffb444', opacity: 0.36, padding: { x: 0.006, y: 0.003 } },
+      start_ms: 0,
+      end_ms: 500,
+    },
+    textGeom,
+  );
+  const textRect = textPainted.fragments[0].fill.rectangle;
+  // Left edge must stay strictly to the right of "Outer" (298px) with clear space remaining
+  assert.ok(textRect.x >= outerRightPx + 5, `expected clear gap after "Outer" (298px), got x=${textRect.x}`);
+  assert.ok(textRect.x < atmoLeftPx, `expected slight horizontal padding before "atmosphere" (307px), got x=${textRect.x}`);
+
+  // Non-text element targets keep literal full-stage normalized horizontal padding (0.006 * 1920 = 11.52px)
+  const elementGeom = {
+    viewport,
+    content,
+    target: { type: 'element', selector: '#badge' },
+    fragments: [{ x: atmoLeftPx / 1920, y: 500 / 1080, width: 188 / 1920, height: textHeightNorm }],
+  };
+  const elemPainted = highlightPaint(
+    {
+      target: elementGeom.target,
+      appearance: { color: '#ffb444', opacity: 0.36, padding: { x: 0.006, y: 0.003 } },
+      start_ms: 0,
+      end_ms: 500,
+    },
+    elementGeom,
+  );
+  assert.equal(elemPainted.fragments[0].fill.rectangle.x, Math.floor(atmoLeftPx - 0.006 * 1920));
+});

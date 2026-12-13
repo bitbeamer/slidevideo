@@ -560,11 +560,11 @@ export function annotationApplications(video: VideoOutput, schedule: Schedule, v
     const geometry = validateGeometry(annotation, annotation.target, context, { allowOffscreen });
     switch (annotation.effect) {
       case 'highlight': {
-        const painted = highlightPaint({ appearance: annotation.appearance, start_ms, end_ms }, geometry, { allowOffscreen });
+        const painted = highlightPaint({ target: annotation.target, appearance: annotation.appearance, start_ms, end_ms }, geometry, { allowOffscreen });
         return { ...painted, id: annotation.id, first_frame, end_frame, geometry };
       }
       case 'underline': {
-        const painted = underlinePaint({ appearance: annotation.appearance, motion: annotation.motion, start_ms, end_ms }, geometry, { allowOffscreen });
+        const painted = underlinePaint({ target: annotation.target, appearance: annotation.appearance, motion: annotation.motion, start_ms, end_ms }, geometry, { allowOffscreen });
         requireCondition(
           underlineFragmentsVisible(painted),
           'ANNOTATION_GEOMETRY',

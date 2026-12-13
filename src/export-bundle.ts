@@ -1,12 +1,17 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import {
   defaultViewport,
+  type CardSpec,
+  type KeyframeFlowManifest,
   type PlayerBundle,
   type PlayerBundleAudioCue,
   type PlayerBundleScene,
+  type PresentationAdapter,
   type PresentationInspection,
   type ProgressReporter,
   type ResolvedOverlay,
@@ -25,14 +30,16 @@ import {
 } from './adapters/html-deck.js';
 import { compileMarpHtml } from './adapters/marp.js';
 import { resolveExcalidrawBundle, resolveMermaidBundle } from './diagram-renderer.js';
+import { paintCard } from './branding-paint.js';
 import { buildCaptionCues, buildPlayerChapters, writeCaptions } from './captions.js';
 import { ProductionError, requireCondition } from './errors.js';
+import { executable } from './executables.js';
 import { packagePath } from './installation.js';
 import { hashFile, json } from './media.js';
 import { exportSoundtrack, validateMusicFile } from './soundtrack.js';
 import { loadOverlayImage } from './overlay-assets.js';
 import { validateSources, generateSpeech, resolveSpeechCache, speechKey, type VerifiedSpeech } from './speech.js';
-import { BUNDLED_STAMP_FONTS, bundledFontPath, stampFontInputFiles } from './stamp-fonts.js';
+import { BUNDLED_STAMP_FONTS, bundledFontPath, ensureStampFonts, measureStampText, stampFontInputFiles } from './stamp-fonts.js';
 import {
   flowIdsInStoryboard,
   hasCardScenes,
@@ -45,7 +52,7 @@ import {
   projectFlowSchedule,
   projectFlowStoryboard,
 } from './standalone-media.js';
-import { presentationTitles } from './playback.js';
+import { presentationSocialMeta } from './playback.js';
 import { loadStoryboard } from './storyboard.js';
 import { resolveTiming } from './timing.js';
 import {
@@ -61,8 +68,10 @@ export type WebBundleOptions = {
   output?: string;
   cache?: string | false;
   retainedSpeechManifest?: string;
+  sourceVideo?: string;
   viewport?: Viewport;
   offline?: boolean;
+  publicUrl?: string;
   progress?: ProgressReporter;
 };
 
@@ -74,8 +83,10 @@ export type WebBundleResult = {
   output_dir: string;
   bundle: string;
   index: string;
+  poster: string;
   embed_script: string;
   embed: WebExportEmbedSnippets;
+  public_url?: string;
   duration_ms: number;
   scenes: number;
   flows: number;
@@ -84,6 +95,274 @@ export type WebBundleResult = {
   overlays: number;
   warnings: string[];
 };
+
+export type NormalizedPublicBundleUrl = {
+  canonicalUrl: string;
+  baseDirUrl: string;
+  posterUrl: string;
+};
+
+export function normalizePublicBundleUrl(raw: string): NormalizedPublicBundleUrl {
+  const trimmed = raw.trim();
+  requireCondition(trimmed.length > 0, 'OPTION', '--public-url requires a non-empty https:// URL');
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ProductionError('OPTION', `--public-url is not a valid URL: ${raw}`);
+  }
+  requireCondition(
+    parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash,
+    'OPTION',
+    '--public-url must be an https:// URL without credentials, query parameters, or hash fragments',
+  );
+  let baseDirUrl: string;
+  let canonicalUrl: string;
+  if (/\/index\.html?$/i.test(parsed.pathname)) {
+    canonicalUrl = parsed.toString();
+    baseDirUrl = new URL('./', parsed).toString();
+  } else {
+    if (!parsed.pathname.endsWith('/')) parsed.pathname += '/';
+    baseDirUrl = parsed.toString();
+    canonicalUrl = baseDirUrl;
+  }
+  return {
+    canonicalUrl,
+    baseDirUrl,
+    posterUrl: new URL('poster.jpg', baseDirUrl).toString(),
+  };
+}
+
+function computePosterViewport(viewport: Viewport): Viewport {
+  const maxDim = 1280;
+  const scale = Math.min(1, maxDim / Math.max(viewport.width, viewport.height));
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+  return {
+    width: even(viewport.width * scale),
+    height: even(viewport.height * scale),
+  };
+}
+
+function extractHtmlDocumentTitle(html: string): string | undefined {
+  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+  if (!match) return undefined;
+  const decoded = match[1]
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .replace(/\s+-\s+Slidev$/i, '')
+    .trim();
+  return decoded || undefined;
+}
+
+const MAX_POSTER_BYTES = 280_000;
+
+function resolveOpeningDeckSlideState(bundle: PlayerBundle): { slideIndex: number; click: number } {
+  const slides = bundle.deck?.slides ?? [];
+  const slideIndexById = new Map(slides.map(slide => [slide.id, slide.index]));
+  const parseSlideIndex = (slideId: string | undefined, fallback: number): number => {
+    if (!slideId) return fallback;
+    const mapped = slideIndexById.get(slideId);
+    if (mapped !== undefined) return mapped;
+    const numeric = Number(slideId.replace(/^slide-/, ''));
+    return Number.isInteger(numeric) && numeric >= 1 ? numeric : fallback;
+  };
+  const openingDeckScene = bundle.scenes.find(
+    (scene): scene is Extract<PlayerBundleScene, { kind: 'html-deck' }> => scene.kind === 'html-deck',
+  );
+  const targetMs = openingDeckScene?.start_ms ?? 0;
+  let slideIndex = parseSlideIndex(openingDeckScene?.slide, slides[0]?.index ?? 1);
+  let click = 0;
+  for (const item of bundle.schedule.actions) {
+    if (item.start_ms > targetMs) break;
+    if (item.action.type === 'slide') {
+      slideIndex = parseSlideIndex(item.action.target, slideIndex);
+      click = 0;
+    } else if (item.action.type === 'reveal') {
+      click = item.action.click;
+    }
+  }
+  return { slideIndex, click };
+}
+
+async function encodePosterWithinLimit(
+  sourceCanvas: Canvas,
+  initialViewport: Viewport,
+  maxBytes = MAX_POSTER_BYTES,
+): Promise<{ jpeg: Buffer; viewport: Viewport }> {
+  for (const quality of [82, 68, 56, 44, 34]) {
+    const jpeg = await sourceCanvas.encode('jpeg', quality);
+    if (jpeg.byteLength < maxBytes) {
+      return { jpeg, viewport: initialViewport };
+    }
+  }
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+  let currentViewport = initialViewport;
+  let bestJpeg = await sourceCanvas.encode('jpeg', 34);
+  for (let step = 0; step < 8; step++) {
+    const nextViewport: Viewport = {
+      width: even(currentViewport.width * 0.8),
+      height: even(currentViewport.height * 0.8),
+    };
+    if (nextViewport.width === currentViewport.width && nextViewport.height === currentViewport.height) break;
+    currentViewport = nextViewport;
+    const scaled = createCanvas(currentViewport.width, currentViewport.height);
+    const scaledCtx = scaled.getContext('2d');
+    scaledCtx.drawImage(sourceCanvas, 0, 0, currentViewport.width, currentViewport.height);
+    for (const quality of [72, 56, 42, 30]) {
+      bestJpeg = await scaled.encode('jpeg', quality);
+      if (bestJpeg.byteLength < maxBytes) {
+        return { jpeg: bestJpeg, viewport: currentViewport };
+      }
+    }
+  }
+  requireCondition(bestJpeg.byteLength < maxBytes, 'POSTER_SIZE', `Generated poster exceeds ${maxBytes} bytes`);
+  return { jpeg: bestJpeg, viewport: currentViewport };
+}
+
+function extractVideoPosterPng(videoPath: string, seekSec: number, workDir: string): string | undefined {
+  let ffmpegPath: string;
+  try {
+    ffmpegPath = executable('ffmpeg');
+  } catch {
+    return undefined;
+  }
+  const pngOut = join(workDir, 'poster-frame.png');
+  try {
+    execFileSync(
+      ffmpegPath,
+      ['-y', '-ss', seekSec.toFixed(3), '-i', videoPath, '-frames:v', '1', pngOut],
+      { stdio: 'ignore' },
+    );
+    return existsSync(pngOut) ? pngOut : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function renderWebBundlePoster(params: {
+  bundle: PlayerBundle;
+  bundleDir: string;
+  stageDir: string;
+  workDir: string;
+  deckAdapter?: PresentationAdapter;
+  sourceVideo?: string;
+  socialTitle: string;
+  socialDescription: string;
+}): Promise<Viewport> {
+  const posterViewport = computePosterViewport(params.bundle.viewport);
+  const canvas = createCanvas(posterViewport.width, posterViewport.height);
+  const ctx = canvas.getContext('2d');
+  const firstScene = params.bundle.scenes[0];
+  let painted = false;
+
+  const drawFittedSource = async (src: string | Buffer, background = '#0b0f19'): Promise<boolean> => {
+    try {
+      const img = await loadImage(src);
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, posterViewport.width, posterViewport.height);
+      const scale = Math.min(posterViewport.width / img.width, posterViewport.height / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (posterViewport.width - drawW) / 2;
+      const dy = (posterViewport.height - drawH) / 2;
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (params.sourceVideo && existsSync(params.sourceVideo)) {
+    const firstEndSec = ((firstScene?.end_ms ?? params.bundle.duration_ms) / 1000) * 0.5;
+    const seekSec = Math.max(0, Math.min(1.5, firstEndSec));
+    const extracted = extractVideoPosterPng(params.sourceVideo, seekSec, params.workDir);
+    if (extracted) painted = await drawFittedSource(extracted);
+  }
+
+  if (!painted && firstScene?.kind === 'webapp-keyframes') {
+    try {
+      const flowManifest = await json<KeyframeFlowManifest>(join(params.bundleDir, firstScene.manifest));
+      const firstFrame = flowManifest.frames?.[0]?.src;
+      if (firstFrame) painted = await drawFittedSource(join(params.bundleDir, firstFrame));
+    } catch {}
+  }
+
+  if (!painted && firstScene?.kind === 'diagram') {
+    const bg = firstScene.theme === 'dark' ? '#0b0f19' : '#ffffff';
+    painted = await drawFittedSource(join(params.bundleDir, firstScene.svg), bg);
+  }
+
+  const loadBundleBrandingLogo = async () => {
+    if (!params.bundle.branding?.logo) return undefined;
+    try {
+      return await loadOverlayImage({ id: 'branding.logo', src: join(params.bundleDir, params.bundle.branding.logo) });
+    } catch {
+      return undefined;
+    }
+  };
+
+  if (!painted && firstScene?.kind === 'media') {
+    const mediaPath = join(params.bundleDir, firstScene.src);
+    const playItem = params.bundle.schedule.actions.find(
+      item => item.scene === firstScene.id && item.action.type === 'play',
+    );
+    const playAction = playItem && playItem.action.type === 'play' ? playItem.action : undefined;
+    const trimStartMs = playAction?.trim_start_ms ?? 0;
+    const rate = playAction?.rate ?? 1;
+    const clipSpanMs = playItem
+      ? Math.max(0, playItem.end_ms - playItem.start_ms)
+      : Math.max(0, firstScene.end_ms - firstScene.start_ms);
+    const offsetMs = Math.min(1000, clipSpanMs * 0.25);
+    let sourceMs = trimStartMs + offsetMs * rate;
+    if (playAction?.trim_end_ms !== undefined) {
+      sourceMs = Math.min(sourceMs, Math.max(trimStartMs, playAction.trim_end_ms - 1));
+    }
+    const seekSec = Math.max(0, sourceMs / 1000);
+    const extracted = extractVideoPosterPng(mediaPath, seekSec, params.workDir);
+    if (extracted) painted = await drawFittedSource(extracted);
+  }
+
+  if (!painted && firstScene?.kind === 'card') {
+    await ensureStampFonts();
+    const cardLogo = await loadBundleBrandingLogo();
+    paintCard(ctx, posterViewport, firstScene.card, params.bundle.branding, cardLogo, measureStampText);
+    painted = true;
+  }
+
+  if (!painted && params.deckAdapter?.capturePoster && existsSync(join(params.stageDir, 'deck', 'index.html'))) {
+    const { slideIndex, click } = resolveOpeningDeckSlideState(params.bundle);
+    const pngBuffer = await params.deckAdapter.capturePoster({
+      deckDir: join(params.stageDir, 'deck'),
+      slideIndex,
+      click,
+      viewport: params.bundle.viewport,
+    });
+    if (pngBuffer) painted = await drawFittedSource(pngBuffer);
+  }
+
+  if (!painted) {
+    await ensureStampFonts();
+    const cardLogo = await loadBundleBrandingLogo();
+    const fallbackCard: CardSpec = {
+      layout: 'title',
+      badge: 'SlideVideo',
+      title: params.socialTitle,
+      subtitle: params.socialDescription,
+      background: '#0e151d',
+      accent: '#d8ff69',
+      text: '#f8fafc',
+    };
+    paintCard(ctx, posterViewport, fallbackCard, params.bundle.branding, cardLogo, measureStampText);
+  }
+
+  const encoded = await encodePosterWithinLimit(canvas, posterViewport);
+  await writeFile(join(params.stageDir, 'poster.jpg'), encoded.jpeg);
+  return encoded.viewport;
+}
 
 function safeFileSegment(id: string): string {
   return id.replace(/[^A-Za-z0-9._-]/g, '_');
@@ -440,6 +719,7 @@ async function runSlidevStaticBuild(entry: string, outDir: string): Promise<void
 export async function buildWebBundle(options: WebBundleOptions): Promise<WebBundleResult> {
   const source = resolve(options.storyboard);
   const viewport = options.viewport ?? defaultViewport;
+  const normalizedPublicUrl = options.publicUrl !== undefined ? normalizePublicBundleUrl(options.publicUrl) : undefined;
   options.progress?.('Validating storyboard for static web build');
   const story = await loadStoryboard(source);
 
@@ -1032,8 +1312,40 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       ...(fontsManifest ? { fonts: fontsManifest } : {}),
     };
 
-    const pageTitle = presentationTitles(bundle).page;
-    const html = buildFlowWebPlayerHtml(pageTitle, viewport, { offline: options.offline || Boolean(story.soundtrack) });
+    let deckTitle: string | undefined;
+    const compiledDeckIndex = join(stageDir, 'deck', 'index.html');
+    if (existsSync(compiledDeckIndex)) {
+      try {
+        deckTitle = extractHtmlDocumentTitle(await readFile(compiledDeckIndex, 'utf8'));
+      } catch {}
+    }
+    const social = presentationSocialMeta(bundle, { deckTitle });
+    options.progress?.('Rendering social preview poster');
+    const posterViewport = await renderWebBundlePoster({
+      bundle,
+      bundleDir,
+      stageDir,
+      workDir,
+      deckAdapter,
+      sourceVideo: options.sourceVideo,
+      socialTitle: social.label,
+      socialDescription: social.description,
+    });
+    await writeFile(
+      join(stageDir, 'runtime', 'init.js'),
+      `if (new URLSearchParams(location.search).get('background') === 'transparent') document.documentElement.classList.add('sv-transparent');\n`,
+      'utf8',
+    );
+    const html = buildFlowWebPlayerHtml(social.page, viewport, {
+      offline: options.offline || Boolean(story.soundtrack),
+      ogTitle: social.label,
+      description: social.description,
+      canonicalUrl: normalizedPublicUrl?.canonicalUrl,
+      posterUrl: normalizedPublicUrl?.posterUrl ?? './poster.jpg',
+      posterWidth: posterViewport.width,
+      posterHeight: posterViewport.height,
+      initScriptUrl: './runtime/init.js',
+    });
     await writeFile(join(stageDir, 'index.html'), html, 'utf8');
     await writeFile(join(stageDir, '404.html'), html, 'utf8');
     await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
@@ -1090,8 +1402,10 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       output_dir: outputDir,
       bundle: join(outputDir, 'slidevideo', 'bundle.json'),
       index: join(outputDir, 'index.html'),
+      poster: join(outputDir, 'poster.jpg'),
       embed_script: join(outputDir, 'embed.js'),
-      embed: buildEmbedSnippets(viewport),
+      embed: buildEmbedSnippets(viewport, normalizedPublicUrl?.baseDirUrl),
+      ...(normalizedPublicUrl ? { public_url: normalizedPublicUrl.canonicalUrl } : {}),
       duration_ms: bundle.duration_ms,
       scenes: bundle.scenes.length,
       flows: flowManifests.size,

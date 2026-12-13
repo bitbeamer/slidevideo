@@ -134,4 +134,16 @@ annotations:
  assert.equal(exported.code,0,`${JSON.stringify(exported.result)}\n${exported.stderr}`);
  const bundle=await load(exported.result.bundle);
  assert.equal(bundle.scenes[0].kind,'card');assert.equal(bundle.scenes[0].title,'Opening');assert.equal(bundle.branding.logo,'branding/logo.svg');assert.equal(bundle.fonts,'fonts/manifest.json');
+
+ const {SlidevAdapter}=await import('../../../../dist/adapters/slidev.js');
+ const {loadImage,createCanvas}=await import('@napi-rs/canvas');
+ const posterDeck=join(dir,'slidev-poster-deck');await mkdir(posterDeck,{recursive:true});
+ await writeFile(join(posterDeck,'index.html'),`<!doctype html><html><body style="margin:0"><script>function paint(){const h=location.hash||'#/1';document.body.style.background=h.startsWith('#/2')?'rgb(0,200,80)':'rgb(220,20,20)';}window.addEventListener('hashchange',paint);paint();</script></body></html>`,'utf8');
+ const posterPng=await new SlidevAdapter().capturePoster({deckDir:posterDeck,slideIndex:2,click:1,viewport:{width:320,height:180}});
+ assert.ok(posterPng,'SlidevAdapter.capturePoster returned empty buffer');
+ const posterImg=await loadImage(posterPng);
+ assert.equal(posterImg.width,320);assert.equal(posterImg.height,180);
+ const pc=createCanvas(320,180);const pctx=pc.getContext('2d');pctx.drawImage(posterImg,0,0);
+ const px=pctx.getImageData(160,90,1,1).data;
+ assert.ok(px[1]>150&&px[0]<50,`expected green slide #2 pixel, got rgb(${px[0]},${px[1]},${px[2]})`);
 });

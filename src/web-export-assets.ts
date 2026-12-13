@@ -31,11 +31,12 @@ export function resolveScopedBundleUrl(rel: string, base: string): string {
   return resolved.toString();
 }
 
-export function buildEmbedSnippets(viewport: Viewport): WebExportEmbedSnippets {
+export function buildEmbedSnippets(viewport: Viewport, publicBaseDirUrl?: string): WebExportEmbedSnippets {
   const ratio = `${viewport.width} / ${viewport.height}`;
+  const base = publicBaseDirUrl ? (publicBaseDirUrl.endsWith('/') ? publicBaseDirUrl : `${publicBaseDirUrl}/`) : './';
   const iframe = [
     `<iframe`,
-    `  src="./index.html?embed=1"`,
+    `  src="${base}index.html?embed=1"`,
     `  title="SlideVideo interactive presentation"`,
     `  style="width:100%;aspect-ratio:${ratio};border:0;border-radius:12px;overflow:hidden;"`,
     `  allow="autoplay; fullscreen; clipboard-write"`,
@@ -44,8 +45,8 @@ export function buildEmbedSnippets(viewport: Viewport): WebExportEmbedSnippets {
     `></iframe>`,
   ].join('\n');
   const web_component = [
-    `<script type="module" src="./embed.js"></script>`,
-    `<slidevideo-player src="./index.html" aspect-ratio="${ratio}"></slidevideo-player>`,
+    `<script type="module" src="${base}embed.js"></script>`,
+    `<slidevideo-player src="${base}index.html" aspect-ratio="${ratio}"></slidevideo-player>`,
   ].join('\n');
   return { iframe, web_component };
 }
@@ -244,18 +245,43 @@ export { SlideVideoPlayerElement };
 
 export type WebPlayerHtmlOptions = {
   offline?: boolean;
+  ogTitle?: string;
+  description?: string;
+  canonicalUrl?: string;
+  posterUrl?: string;
+  posterWidth?: number;
+  posterHeight?: number;
+  bundleUrl?: string;
+  playerScriptUrl?: string;
+  initScriptUrl?: string;
 };
 
-export function buildFlowWebPlayerHtml(title: string, viewport: Viewport, options?: WebPlayerHtmlOptions): string {
-  const escapedTitle = title
+function escapeHtmlAttr(value: string): string {
+  return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+export function buildFlowWebPlayerHtml(title: string, viewport: Viewport, options?: WebPlayerHtmlOptions): string {
+  const escapedTitle = escapeHtmlAttr(title);
+  const ogTitle = escapeHtmlAttr(options?.ogTitle?.trim() || title);
+  const description = options?.description?.trim() ? escapeHtmlAttr(options.description.trim()) : '';
+  const canonicalUrl = options?.canonicalUrl?.trim() ? escapeHtmlAttr(options.canonicalUrl.trim()) : '';
+  const posterUrl = options?.posterUrl?.trim() ? escapeHtmlAttr(options.posterUrl.trim()) : '';
+  const posterWidth = options?.posterWidth ?? viewport.width;
+  const posterHeight = options?.posterHeight ?? viewport.height;
   const ratio = `${viewport.width} / ${viewport.height}`;
-  const loaderScript = options?.offline
-    ? `<script type="module" src="./player.js"></script>`
-    : `<script type="module">
+  const bundleAttr = options?.bundleUrl?.trim() ? ` data-bundle="${escapeHtmlAttr(options.bundleUrl.trim())}"` : '';
+  const initScript = options?.initScriptUrl?.trim()
+    ? `<script src="${escapeHtmlAttr(options.initScriptUrl.trim())}"></script>`
+    : `<script>if (new URLSearchParams(location.search).get('background') === 'transparent') document.documentElement.classList.add('sv-transparent');</script>`;
+  const loaderScript = options?.playerScriptUrl?.trim()
+    ? `<script type="module" src="${escapeHtmlAttr(options.playerScriptUrl.trim())}"></script>`
+    : options?.offline
+      ? `<script type="module" src="./player.js"></script>`
+      : `<script type="module">
 const mode = new URLSearchParams(location.search).get('player');
 const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === '[::1]';
 if (mode === 'local' || (isLocalHost && mode !== 'live')) {
@@ -264,13 +290,32 @@ if (mode === 'local' || (isLocalHost && mode !== 'live')) {
   await import('https://slidevideo.dev/player/v1/player.js').catch(() => import('./player.js'));
 }
 </script>`;
+  const socialTags = [
+    description ? `<meta name="description" content="${description}">` : '',
+    canonicalUrl ? `<link rel="canonical" href="${canonicalUrl}">` : '',
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="SlideVideo">`,
+    `<meta property="og:title" content="${ogTitle}">`,
+    description ? `<meta property="og:description" content="${description}">` : '',
+    canonicalUrl ? `<meta property="og:url" content="${canonicalUrl}">` : '',
+    posterUrl ? `<meta property="og:image" content="${posterUrl}">` : '',
+    posterUrl ? `<meta property="og:image:type" content="image/jpeg">` : '',
+    posterUrl ? `<meta property="og:image:width" content="${posterWidth}">` : '',
+    posterUrl ? `<meta property="og:image:height" content="${posterHeight}">` : '',
+    posterUrl ? `<meta property="og:image:alt" content="${ogTitle}">` : '',
+    `<meta name="twitter:card" content="${posterUrl ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${ogTitle}">`,
+    description ? `<meta name="twitter:description" content="${description}">` : '',
+    posterUrl ? `<meta name="twitter:image" content="${posterUrl}">` : '',
+  ].filter(Boolean).join('\n');
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapedTitle}</title>
-<script>if (new URLSearchParams(location.search).get('background') === 'transparent') document.documentElement.classList.add('sv-transparent');</script>
+${socialTags}
+${initScript}
 <style>
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; color: #f8fafc; color-scheme: dark; }
 html.sv-transparent, .sv-transparent body { background: transparent; color-scheme: normal; }
@@ -278,7 +323,7 @@ html.sv-transparent, .sv-transparent body { background: transparent; color-schem
 </style>
 </head>
 <body>
-<div id="slidevideo-root" data-aspect="${ratio}"></div>
+<div id="slidevideo-root" data-aspect="${ratio}"${bundleAttr}></div>
 ${loaderScript}
 </body>
 </html>
@@ -426,12 +471,17 @@ if (controlsHidden) {
 }
 function resolveBundleEndpoints(rawTargetUrl) {
   if (!rawTargetUrl || !rawTargetUrl.trim()) {
-    const bUrl = new URL('./slidevideo/bundle.json', location.href);
+    const configured = document.getElementById('slidevideo-root')?.dataset?.bundle?.trim() || './slidevideo/bundle.json';
+    const bUrl = new URL(configured, location.href);
+    const bDir = new URL('./', bUrl);
+    const rBase = /\\/slidevideo\\/$/i.test(bDir.pathname)
+      ? new URL('../', bDir).toString()
+      : bDir.toString();
     return {
-      rootBase: new URL('./', location.href).toString(),
+      rootBase: rBase,
       bundleUrl: bUrl,
-      bundleBase: new URL('./', bUrl).toString(),
-      externalHost: '',
+      bundleBase: bDir.toString(),
+      externalHost: bUrl.origin !== location.origin ? bUrl.host : '',
     };
   }
   let parsed;

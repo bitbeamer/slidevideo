@@ -78,7 +78,7 @@ Add [a local soundtrack or generated score](skills/slidevideo/references/storybo
 
 Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
 
-Deployed web bundles without music load player updates from `slidevideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player.
+Deployed web bundles without music load player updates from `slidevideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player, and `--public-url <https://...>` when deploying to a public URL so `index.html` emits absolute OpenGraph and Twitter Card URLs alongside the generated `poster.jpg` thumbnail for WhatsApp, Slack, and social link previews.
 
 Build a web bundle alone or alongside an MP4, then play it locally or from a deployed HTTPS URL.
 
