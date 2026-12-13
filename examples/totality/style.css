@@ -1,0 +1,84 @@
+.film .photosphere { background: #f9ac36 url("/disc.png") center / 453.33% auto no-repeat; }
+@font-face {
+  font-family: Instrument;
+  src: url('/instrument-serif-latin-2.woff2');
+}
+@font-face {
+  font-family: Jakarta;
+  src: url('/plus-jakarta-sans-latin-6.woff2');
+}
+.slidev-layout { padding: 0 !important; background:#02050a !important }
+.film {
+  position:absolute; inset:0; overflow:hidden; isolation:isolate;
+  color:#fff9ed; font: 500 18px/1.35 Jakarta,sans-serif;
+  background: #02050a url('/sky.png') center / cover;
+}
+.film::before {
+  content: ''; position:absolute; inset:0; z-index:-1;
+  background:radial-gradient(ellipse at 42% 42%,#23446640,transparent 70%),
+    linear-gradient(#02050a2b 60%,#02050aaf);
+}
+.film .title { position:absolute; top:19%; left:8% }
+.film h1,.film h2,.film .serif {
+  font-family:Instrument,serif; font-weight:400; letter-spacing:-.03em;
+  color:#fff9ed; padding:0; margin:0; line-height:1.04;
+}
+.film h1 { font-size:128px; margin-left:-3px }
+.film small {
+  font:600 11px/1.5 Jakarta,sans-serif; text-transform:uppercase;
+  letter-spacing:.25em; color:#f5c487;
+}
+.film.intro { background: #051226 url('/dawn.jpg') center / cover }
+.intro::before { background:linear-gradient(90deg, #02091b52, transparent 65%) }
+.film .lunar { background:#03060a url('/moon.png') 9.86% 50% / 453.33% auto no-repeat }
+.film .planet {
+  position:absolute; border-radius:50%;
+  background: url('/earth.png') center / 105.5% no-repeat;
+  box-shadow: -3px -1px 14px #76ccff50, -9px -2px 48px #5588e029;
+}
+.film .planet::after {
+  content:""; position:absolute; inset:0; border-radius:inherit;
+  box-shadow:inset 4px 1px 9px #8ad4ff69;
+}
+.end .brand {
+  position:absolute; top:77px; width:100%; display:flex; align-items:center;
+  justify-content:center; font-weight:800; letter-spacing:-.06em; gap:.22em; font-size:88px;
+}
+.end .brand img { width:1.04em; height:1.04em }
+.end .address { position:absolute; top:202px; width:100%; text-align:center; font-size:21px }
+.end .address a { color:#d8ff69; text-decoration:none; border:0 }
+
+/* The diagram and the laser share a 1000 × 562.5 canvas. */
+.alignment svg,.path svg { position:absolute; inset:0; width:100% }
+.alignment small { position:absolute; top:42px; right:60px }
+.alignment .photosphere {
+  position:absolute; width:380px; height:380px; border-radius:50%; left:-194px; top:52px;
+  box-shadow:0 0 22px #ffcd80,0 0 88px #f0963d91,0 0 184px #f872283b;
+}
+.alignment .planet { width:288px; height:288px; left:683px; top:98px }
+.alignment .lunar {
+  position:absolute; width:140px; height:140px; left:382px; top:172px;
+  border-radius:50%; box-shadow:inset 4px 0 5px -2px #ffc87e, -7px 0 25px #ffb95a22;
+}
+.alignment .legend {
+  position:absolute; inset:404px 0 auto; display:grid;
+  grid-template-columns: 196px 512px 238px; justify-items:center; font-size:32px;
+}
+.alignment .shadow,.path .outside { transition:opacity .55s ease }
+.alignment .legend,.alignment small { transition:opacity .3s ease }
+.path .planet { width:562px; height:562px; left:-18px; top:-25px }
+.path .inside,.path .partial,.path .crescent,.path .scale { position:absolute }
+.path .inside { left:619px; top:86px }
+.path .inside .serif { font-size:56px; margin-top:6px }
+.path .outside { position:absolute; inset:0 }
+.path .partial { left:745px; top:284px }
+.path .partial .serif { font-size:39px; margin-top:5px }
+.path .crescent {
+  left:609px; top:263px; width:112px; height:112px;
+  border-radius:50%; box-shadow:0 0 26px #ffad5244;
+}
+.path .crescent .lunar {
+  position:absolute; inset:-5px 16px 3px -18px; border-radius:50%;
+  box-shadow:inset 0 0 30px #03060a;
+}
+.path .scale { bottom:14px; right:30px; color:#b7c8db; font-size:9px }
