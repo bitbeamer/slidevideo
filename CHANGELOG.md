@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.0
+
 - Add local or generated music to MP4 and interactive exports, with separate music controls in the web player.
 - Keep slides aligned with narration when a recording skips frames near the opening trim.
 
