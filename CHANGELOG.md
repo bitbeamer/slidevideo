@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Get specific errors for unsupported soundtrack presets, accent sounds and preset options before rendering.
+
 ## 1.1.0
 
 - Add local or generated music to MP4 and interactive exports, with separate music controls in the web player.
