@@ -572,6 +572,9 @@ let mediaGainNode = null;
 let activeMediaAction = '';
 let activeDeckSrc = '';
 let lastDeckStepKey = '';
+let appliedDeckStepKey = '';
+let initialDeckSynced = false;
+let initialDeckRevealTimer = 0;
 let pendingDeckSeek = false;
 let deckFrameLoaded = false;
 let hasInteracted = false;
@@ -1050,10 +1053,20 @@ function loadDeck(deckUrl) {
   activeDeckSrc = deckUrl;
   deckFrameLoaded = false;
   lastDeckStepKey = '';
+  appliedDeckStepKey = '';
+  initialDeckSynced = false;
+  clearTimeout(initialDeckRevealTimer);
   lastDeckMediaSignature = '';
   invalidateRemoteDeckGeometry();
   deckFrame.onload = () => {
     deckFrameLoaded = true;
+    clearTimeout(initialDeckRevealTimer);
+    initialDeckRevealTimer = window.setTimeout(() => {
+      if (!initialDeckSynced) {
+        initialDeckSynced = true;
+        if (bundle) render();
+      }
+    }, 600);
     // A prefetched deck stays paused until its first scene becomes visible.
     if (activeSceneAt(engine.elapsedMs)?.kind !== 'html-deck') return;
     pendingDeckSeek = engine.elapsedMs > 0;
@@ -1407,11 +1420,15 @@ function render() {
       postState(true);
       return;
     }
-    deckFrame.style.visibility = 'visible';
     loadDeck(deckUrl);
+    const st = deckStateAt(engine.elapsedMs);
+    const key = \`\${st.index}:\${st.click}\`;
+    if (key === '1:0' && deckFrameLoaded) {
+      initialDeckSynced = true;
+      clearTimeout(initialDeckRevealTimer);
+    }
+    deckFrame.style.visibility = initialDeckSynced ? 'visible' : 'hidden';
     if (deckFrameLoaded) {
-      const st = deckStateAt(engine.elapsedMs);
-      const key = \`\${st.index}:\${st.click}\`;
       if (key !== lastDeckStepKey || pendingDeckSeek) {
         const isSeek = pendingDeckSeek;
         const isPlaying = Boolean(engine.status === 'playing' && !engine.bufferingAudio && !engine.held);
@@ -1673,6 +1690,24 @@ window.addEventListener('message', event => {
     return;
   }
   if (data.type === 'slidevideo-html-deck-step-applied' && event.source === deckFrame.contentWindow) {
+    const appliedIdx = Number(data.index);
+    const appliedClk = Number(data.click);
+    if (Number.isFinite(appliedIdx) && Number.isFinite(appliedClk)) {
+      appliedDeckStepKey = \`\${appliedIdx}:\${appliedClk}\`;
+      if (bundle) {
+        const st = deckStateAt(engine.elapsedMs);
+        const desiredKey = \`\${st.index}:\${st.click}\`;
+        if (appliedDeckStepKey === desiredKey) {
+          initialDeckSynced = true;
+          clearTimeout(initialDeckRevealTimer);
+        } else {
+          // A deck SPA (such as Slidev) can finish mounting its step listener after
+          // deckFrame.onload and emit its initial 1:0 step; re-dispatch the target step.
+          lastDeckStepKey = '';
+          pendingDeckSeek = true;
+        }
+      }
+    }
     invalidateRemoteDeckGeometry();
     if (bundle) {
       const sc = activeSceneAt(engine.elapsedMs);

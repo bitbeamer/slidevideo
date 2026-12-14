@@ -10,7 +10,7 @@ function createThumbnail(host: HTMLElement) {
   let frame: HTMLIFrameElement | undefined;
   let next: Extract<Thumbnail, { url: string }> | undefined;
   let ready = false;
-  let firstStep = true;
+  let retriedKey = '';
   const scale = () => {
     if (frame && next) frame.style.transform = `scale(${host.clientWidth / next.width})`;
   };
@@ -32,9 +32,14 @@ function createThumbnail(host: HTMLElement) {
     }
     if (data?.type === 'slidevideo-html-deck-step-applied') {
       // A deck may finish mounting its step listener after the iframe load event.
-      if (data.index === next.message.index && data.click === next.message.click) host.hidden = false;
-      else if (firstStep) send();
-      firstStep = false;
+      const targetKey = `${next.message.index}:${next.message.click}`;
+      if (data.index === next.message.index && data.click === next.message.click) {
+        retriedKey = '';
+        host.hidden = false;
+      } else if (retriedKey !== targetKey) {
+        retriedKey = targetKey;
+        send();
+      }
     }
   };
   window.addEventListener('message', receive);
@@ -59,9 +64,9 @@ function createThumbnail(host: HTMLElement) {
         return;
       }
       next = source;
+      retriedKey = '';
       if (frame?.src === source.url) return send();
       ready = false;
-      firstStep = true;
       frame = document.createElement('iframe');
       frame.tabIndex = -1;
       frame.inert = true;

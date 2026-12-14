@@ -223,6 +223,7 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
     assert.match(playerJs, /elapsedSinceVisualMs/);
     assert.match(playerJs, /measureHtmlDeckRequests/);
     assert.match(playerJs, /function invalidateRemoteDeckGeometry/);
+    assert.match(playerJs, /appliedDeckStepKey === desiredKey/);
     assert.match(playerJs, /function prefetchAround/);
     assert.match(playerJs, /function mediaPlayAt/);
     assert.doesNotMatch(playerJs, /\bactiveFrameAt\b/);
