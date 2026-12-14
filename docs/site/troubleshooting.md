@@ -22,4 +22,4 @@ Omit `--run` to create a fresh directory after changing inputs. To continue an i
 
 ## A published player loads without slides
 
-Open the hosted bundle directly. Verify that the full directory was uploaded, including `slidevideo/bundle.json` and deck assets. If only the external launcher fails, check [cross-origin access and framing](./web.md#embed-the-player).
+Open the hosted `index.html` directly. Check that `webvideo.json` loads from the same directory and that the upload includes `assets/`, `runtime/` and `deck/` for videos with slides. If only the embed or external launcher fails, check [cross-origin access and framing](./web.md#embed-the-player).
