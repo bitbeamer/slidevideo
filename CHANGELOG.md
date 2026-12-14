@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0
+
 - Build interactive web videos by default and choose MP4 resolution independently of the storyboard layout.
 - Start from a diagram, a web flow, a URL or a title card with `slidevideo init`.
 - Keep exported page titles and social previews free of player branding.
