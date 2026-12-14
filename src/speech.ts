@@ -4,7 +4,7 @@ import { extname, join, resolve, dirname } from 'node:path';
 import { alignSpeech } from './alignment.js';
 import { Ajv } from 'ajv';
 import type { SpeechManifest, Storyboard, Narration, Voice, TtsAdapter, SpeechAsset, ProgressReporter } from './contracts.js';
-import { digest, json, saveJson, probe, hashFile, executionScope, executionSignal, audioDuration } from './media.js';
+import { digest, json, saveJson, hashFile, executionScope, executionSignal, audioDuration } from './media.js';
 import { requireCondition, ProductionError } from './errors.js';
 import { requireProviderAllowed } from './executables.js';
 const speechSchema = JSON.parse(await readFile(new URL('../schemas/speech.v1.json', import.meta.url), 'utf8'));
@@ -171,9 +171,8 @@ export async function checkSpeech(asset: SpeechAsset, verified?: VerifiedSpeech)
   if (knownDuration !== undefined) {
     requireCondition(Math.abs(knownDuration - asset.duration_ms) < 1, 'SPEECH_DURATION', `Speech duration mismatch: ${asset.id}`);
   } else {
-    const properties = await probe(asset.audio);
     const durationMs = await audioDuration(asset.audio);
-    requireCondition(properties.has_audio && properties.duration_ms > 0 && Math.abs(durationMs - asset.duration_ms) < 1, 'SPEECH_DURATION', `Speech duration mismatch: ${asset.id}`);
+    requireCondition(durationMs > 0 && Math.abs(durationMs - asset.duration_ms) < 1, 'SPEECH_DURATION', `Speech duration mismatch: ${asset.id}`);
     verified?.set(hash, durationMs);
   }
   checkAlignment(asset);

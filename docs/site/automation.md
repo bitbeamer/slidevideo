@@ -20,9 +20,9 @@ Use a runner with the CLI, browser, media tools, project dependencies and select
 
 ```sh
 set -eu
-slidevideo setup --manual --json
+slidevideo setup --mp4 --manual --json
 slidevideo validate --storyboard slidevideo.yaml --json
-slidevideo build --storyboard slidevideo.yaml --run runs/ci --json
+slidevideo build --mp4 --storyboard slidevideo.yaml --run runs/ci --json
 ```
 
 Start each job with a fresh run directory. Keep progress on stderr and read the JSON result on stdout. Stop on nonzero exit. Check for `status: completed` and retain the MP4 and captions as job artifacts. Treat cached speech as private project data.

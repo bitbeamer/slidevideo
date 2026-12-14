@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { createCanvas } from '@napi-rs/canvas';
-import type { AnnotationGeometry, Rectangle, Schedule, VideoOutput, VisualArtifact } from './contracts.js';
+import type { AnnotationGeometry, Rectangle, Schedule, VideoOutput, Viewport, VisualArtifact } from './contracts.js';
+import { brandingForScene, computeStageLayout, remapGeometryForStage } from './branding-paint.js';
 import { ensureStampFonts, measureStampText } from './stamp-fonts.js';
 import { balancedSum, execute, executionSignal, ffmpegFilterScriptFlags, hashFile, saveJson } from './media.js';
 import { executable } from './executables.js';
@@ -401,7 +402,7 @@ function measureRegion(
   };
 }
 
-export function annotationApplications(video: VideoOutput, schedule: Schedule, visual: VisualArtifact, audioOrigin: number): AppliedAnnotation[] {
+export function annotationApplications(video: VideoOutput, schedule: Schedule, visual: VisualArtifact, audioOrigin: number, viewBox: Viewport = video): AppliedAnnotation[] {
   const observations = visual.annotation_geometry ?? [];
   const cameras = schedule.camera ?? [];
   const sceneKindById = new Map((schedule.scenes ?? []).map(scene => [scene.id, scene.kind]));
@@ -445,11 +446,14 @@ export function annotationApplications(video: VideoOutput, schedule: Schedule, v
     const boundsOk = options?.allowOffscreen
       ? fragments.every(bounds => bounds.width > 0 && bounds.height > 0)
       : fragments.every(bounds => bounds.x >= -0.00001 && bounds.y >= -0.00001 && bounds.width > 0 && bounds.height > 0 && bounds.x + bounds.width <= 1.00001 && bounds.y + bounds.height <= 1.00001);
+    const kind = sceneKindById.get(owner.scene) ?? 'slide';
+    const raster = kind === 'media' || kind === 'card' || (kind === 'slide' && visual.provenance.adapter === 'powerpoint');
+    const source = raster ? video : viewBox;
     requireCondition(
-      viewport.width === visual.properties.width &&
-      viewport.height === visual.properties.height &&
-      viewport.width === video.width &&
-      viewport.height === video.height &&
+      video.width === visual.properties.width &&
+      video.height === visual.properties.height &&
+      viewport.width === source.width &&
+      viewport.height === source.height &&
       content.x >= -0.01 &&
       content.y >= -0.01 &&
       content.width > 0 &&
@@ -472,7 +476,8 @@ export function annotationApplications(video: VideoOutput, schedule: Schedule, v
         context,
       );
     }
-    return geometry;
+    const layout = computeStageLayout(video, brandingForScene(schedule.branding, owner.scene));
+    return remapGeometryForStage(geometry, video, layout.content);
   };
   const appliedCameras: AppliedCameraAnnotation[] = [];
   const prevSourceByVisit = new Map<string, Rectangle>();

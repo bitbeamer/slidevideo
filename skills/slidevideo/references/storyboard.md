@@ -29,7 +29,7 @@ IDs and slide targets use `^[a-zA-Z][a-zA-Z0-9_-]*$`. They start with an ASCII l
 | `overlays` | No | Frame-fixed image layers for the exported video. |
 | `branding` | No | Optional frame-fixed stage chrome (`logo`, `title`, `subtitle`, `mode: corner \| split \| header \| footer \| frame`, `position`, `accent`, `background`, `text`, `font`, `opacity`, `frame_radius`, `frame_padding`, `hide_in_scenes`). |
 
-Configure video dimensions and frame rate on the CLI with `--width`, `--height`, and `--fps`, defaulting to `1920` by `1080` at `30 fps`.
+Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio. Use `--fps` to change the frame rate.
 
 ## Voice fields and provider options
 

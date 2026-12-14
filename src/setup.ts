@@ -13,6 +13,8 @@ import { ffmpegInstaller, installChromium, installEdgeEnvironment, runInstaller 
 import { inspectSkillStatus, installSkill, type SkillReadiness } from './skill-install.js';
 
 type SetupOptions = ToolPaths & {
+  mp4?: boolean;
+  media?: boolean;
   presentation?: string;
   provider?: string;
   'voice-id'?: string;
@@ -165,8 +167,11 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
   const installed: ToolPaths = {};
   const installationErrors: string[] = [];
   const checks = async () => {
-    const shared: Check[] = supported ? await Promise.all([
+    const mp4 = options.mp4 || options.presentation === 'powerpoint';
+    const shared: Check[] = !supported ? [{ name: 'platform', ready: false, detail: 'Use Linux, macOS, or Windows.' }]
+      : !mp4 && !options.media ? [] : await Promise.all([
       checkTool('ffmpeg', async path => {
+        if (!mp4) return (await execute(path, ['-version'], 10000)).toString().split(/\r?\n/, 1)[0];
         const encoders = (await execute(path, ['-hide_banner', '-encoders'], 10000)).toString();
         if (!/^\s*V\S*\s+libx264\s/m.test(encoders)) throw new Error('FFmpeg needs the libx264 encoder');
         return (await execute(path, ['-version'], 10000)).toString().split(/\r?\n/, 1)[0];
@@ -176,7 +181,7 @@ export async function setup(options: SetupOptions, beforePrompts?: (report: Setu
         if (!version.startsWith('ffprobe version ')) throw new Error('Expected the ffprobe executable');
         return version;
       }, ffmpegInstructions),
-    ]) : [{ name: 'platform', ready: false, detail: 'Use Linux, macOS, or Windows.' }];
+    ]);
     const presentationReports: Partial<Record<Presentation, Readiness>> = {};
     const providerReports: Partial<Record<Provider, ProviderReadiness>> = {};
     const readiness = (checks: Check[]): Readiness => ({

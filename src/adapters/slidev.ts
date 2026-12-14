@@ -233,7 +233,7 @@ export class SlidevAdapter implements PresentationAdapter {
       await new Promise<void>(resolveClose => httpServer.close(() => resolveClose()));
     }
   }
-  private async start(deck: string, viewport: Viewport, mode?: ServerMode) {
+  private async start(deck: string, viewport: Viewport, mode?: ServerMode, deviceScaleFactor = 1) {
     const executablePath = executable('browser');
     const url = await this.startServer(deck, mode);
     executionSignal()?.throwIfAborted();
@@ -249,7 +249,7 @@ export class SlidevAdapter implements PresentationAdapter {
       executionSignal()?.throwIfAborted();
       throw new ProductionError('INTERRUPTED', 'Browser startup aborted', 5);
     }
-    this.page = await this.browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, acceptDownloads: false });
+    this.page = await this.browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor, acceptDownloads: false });
     this.page.setDefaultNavigationTimeout(120000);
     this.page.on('pageerror', error => { this.log += `\nBrowser error: ${error.message}`; });
     const inFlightRequests = new Set<unknown>();
@@ -594,7 +594,8 @@ export class SlidevAdapter implements PresentationAdapter {
     const captureConfig = join(this.stagingDirectory, 'capture.json');
     await writeFile(captureConfig, JSON.stringify({ file: this.rawCaptureFile, token: this.captureToken }), { mode: 0o600 });
     try {
-      const page = await this.start(story.deck!, production.output, { kind: 'capture', file: captureConfig });
+      const stage = production.viewBox ?? production.output;
+      const page = await this.start(story.deck!, stage, { kind: 'capture', file: captureConfig }, production.output.width / stage.width);
       const mediaHashes = Object.fromEntries(await Promise.all(story.media.map(async media => [media.id, await hashFile(media.src)])));
       await page.evaluate(({ schedule, mediaHashes }) => window.__slidevideo.prepare(schedule, mediaHashes), { schedule, mediaHashes });
       if (production.verify_timing) {

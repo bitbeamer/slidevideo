@@ -76,6 +76,10 @@ Reset, interruption, and completion clear owned collectors and effect state. Det
 
 ### Coordinates, fragments, and output scaling
 
+The storyboard `viewBox` defines the logical stage in CSS pixels and defaults to 1920 × 1080. Preview and WebVideo use this size as their `viewport`. Browser captures retain the observed `viewport` and `content` rectangle in CSS pixels even when `--width` and `--height` select a different MP4 resolution. The raster must preserve the stage aspect ratio. PowerPoint, card and media observations use output pixels.
+
+During MP4 assembly, `annotationApplications` validates each observation in its source space. `remapGeometryForStage` then scales and offsets the content rectangle into the output frame or its branded inset. For example, a 1920 × 1080 stage rendered at 1280 × 720 scales the content rectangle by 2/3 on both axes. Fragments stay normalized to that rectangle. Cameras and annotations share this mapping. The recorded observations remain unchanged.
+
 Current slide coordinates use a top-left origin. Normalized x and width scale with slide-content width, while y and height scale with slide-content height. Mapping uses the adapter's actual captured content rectangle, including letterboxing and native audience cropping. Shared code then maps to output pixels. Padding, stroke widths, radii, anchors, and path coordinates need declared units and explicit clipping rules.
 
 Frame-fixed placement is a different coordinate space. It maps through final output dimensions, not through the slide-content rectangle. A frame-fixed logo can occupy the center or any other supported position, including letterboxed areas. It stays fixed when the slide view zooms or pans. Exact authoring units and syntax remain open under #45.

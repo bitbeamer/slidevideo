@@ -443,6 +443,14 @@ const storyboard = object({
     limiter: {type: 'number', minimum: 0.0625, maximum: 1},
   }, []),
   version: {const: 1},
+  viewBox: {
+    description: 'Logical stage dimensions in CSS pixels. Their ratio defines the presentation aspect ratio independently of MP4 resolution.',
+    type: 'object', additionalProperties: false, required: ['width', 'height'],
+    properties: {
+      width: {type: 'integer', minimum: 640, maximum: 3840, multipleOf: 2},
+      height: {type: 'integer', minimum: 360, maximum: 2160, multipleOf: 2},
+    },
+  },
   deck: {type: 'string', minLength: 1},
   voice: ref('Voice'),
   branding: ref('Branding'),

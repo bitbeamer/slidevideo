@@ -25,7 +25,7 @@ test('CLI build --format/--web option validation and removal of export command r
   assert.equal(help.status, 0);
   const hJson = JSON.parse(help.stdout);
   assert.match(hJson.help, /\|dev\|build\|play\|/);
-  assert.match(hJson.help, /--format <mp4\|web\|mp4,web>/);
+  assert.match(hJson.help, /--format <web\|mp4\|web,mp4\|mp4,web>/);
   assert.match(hJson.help, /--web/);
   assert.doesNotMatch(hJson.help, /\|export\|/);
 
@@ -61,7 +61,7 @@ test('CLI build --format/--web option validation and removal of export command r
   assert.equal(webWithMp4Flag.status, 2);
   assert.equal(JSON.parse(webWithMp4Flag.stdout).errors[0].code, 'OPTION');
 
-  const offlineWithoutWeb = runCli(['build', '--storyboard', 'a.yaml', '--offline', '--json']);
+  const offlineWithoutWeb = runCli(['build', '--storyboard', 'a.yaml', '--mp4', '--offline', '--json']);
   assert.equal(offlineWithoutWeb.status, 2);
   assert.equal(JSON.parse(offlineWithoutWeb.stdout).errors[0].code, 'OPTION');
 
@@ -141,14 +141,13 @@ test('keyframe flow manifest validates against keyframe-flow.v1.json schema', as
   assert.equal(validate(manifest), true, `Keyframe manifest schema failed: ${JSON.stringify(validate.errors)}`);
 });
 
-test('slidevideo build --web builds a unified static web bundle with Slidev compiled into deck/', async () => {
+test('slidevideo build defaults to web and builds a unified static web bundle with Slidev compiled into deck/', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'slidevideo-web-build-test-'));
   const outDir = join(dir, 'web-out');
   try {
     const res = runCli([
       'build',
       join(root, 'tests/fixtures/slidev'),
-      '--web',
       '--cache-dir', join(root, 'tests/fixtures/slidev/fixtures/speech'),
       '--output', outDir,
       '--json',
@@ -204,6 +203,7 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
     await writeFile(join(dir, 'intro.mp3'), await readFile(fixture));
     await writeFile(join(dir, 'slidevideo.yaml'), [
       'version: 1',
+      'viewBox: { width: 1280, height: 800 }',
       'scenes:',
       '  - id: intro',
       '    title: Unified Build',
@@ -225,7 +225,7 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
       '--format', 'mp4,web',
       '--run', runDir,
       '--width', '640',
-      '--height', '360',
+      '--height', '400',
       '--fps', '15',
       '--no-cache',
       '--json',
@@ -240,7 +240,7 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
     assert.equal(report.artifacts.web_dir, join(runDir, 'web'));
     assert.equal(report.artifacts.web_bundle, join(runDir, 'web', 'webvideo.json'));
     await access(report.artifacts.video);
-    await access(report.artifacts.web_bundle);
+    assert.deepEqual(JSON.parse(await readFile(report.artifacts.web_bundle, 'utf8')).viewport, { width: 1280, height: 800 });
     await access(report.artifacts.web_index);
 
     const playTarget = resolvePlayTarget(runDir);
@@ -307,7 +307,7 @@ test('slidevideo build --format mp4,web --no-cache --resume reuses retained run 
     await access(report.artifacts.video);
     await access(report.artifacts.web_bundle);
 
-    // Resuming again without --width/--height must inherit the run's recorded 640x360 viewport
+    // Resuming again without --width/--height keeps the logical web stage independent of the recorded resolution
     const secondResumeRes = runCli(
       [
         'build',
@@ -324,7 +324,7 @@ test('slidevideo build --format mp4,web --no-cache --resume reuses retained run 
     assert.equal(secondResumeRes.status, 0, `second resumed combined build failed:\nstdout: ${secondResumeRes.stdout}\nstderr: ${secondResumeRes.stderr}`);
     const secondReport = JSON.parse(secondResumeRes.stdout);
     const secondBundle = JSON.parse(await readFile(secondReport.artifacts.web_bundle, 'utf8'));
-    assert.deepEqual(secondBundle.viewport, { width: 640, height: 360 });
+    assert.deepEqual(secondBundle.viewport, { width: 1920, height: 1080 });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

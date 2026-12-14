@@ -902,7 +902,13 @@
       "type": "string"
     },
     "viewport": {
+      "description": "Logical stage dimensions in CSS pixels. Their ratio defines the presentation aspect ratio independently of MP4 resolution.",
       "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
       "properties": {
         "width": {
           "type": "integer",
@@ -916,12 +922,7 @@
           "maximum": 2160,
           "multipleOf": 2
         }
-      },
-      "required": [
-        "width",
-        "height"
-      ],
-      "additionalProperties": false
+      }
     },
     "duration_ms": {
       "type": "number",

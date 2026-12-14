@@ -585,7 +585,8 @@ export async function executeHtmlDeckCapture(
   await mkdir(directory, { recursive: true });
   const browser: Browser = await chromium.launch({ headless: true, executablePath: executable('browser') });
   try {
-    const context = await browser.newContext({ viewport: { width: options.output.width, height: options.output.height } });
+    const { width, height } = options.viewBox ?? options.output;
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: options.output.width / width });
     const page = await context.newPage();
     await page.goto(origin, { waitUntil: 'load' });
     await waitForEmbeddedDiagrams(page);

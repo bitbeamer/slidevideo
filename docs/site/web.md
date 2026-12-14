@@ -3,7 +3,7 @@
 Export a static site and open it locally.
 
 ```sh
-slidevideo build --web
+slidevideo build
 slidevideo play
 ```
 
@@ -20,7 +20,7 @@ slidevideo build --format mp4,web --run runs/tour-001
 Set the final HTTPS URL so social previews use the correct poster and page links. Replace the sample address with your own.
 
 ```sh
-slidevideo build --web --public-url https://example.com/demo/ --output demo
+slidevideo build --public-url https://example.com/demo/ --output demo
 ```
 
 Upload **all** of `demo/` to that location. Keep `webvideo.json` beside `index.html` and preserve the `assets/`, `runtime/` and optional `deck/` directories. Open the hosted page in a fresh browser window. By default, eligible bundles check for player updates and fall back to the local player. Pass `--offline` to always use the local player. Music bundles already do this.

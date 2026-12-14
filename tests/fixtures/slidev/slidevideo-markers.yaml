@@ -1,4 +1,5 @@
 version: 1
+viewBox: { width: 1280, height: 800 }
 deck: ./slides.md
 voice:
   provider: edge-tts

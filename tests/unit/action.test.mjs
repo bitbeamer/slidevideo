@@ -33,7 +33,7 @@ test('action/action.yml is a composite action exposing required publish outputs 
   assert.equal(parsed.runs?.using, 'composite');
   assert.doesNotMatch(raw, /docker:\/\//i);
 
-  for (const requiredOutput of ['mp4_path', 'vtt_path', 'srt_path', 'run_dir', 'report_json', 'changed_storyboards', 'status']) {
+  for (const requiredOutput of ['web_dir', 'webvideo_json', 'mp4_path', 'vtt_path', 'srt_path', 'run_dir', 'report_json', 'changed_storyboards', 'status']) {
     assert.ok(parsed.outputs?.[requiredOutput], `missing output ${requiredOutput}`);
   }
   for (const requiredInput of ['mode', 'storyboard', 'pr-draft', 'cache-speech', 'cache-tools', 'elevenlabs-api-key', 'comment-on-pr']) {
@@ -296,6 +296,7 @@ process.exit(1);
       ...process.env,
       ACTION_WORKING_DIRECTORY: dir,
       ACTION_MODE: 'build',
+      ACTION_FORMAT: 'mp4',
       ACTION_STORYBOARD: 'slidevideo.yaml',
       ACTION_PR_DRAFT: 'true',
       ACTION_RUN_DIR: 'runs/ci',
@@ -511,6 +512,7 @@ process.exit(1);
       GITHUB_WORKSPACE: wsDir,
       ACTION_WORKING_DIRECTORY: 'deck',
       ACTION_MODE: 'build',
+      ACTION_FORMAT: 'mp4',
       ACTION_STORYBOARD: 'slidevideo.yaml',
       ACTION_RUN_DIR: 'runs/ci',
       ACTION_ARTIFACT_DIR: artifactDir,
@@ -536,7 +538,7 @@ process.exit(1);
 test('runAction with format: web stages the produced web bundle directory for artifact upload', async () => {
   const wsDir = await mkdtemp(join(tmpdir(), 'sv-action-web-stage-'));
   try {
-    await writeFile(join(wsDir, 'slidevideo.yaml'), 'version: 1\nscenes: []\n', 'utf8');
+    await writeFile(join(wsDir, 'slidevideo.yaml'), 'version: 1\nmedia: []\nscenes: []\n', 'utf8');
     const fakeBin = join(wsDir, 'fake-slidevideo.mjs');
     await writeFile(
       fakeBin,
@@ -548,6 +550,10 @@ const flag = (name) => {
   const idx = args.indexOf(name);
   return idx >= 0 ? args[idx + 1] : undefined;
 };
+if (args[0] === 'setup') {
+  writeFileSync('setup.json', JSON.stringify(args));
+  process.exit(0);
+}
 if (args[0] === 'validate') {
   console.log(JSON.stringify({ version: 1, command: 'validate', status: 'completed', warnings: [] }));
   process.exit(0);
@@ -580,11 +586,11 @@ process.exit(1);
     const artifactDir = join(wsDir, 'staged-web');
     await writeFile(outputFile, '', 'utf8');
 
-    const result = await runAction({
+    const env = {
+      ACTION_PROVIDER: 'edge-tts',
       ...process.env,
       GITHUB_WORKSPACE: wsDir,
       ACTION_MODE: 'build',
-      ACTION_FORMAT: 'web',
       ACTION_STORYBOARD: 'slidevideo.yaml',
       ACTION_RUN_DIR: 'runs/ci',
       ACTION_ARTIFACT_DIR: artifactDir,
@@ -592,13 +598,24 @@ process.exit(1);
       ACTION_SLIDEVIDEO_BIN: fakeBin,
       GITHUB_EVENT_NAME: 'push',
       GITHUB_OUTPUT: outputFile,
-    });
+    };
 
+    const result = await runAction(env);
+    const setupArgs = async () => JSON.parse(await readFile(join(wsDir, 'setup.json'), 'utf8'));
+    assert.equal((await setupArgs()).includes('--media'), false);
     assert.equal(result.status, 'completed');
     const outputsText = await readFile(outputFile, 'utf8');
     assert.match(outputsText, /^web_dir=runs\/ci\/web$/m);
+    assert.match(outputsText, /^webvideo_json=runs\/ci\/web\/webvideo\.json$/m);
     assert.equal(await readFile(join(artifactDir, 'web', 'index.html'), 'utf8'), '<!doctype html>');
     assert.equal(await readFile(join(artifactDir, 'web', 'webvideo.json'), 'utf8'), '{"version":1}');
+    for (const field of ['media: [{ id: clip, src: ./demo.mp4 }]', 'soundtrack: { procedural: { preset: ambient } }']) {
+      await writeFile(join(wsDir, 'slidevideo.yaml'), 'version: 1\n' + field + '\nscenes: []\n');
+      await runAction(env);
+      const args = await setupArgs();
+      assert.ok(args.includes('--media'));
+      assert.ok(!args.includes('--mp4'));
+    }
   } finally {
     await rm(wsDir, { recursive: true, force: true });
   }

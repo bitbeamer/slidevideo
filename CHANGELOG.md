@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build interactive web videos by default and choose MP4 resolution independently of the storyboard layout.
+- Start from a diagram, a web flow, a URL or a title card with `slidevideo init`.
+- Keep exported page titles and social previews free of player branding.
+
 - Publish interactive guides as WebVideo v1 and embed them with `<webvideo-player src="webvideo.json">`.
 - Re-sync embedded HTML decks after async framework mount so deep-linked `?scene=` / `?t=` URLs and early seeks land on the target slide instead of slide 1.
 - Add a Share button and popover in the web player bar to copy links with optional timestamp, companion panel and tab state, and captions state.

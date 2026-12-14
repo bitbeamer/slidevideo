@@ -124,10 +124,10 @@ async function startDiagramServer(diagramPath: string, theme: DiagramTheme): Pro
   };
 }
 
-async function openDiagramPage(origin: string, viewport: Viewport): Promise<{ browser: Browser; page: Awaited<ReturnType<Browser['newPage']>> }> {
+async function openDiagramPage(origin: string, viewport: Viewport, deviceScaleFactor = 1): Promise<{ browser: Browser; page: Awaited<ReturnType<Browser['newPage']>> }> {
   const browser = await chromium.launch({ headless: true, executablePath: executable('browser') });
   try {
-    const context = await browser.newContext({ viewport });
+    const context = await browser.newContext({ viewport, deviceScaleFactor });
     const page = await context.newPage();
     await page.goto(origin, { waitUntil: 'load' });
     await page.waitForFunction(() => Boolean((window as unknown as { __diagramReady?: boolean; __diagramError?: string }).__diagramReady || (window as unknown as { __diagramError?: string }).__diagramError), { timeout: 20000 });
@@ -266,6 +266,7 @@ export async function recordDiagramScene(
   schedule: Schedule,
   directory: string,
   video: VideoOutput,
+  stage: Viewport = video,
 ): Promise<{ capture: FlowCapture; svg: string }> {
   const signal = executionSignal();
   signal?.throwIfAborted();
@@ -273,7 +274,7 @@ export async function recordDiagramScene(
   const { server } = await startDiagramServer(scene.diagram, scene.theme ?? 'light');
   let browser: Browser | undefined;
   try {
-    const opened = await openDiagramPage(server.origin, { width: video.width, height: video.height });
+    const opened = await openDiagramPage(server.origin, stage, video.width / stage.width);
     browser = opened.browser;
     const { sceneSchedule, durationMs } = sceneScheduleSlice(schedule, scene.id);
     const requests = geometryRequests(sceneSchedule);

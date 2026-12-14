@@ -366,10 +366,8 @@ export function presentationTitles(presentation: {
     chapter?.title !== chapter?.id ? chapter?.title : undefined,
     opening?.card?.title,
   ].find(value => typeof value === 'string' && value.trim())?.trim();
-  return {
-    label: name || 'WebVideo',
-    page: name && name.toLowerCase() !== 'webvideo' ? name + ' · WebVideo' : 'WebVideo',
-  };
+  const label = name || 'Interactive video';
+  return { label, page: label };
 }
 
 export type PresentationSocialMeta = {
@@ -394,7 +392,7 @@ export function presentationSocialMeta(
     : undefined;
   const fallback = presentationTitles(presentation);
   const label = cleanDeckTitle || fallback.label;
-  const page = label.toLowerCase() !== 'webvideo' ? `${label} · WebVideo` : 'WebVideo';
+  const page = label;
 
   const totalSec = Math.max(0, Math.round((presentation.duration_ms ?? 0) / 1000));
   const durationLabel = totalSec > 0

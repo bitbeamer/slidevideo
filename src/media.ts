@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { ProductionError } from './errors.js';
-import { executable } from './executables.js';
+import { executable, isExecutable, toolCandidate } from './executables.js';
 import type { MediaProperties } from './contracts.js';
 export type ExecutionContext = { signal: AbortSignal; bounded: boolean };
 export const executionScope = new AsyncLocalStorage<ExecutionContext>();
@@ -96,7 +96,22 @@ export function ffmpegFilterScriptFlags(ffmpegPath = executable('ffmpeg')) {
 }
 
 export async function audioDuration(path: string): Promise<number> {
-  const command = executable('ffmpeg');
+  const candidate = toolCandidate('ffmpeg');
+  if (!candidate || !isExecutable(candidate.path)) {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch({ executablePath: executable('browser') });
+    try {
+      const page = await browser.newPage();
+      return await page.evaluate(async encoded => {
+        const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+        const context = new OfflineAudioContext(1, 1, 48000);
+        return (await context.decodeAudioData(bytes.buffer)).duration * 1000;
+      }, (await readFile(path)).toString('base64'));
+    } finally {
+      await browser.close();
+    }
+  }
+  const command = candidate.path;
   const args = ['-v', 'error', '-xerror', '-i', path, '-vn', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'];
   return new Promise((resolve, reject) => {
     const context = executionScope.getStore();

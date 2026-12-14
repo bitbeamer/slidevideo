@@ -31,6 +31,8 @@ const documents = new Map([
 const setupHelp = `slidevideo setup [options]
 Check this installation and configure tools and speech providers.
 
+--mp4                               Check FFmpeg with libx264 and ffprobe for MP4 export.
+--media                             Check FFmpeg and ffprobe for media clips.
 --manual                            Show status and next steps without prompts or installation.
 --install                           Install supported missing tools (required in non-interactive shells).
 --presentation <slidev|powerpoint>  Scope checks and --install to one presentation runtime.
@@ -77,11 +79,14 @@ skill decks         Print the Slidev and PowerPoint deck-compatibility reference
 --json              Print document metadata or installation results as JSON.
 `;
 const initHelp = `slidevideo init [--deck <file>] [options]
-Scaffold the bundled Slidev starter project (slides.md + slidevideo.yaml) when --deck is omitted,
-or create a starter slidevideo.yaml from an existing Slidev, PowerPoint, or Playwright flow deck.
+Scaffold the bundled Slidev starter project (slides.md + slidevideo.yaml) without a source,
+or choose one deck, diagram, flow or card to create slidevideo.yaml.
 
+--diagram <file>                    Start with an .svg, .mmd or .excalidraw diagram.
+--flow <file|url>                   Start with a .flow.mjs file or HTTP(S) URL.
+--card <title>                      Create a deck-free title card.
 --deck <file>                       Optional .md, .pptx, or Playwright flow (.mjs/.js) to inspect.
---output <path>                     Destination directory (starter mode, default: current directory) or storyboard file (with --deck, default: slidevideo.yaml beside the deck).
+--output <path>                     Destination directory (starter mode, default: current directory) or storyboard file (default slidevideo.yaml beside the input or in the current directory).
 --provider <${speechProviderNames.join('|')}>    Speech provider (default: edge-tts, or first allowed provider when allowed_providers excludes edge-tts).
 --voice <id>                        Voice name or ID (default: en-US-AriaNeural for edge-tts; required for elevenlabs and gemini-tts).
 --force                             Overwrite existing starter or storyboard files.
@@ -127,7 +132,8 @@ try {
     storyboard: { type: 'string' }, deck: { type: 'string' }, format: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' }, fps: { type: 'string' }, quality: { type: 'string' }, host: { type: 'string' }, port: { type: 'string' }, run: { type: 'string' }, 'cache-dir': { type: 'string' }, output: { type: 'string' }, captions: { type: 'string' }, export: { type: 'string' }, 'timeout-minutes': { type: 'string' },
     browser: { type: 'string' }, python: { type: 'string' }, ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     presentation: { type: 'string' }, provider: { type: 'string' }, 'voice-id': { type: 'string' }, voice: { type: 'string' }, force: { type: 'boolean' }, install: { type: 'boolean' }, project: { type: 'boolean' }, manual: { type: 'boolean' },
-    web: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-url': { type: 'string' }, tts: { type: 'boolean' },
+    diagram: { type: 'string' }, flow: { type: 'string' }, card: { type: 'string' },
+    media: { type: 'boolean' }, mp4: { type: 'boolean' }, web: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-url': { type: 'string' }, tts: { type: 'boolean' },
     json: { type: 'boolean' }, quiet: { type: 'boolean' }, resume: { type: 'boolean' }, 'no-cache': { type: 'boolean' }, 'verify-timing': { type: 'boolean' }, watermark: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' },
   }, allowPositionals: true });
   command = positionals[0] ?? 'help';
@@ -147,11 +153,12 @@ try {
 
 --storyboard <file>   Storyboard file (required for validate, tts, resolve, record; optional for dev [path], build [path], and inspect; assemble reads from --run).
 --deck <file>         Deck file (.md, .html, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
---format <mp4|web|mp4,web>  Output format(s) for build (default: mp4; pass mp4,web to produce both in one pass).
+--format <web|mp4|web,mp4|mp4,web>  Default web, except Windows PowerPoint (mp4).
+--mp4                 Shorthand for --format mp4. Add --web for both.
 --web                 Shorthand for --format web on build (standalone webvideo.json bundle + embed.js).
 --offline             Use the bundled player without live updates (automatic with a soundtrack).
 --public-url <url>    Public https:// base URL for web-bundle OpenGraph / WhatsApp social cards and embed snippets.
---width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
+--width/--height <px> Even MP4 pixel size or inspection/validation dimensions. Set viewBox in YAML for web and dev.
 --quality <standard|high>  MP4 encoding for build or assemble. Standard uses CRF 18 (default), high uses CRF 14.
 --fps <15|24|30|60>   Output frame rate for record, assemble, or MP4 build (default: 30).
 --run <directory>     Run directory (default: runs/YYYYMMDD-HHmmss for MP4 build and tts; optional for build --web to write <run>/web; required for resolve, record, assemble, and build --resume).
@@ -173,12 +180,12 @@ try {
 --version             Package version.
 
 setup prepares shared tools and speech providers, and detects Slidev and native PowerPoint support (see setup --help).
-init scaffolds the bundled Slidev starter project, or creates slidevideo.yaml from --deck <file> (see init --help).
+init scaffolds the bundled Slidev starter project, or creates slidevideo.yaml from --deck, --diagram, --flow or --card (see init --help).
 Normal production leaves timing unevaluated and the video for user review.
 inspect lists slide targets, click counts, speaker notes, media IDs and annotation targets from --deck or --storyboard without recording.
 validate checks inputs without recording.
 dev [path] serves a live authoring preview for a local directory (default .) or storyboard file with hot reload (R), recorded or cached narration, and optional --tts synthesis. Use Record on localhost to save a microphone take. Ctrl+C stops the server.
-build [path] produces a narrated MP4 (default), a standalone static web bundle (--web / --format web), or both (--format mp4,web).
+build [path] writes a static WebVideo bundle by default. Use --mp4 for video or --format web,mp4 for both. Windows PowerPoint builds default to MP4.
 play [path|url] serves a built webvideo.json file or directory locally (default ./slidevideo-web in .) or from a deployed https:// URL using the CLI's current player. Ctrl+C stops the server.
 skill displays or registers (--install) the bundled coding-agent skill; see skill --help for references and options.
 `;
@@ -201,7 +208,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     process.stdout.write(values.json ? JSON.stringify(result) + '\n' : document);
   } else if (command === 'init') {
     requireCondition(
-      positionals.length === 1 && Object.keys(values).every(key => ['deck', 'output', 'provider', 'voice', 'force', 'json', 'quiet', 'browser', 'python', 'ffmpeg', 'ffprobe'].includes(key)),
+      positionals.length === 1 && Object.keys(values).every(key => ['deck', 'diagram', 'flow', 'card', 'output', 'provider', 'voice', 'force', 'json', 'quiet', 'browser', 'python', 'ffmpeg', 'ffprobe'].includes(key)),
       'OPTION',
       'Run slidevideo init --help for init options',
     );
@@ -209,7 +216,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     requireCondition(values.output === undefined || values.output.trim().length > 0, 'OPTION', '--output requires a path');
     Object.assign(process.env, projectDefaults());
     const result = await withExecutables(values, () => initStoryboard({
-      deck: values.deck,
+      deck: values.deck, diagram: values.diagram, flow: values.flow, card: values.card,
       output: values.output,
       provider: values.provider,
       voice: values.voice,
@@ -225,17 +232,18 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         'slidevideo validate --storyboard slidevideo.yaml',
         'slidevideo dev',
         'slidevideo build',
+        'slidevideo play',
       ];
       console.log(`Created starter project:\n  ${result.deck}\n  ${result.output}`);
       for (const warning of result.warnings) console.log(`Warning: ${warning}`);
       console.log(`Next steps:\n${steps.map(step => `  ${step}`).join('\n')}`);
     } else {
-      console.log(`Created ${result.output} (${result.slides} slide${result.slides === 1 ? '' : 's'}, ${result.narrated_slides} narrated).`);
+      console.log(`Created ${result.output} (${result.slides} scene${result.slides === 1 ? '' : 's'}, ${result.narrated_slides} narrated).`);
       for (const warning of result.warnings) console.log(`Warning: ${warning}`);
       console.log(`Next steps:\n  slidevideo dev --storyboard ${result.output}\n  slidevideo build --storyboard ${result.output}`);
     }
   } else if (command === 'setup') {
-    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'format', 'web', 'offline', 'public-url', 'tts', 'width', 'height', 'fps', 'quality', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
+    requireCondition(positionals.length === 1 && !['storyboard', 'deck', 'diagram', 'flow', 'card', 'format', 'web', 'offline', 'public-url', 'tts', 'width', 'height', 'fps', 'quality', 'port', 'run', 'cache-dir', 'no-cache', 'output', 'captions', 'export', 'timeout-minutes', 'resume', 'verify-timing', 'project', 'voice', 'force'].some(key => key in values), 'OPTION', 'Run slidevideo setup --help for setup options');
     let initialChecklist: string | undefined;
     const report = await withExecutables(values, () => setup(values, current => {
       initialChecklist = setupChecklist(current);
@@ -293,7 +301,14 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     requireCondition(!['presentation', 'provider', 'voice-id', 'voice', 'force', 'install', 'manual'].some(key => key in values), 'OPTION', 'Presentation, provider, voice, force and install options require setup or init');
     requireCondition(values.format === undefined || command === 'build', 'OPTION', '--format requires build');
     requireCondition(!values.web || command === 'build', 'OPTION', '--web requires build');
-    let buildFormats = new Set<'mp4' | 'web'>([values.web ? 'web' : 'mp4']);
+    requireCondition(!values.mp4 || command === 'build', 'OPTION', '--mp4 requires build or setup');
+    requireCondition(!values.media && values.diagram === undefined && values.flow === undefined && values.card === undefined,
+      'OPTION', '--media requires setup and --diagram, --flow or --card require init');
+    const nativeDefault = command === 'build' && !values.web && !values.mp4 && !values.format && process.platform === 'win32'
+      && /\.pptx$/i.test((await loadStoryboard(values.storyboard ?? resolveStoryboardTarget(positionals[1]))).deck ?? '');
+    const buildFormats = new Set<'mp4' | 'web'>();
+    if (values.mp4 || nativeDefault) buildFormats.add('mp4');
+    if (values.web || (!buildFormats.size && values.format === undefined)) buildFormats.add('web');
     if (values.format !== undefined) {
       const parts = values.format.split(',').map(part => part.trim().toLowerCase());
       requireCondition(
@@ -301,8 +316,9 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         'OPTION',
         '--format must be mp4, web, or mp4,web',
       );
-      buildFormats = new Set(parts as Array<'mp4' | 'web'>);
-      requireCondition(!(values.web && !buildFormats.has('web')), 'OPTION', 'Cannot combine --web with --format mp4');
+      requireCondition(!values.web || parts.includes('web'), 'OPTION', 'Cannot combine --web with --format mp4');
+      requireCondition(!values.mp4 || parts.includes('mp4'), 'OPTION', 'Cannot combine --mp4 with --format web');
+      for (const part of parts) if (part === 'mp4' || part === 'web') buildFormats.add(part);
     }
     requireCondition(!values.offline || (command === 'build' && buildFormats.has('web')), 'OPTION', '--offline requires build --web or --format mp4,web');
     requireCondition(values['public-url'] === undefined || (command === 'build' && buildFormats.has('web')), 'OPTION', '--public-url requires build --web or --format mp4,web');
@@ -361,6 +377,8 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
     requireCondition((values.width === undefined) === (values.height === undefined), 'OPTION', 'Pass --width and --height together');
     requireCondition((values.width === undefined && values.height === undefined) || ['inspect', 'validate', 'dev', 'record', 'assemble', 'build'].includes(command), 'OPTION', '--width and --height require inspect, validate, dev, record, assemble or build');
     requireCondition(values.fps === undefined || ['record', 'assemble', 'build'].includes(command), 'OPTION', '--fps requires record, assemble or build');
+    requireCondition(values.width === undefined || (!isWebOnlyBuild && command !== 'dev'), 'OPTION',
+      'Set viewBox in the storyboard for web or dev. --width and --height select MP4 resolution.');
     let viewport: Viewport | undefined;
     if (values.width !== undefined && values.height !== undefined) {
       const parseEvenDimension = (raw: string, name: string, min: number, max: number) => {
@@ -399,7 +417,7 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
       Object.assign(process.env, projectDefaults());
       if (command === 'dev') {
         const positionalTarget = positionals[1];
-        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'dev takes [path] or --storyboard, --cache-dir, --no-cache, --tts, --host, --port, --width and --height; Ctrl+C stops the server');
+        requireCondition(values.run === undefined && values['timeout-minutes'] === undefined, 'OPTION', 'dev takes [path] or --storyboard, --cache-dir, --no-cache, --tts, --host and --port; Ctrl+C stops the server');
         const host = values.host ?? '127.0.0.1';
         const port = Number(values.port ?? 0);
         requireCondition(values.port === undefined || /^\d+$/.test(values.port) && Number.isInteger(port) && port <= 65535, 'PREVIEW_PORT', '--port must be between 0 and 65535');
@@ -476,20 +494,10 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         const buildStoryboard = values.storyboard ?? resolveStoryboardTarget(positionals[1]);
         const progress = values.quiet ? undefined : (message: string) => { process.stderr.write(`[slidevideo] ${message}\n`); };
         const webOutput = values.output ?? (values.run ? join(resolve(values.run), 'web') : undefined);
-        let webViewport = viewport;
-        if (!webViewport && values.run) {
-          try {
-            const savedRun = await json<RunManifest>(join(resolve(values.run), 'manifest.json'));
-            if (savedRun?.video?.width && savedRun?.video?.height) {
-              webViewport = { width: savedRun.video.width, height: savedRun.video.height };
-            }
-          } catch {}
-        }
         const result = await buildWebBundle({
           storyboard: buildStoryboard,
           output: webOutput,
           cache,
-          viewport: webViewport,
           offline: Boolean(values.offline),
           publicUrl: values['public-url'],
           progress,
@@ -517,7 +525,6 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
         progress?.(operation);
         const heartbeat = progress ? setInterval(() => process.stderr.write(`[slidevideo] ${operation} (${Math.floor((Date.now() - started) / 1000)}s elapsed)\n`), 5000) : undefined;
         try {
-          let resolvedViewport: Viewport | undefined = viewport;
           const result = await produce({
             command,
             storyboard: targetStoryboard,
@@ -536,7 +543,6 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
             timeout_ms: timeout,
             progress,
             onRunResolved: directory => { runDirectory = directory; },
-            onVideoResolved: video => { resolvedViewport = { width: video.width, height: video.height }; },
           });
           if (isCombinedBuild) {
             const webResult = await buildWebBundle({
@@ -545,7 +551,6 @@ skill displays or registers (--install) the bundled coding-agent skill; see skil
               cache,
               retainedSpeechManifest: result.artifacts.speech,
               sourceVideo: result.artifacts.video,
-              viewport: resolvedViewport,
               offline: Boolean(values.offline),
               publicUrl: values['public-url'],
               progress,

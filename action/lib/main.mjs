@@ -58,7 +58,7 @@ export async function runAction(env = process.env) {
   if (!['build', 'validate'].includes(mode)) {
     throw new Error(`Unsupported mode "${mode}". Expected build or validate.`);
   }
-  const rawFormat = (env.ACTION_FORMAT || 'mp4').trim().toLowerCase();
+  const rawFormat = (env.ACTION_FORMAT || 'web').trim().toLowerCase();
   const formatParts = rawFormat.split(',').map((part) => part.trim()).filter(Boolean);
   if (formatParts.length === 0 || !formatParts.every((part) => part === 'mp4' || part === 'web')) {
     throw new Error(`Unsupported format "${rawFormat}". Expected mp4, web, or mp4,web.`);
@@ -84,15 +84,6 @@ export async function runAction(env = process.env) {
 
   const rawWidth = (env.ACTION_WIDTH || '').trim();
   const rawHeight = (env.ACTION_HEIGHT || '').trim();
-  let width = rawWidth;
-  let height = rawHeight;
-  let draftApplied = false;
-  if (!width && !height && isPullRequest && prDraft && mode === 'build') {
-    width = '1280';
-    height = '720';
-    draftApplied = true;
-  }
-
   const storyboards = await resolveTargetStoryboards({
     rootDir,
     storyboardInput: env.ACTION_STORYBOARD || '',
@@ -116,13 +107,14 @@ export async function runAction(env = process.env) {
     await writeJsonReport(reportPath, emptyReport);
     await writeStepSummary(
       env.GITHUB_STEP_SUMMARY,
-      renderMarkdownReport({ entries: [], mode, runUrl, artifactName, prDraft: draftApplied }),
+      renderMarkdownReport({ entries: [], mode, runUrl, artifactName, prDraft: false }),
     );
     await writeGitHubOutputs(env.GITHUB_OUTPUT, {
       mp4_path: '',
       vtt_path: '',
       srt_path: '',
       web_dir: '',
+      webvideo_json: '',
       run_dir: toWorkspaceRelative(outputRoot, runDirBase),
       report_json: toWorkspaceRelative(outputRoot, reportPath),
       changed_storyboards: '[]',
@@ -136,17 +128,35 @@ export async function runAction(env = process.env) {
     SLIDEVIDEO_NO_UPDATE_CHECK: '1',
   };
 
+  if (mode === 'build' && env.ACTION_PROVIDER) {
+    const args = ['setup', '--install', '--presentation', 'slidev', '--provider', env.ACTION_PROVIDER, '--quiet', '--json'];
+    if (!isWebOnly) {
+      args.push('--mp4');
+    } else {
+      for (const storyboard of storyboards) {
+        const file = resolve(rootDir, storyboard);
+        if (!existsSync(file)) continue;
+        const source = await readFile(file, 'utf8');
+        if (/(?:^|[{,])\s*["']?(?:media|soundtrack)["']?\s*:(?!\s*\[\s*\])/m.test(source)) {
+          args.push('--media');
+          break;
+        }
+      }
+    }
+    const setup = await runSlidevideo({ bin, args, cwd: rootDir, env: cliEnv });
+    if (!setup.ok) throw new Error(formatCliError(setup));
+  }
+
   const entries = [];
   let hasFailure = false;
 
   for (const storyboard of storyboards) {
     const slug = slugifyStoryboard(storyboard);
     const sbRunDir = storyboards.length === 1 ? runDirBase : join(runDirBase, slug);
-    const viewport = width && height ? { width: Number(width), height: Number(height) } : { width: 1920, height: 1080 };
+    let viewport;
+    let draftApplied = false;
 
     const validateArgs = ['validate', '--storyboard', storyboard, '--json', '--quiet'];
-    if (width && height) validateArgs.push('--width', width, '--height', height);
-
     const validation = await runSlidevideo({ bin, args: validateArgs, cwd: rootDir, env: cliEnv });
     if (!validation.ok) {
       hasFailure = true;
@@ -164,6 +174,12 @@ export async function runAction(env = process.env) {
       continue;
     }
 
+    const stage = validation.json?.viewBox ?? { width: 1920, height: 1080 };
+    draftApplied = !isWebOnly && !rawWidth && !rawHeight && isPullRequest && prDraft
+      && mode === 'build' && stage.width * 9 === stage.height * 16;
+    const width = draftApplied ? '1280' : rawWidth;
+    const height = draftApplied ? '720' : rawHeight;
+    viewport = !isWebOnly && width && height ? { width: Number(width), height: Number(height) } : stage;
     if (mode === 'validate') {
       entries.push({
         storyboard,
@@ -179,7 +195,7 @@ export async function runAction(env = process.env) {
 
     if (isWebOnly) {
       const webArgs = ['build', '--storyboard', storyboard, '--web', '--run', sbRunDir, '--json', '--quiet'];
-      if (width && height) webArgs.push('--width', width, '--height', height);
+
       if (cacheDir) webArgs.push('--cache-dir', cacheDir);
       if (explicitOutput && storyboards.length === 1) webArgs.push('--output', explicitOutput);
       const webBuilt = await runSlidevideo({ bin, args: webArgs, cwd: rootDir, env: cliEnv });
@@ -205,6 +221,7 @@ export async function runAction(env = process.env) {
           viewport,
           draft: draftApplied,
           web_dir: toWorkspaceRelative(outputRoot, webBuilt.json?.output_dir),
+          webvideo_json: toWorkspaceRelative(outputRoot, webBuilt.json?.bundle),
           warnings: webBuilt.json?.warnings ?? [],
         });
       }
@@ -213,7 +230,7 @@ export async function runAction(env = process.env) {
 
     // mode === 'build' with mp4 (or mp4,web)
     const buildArgs = ['build', '--storyboard', storyboard, '--run', sbRunDir, '--captions', captions, '--json', '--quiet'];
-    if (formatSet.has('web')) buildArgs.push('--format', 'mp4,web');
+    buildArgs.push('--format', formatSet.has('web') ? 'mp4,web' : 'mp4');
     if (width && height) buildArgs.push('--width', width, '--height', height);
     if (fps) buildArgs.push('--fps', fps);
     if (cacheDir) buildArgs.push('--cache-dir', cacheDir);
@@ -271,6 +288,7 @@ export async function runAction(env = process.env) {
       mp4_path: toWorkspaceRelative(outputRoot, artifacts.video),
       vtt_path: toWorkspaceRelative(outputRoot, artifacts.captions_vtt),
       srt_path: toWorkspaceRelative(outputRoot, artifacts.captions_srt),
+      ...(artifacts.web_bundle ? { webvideo_json: toWorkspaceRelative(outputRoot, artifacts.web_bundle) } : {}),
       ...(artifacts.web_dir ? { web_dir: toWorkspaceRelative(outputRoot, artifacts.web_dir) } : {}),
       warnings: built.json?.warnings ?? [],
       diff,
@@ -302,7 +320,7 @@ export async function runAction(env = process.env) {
     mode,
     runUrl,
     artifactName,
-    prDraft: draftApplied,
+    prDraft: entries.some(entry => entry.draft),
   });
   await writeStepSummary(env.GITHUB_STEP_SUMMARY, markdown);
 
@@ -331,6 +349,7 @@ export async function runAction(env = process.env) {
     vtt_path: firstBuilt?.vtt_path ?? '',
     srt_path: firstBuilt?.srt_path ?? '',
     web_dir: firstBuilt?.web_dir ?? '',
+    webvideo_json: firstBuilt?.webvideo_json ?? '',
     run_dir: firstBuilt?.run_dir ?? toWorkspaceRelative(outputRoot, runDirBase),
     report_json: toWorkspaceRelative(outputRoot, reportPath),
     changed_storyboards: JSON.stringify(storyboards),

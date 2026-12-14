@@ -493,6 +493,7 @@ test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with op
   assert.ok(posterBytes.byteLength > 1000 && posterBytes.byteLength < 280_000);
 
   const relHtml = await readFile(relResult.index, 'utf8');
+  assert.doesNotMatch(relHtml, /og:site_name/);
   assert.match(relHtml, /<meta property="og:title" content="Eclipse Geometry">/);
   assert.match(relHtml, /<meta property="og:description" content="0:04 · 2 chapters — Four hundred times wider and four hundred times farther away\.">/);
   assert.match(relHtml, /<meta property="og:image" content="\.\/poster\.jpg">/);
@@ -535,7 +536,7 @@ test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with op
     { deckTitle: 'Making of Totality' },
   );
   assert.equal(meta.label, 'Making of Totality');
-  assert.equal(meta.page, 'Making of Totality · WebVideo');
+  assert.equal(meta.page, 'Making of Totality');
   assert.match(meta.description, /^2:48 · 2 chapters — Watch Totality for a second\./);
 });
 

@@ -25,9 +25,9 @@ To use a WAV or MP3 you already have, set `audio` on the segment. Paths are rela
 
 ```yaml
 narration:
-  - id: greeting
-    text: "Welcome. This video was made from a slide deck."
-    audio: ./recordings/greeting.wav
+  - id: summary
+    text: Before reviewing changes, run git diff with the stat flag. The green marks show three insertions. The red marks show two deletions. Copy the command to try it in your own project.
+    audio: ./recordings/summary.wav
 ```
 
 Segments without an audio file can still use generated speech. To review a finished web export, use [slidevideo play](./web.md).

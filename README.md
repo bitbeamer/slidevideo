@@ -38,7 +38,7 @@ Recording walkthroughs into a microphone is slow and goes out of date the moment
 | --- | --- |
 | **Presentations** | Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native PowerPoint (`.pptx` on Windows desktop) |
 | **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
-| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, live authoring server (`slidevideo dev`), standalone static web bundles (`slidevideo build --web`, or `--format mp4,web` for both in one pass), local & remote bundle playback (`slidevideo play`) |
+| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, live authoring server (`slidevideo dev`), standalone static web bundles (`slidevideo build`, or `--format mp4,web` for both in one pass), local & remote bundle playback (`slidevideo play`) |
 | **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
 | **Voices** | Built-in **Edge TTS** (free, zero API key), **Gemini TTS** or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
 | **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
@@ -52,7 +52,7 @@ npm install --global @slidevideo/cli@latest
 slidevideo setup
 ```
 
-`slidevideo setup` checks FFmpeg/ffprobe, Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; Gemini and ElevenLabs store keys in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
+`slidevideo setup` checks Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; Gemini and ElevenLabs store keys in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
 
 > **Using a coding agent?** Paste this into Claude Code, Codex, or Cursor:
 > ```text
@@ -61,7 +61,7 @@ slidevideo setup
 
 ## 60-second quickstart
 
-Scaffold the bundled starter Slidev deck and storyboard into an empty folder, preview in your browser, and render an MP4 (zero API keys required):
+Scaffold the bundled starter Slidev deck and storyboard into an empty folder, preview in your browser, and build a playable web video without an API key.
 
 ```sh
 mkdir my-video && cd my-video
@@ -70,9 +70,16 @@ npm install -D @slidev/cli @slidev/theme-default
 slidevideo validate --storyboard slidevideo.yaml
 slidevideo dev
 slidevideo build
+slidevideo play
 ```
 
-Use `slidevideo build --quality high` to preserve more fine detail in the final MP4. High quality uses H.264 CRF 14 and typically produces larger files. The default `standard` uses CRF 18.
+The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
+
+`slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips.
+
+Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio.
+
+Use `slidevideo build --mp4 --quality high` to preserve more fine detail in the final MP4. High quality uses H.264 CRF 14 and typically produces larger files. The default `standard` uses CRF 18.
 
 Add [a local soundtrack or generated score](skills/slidevideo/references/storyboard.md#soundtracks) to MP4 and web builds. The CLI caches music separately from narration under `.slidevideo/speech/soundtrack`. Use `--cache-dir` to change the cache root or `--no-cache` to disable reuse. Scored bundles use the bundled player so viewers can adjust or mute the music independently.
 
@@ -83,7 +90,7 @@ Deployed web bundles without music load player updates from `webvideo.dev/player
 Web builds write a [WebVideo v1 manifest](schemas/webvideo.v1.json) at the root of the output directory. Keep `webvideo.json`, `assets/` and any `deck/` together. Play a local directory or a deployed manifest, or [embed the player](docs/production.md#embed-a-looping-presentation).
 
 ```sh
-slidevideo build --web
+slidevideo build
 slidevideo play
 slidevideo build --format mp4,web --run runs/release
 slidevideo play https://org.github.io/my-video/webvideo.json
