@@ -580,13 +580,13 @@ export type RunManifest = {
   pending_assembly?: { output_sha256: string; report_sha256: string };
   captions?: Record<string, string>;
 };
-export type PlayerBundleScene =
+export type WebVideoScene =
   | { id: string; kind: 'html-deck'; adapter: 'slidev' | 'reveal' | 'marp'; src: string; slide: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'media'; media: string; src: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'webapp-keyframes'; flow: string; beat: string; manifest: string; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'card'; card: CardSpec; start_ms: number; end_ms: number; title?: string }
   | { id: string; kind: 'diagram'; diagram: string; svg: string; theme?: DiagramTheme; annotation_geometry?: AnnotationGeometry[]; start_ms: number; end_ms: number; title?: string };
-export type PlayerBundleAudioCue = {
+export type WebVideoAudioCue = {
   segment: string;
   start_ms: number;
   end_ms: number;
@@ -594,19 +594,19 @@ export type PlayerBundleAudioCue = {
   duration_ms: number;
   text: string;
 };
-export type PlayerBundleCaptionCue = {
+export type WebVideoCaptionCue = {
   index: number;
   start_ms: number;
   end_ms: number;
   text: string;
 };
-export type PlayerBundleDeckSlide = {
+export type WebVideoDeckSlide = {
   id: string;
   index: number;
   clicks: number;
   clicks_known: boolean;
 };
-export type PlayerBundle = {
+export type WebVideoManifest = {
   version: 1;
   format: 'web';
   generated_at: string;
@@ -614,16 +614,16 @@ export type PlayerBundle = {
   duration_ms: number;
   deck?: {
     file: string;
-    slides: PlayerBundleDeckSlide[];
+    slides: WebVideoDeckSlide[];
   };
-  scenes: PlayerBundleScene[];
+  scenes: WebVideoScene[];
   chapters?: PlayerChapter[];
   schedule: Schedule;
-  audio: PlayerBundleAudioCue[];
+  audio: WebVideoAudioCue[];
   soundtrack?: { src: string; duration_ms: number; volume: number };
   captions: {
     vtt?: string;
-    cues: PlayerBundleCaptionCue[];
+    cues: WebVideoCaptionCue[];
   };
   overlays: ResolvedOverlay[];
   branding?: ResolvedBranding;

@@ -1,0 +1,51 @@
+name: Publish WebVideo
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.repository == 'webvideo-dev/webvideo'
+    environment: npm-release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+      - name: Check both packages against the release tag
+        run: |
+          for name in player play; do
+            version=$(node -p "require('./packages/$name/package.json').version")
+            test "$GITHUB_REF_NAME" = "v$version"
+          done
+      - name: Publish with npm Trusted Publishing
+        run: |
+          for name in player play; do
+            cd "packages/$name"
+            tarball=$(npm pack --ignore-scripts --json | jq -er 'to_entries[0].value.filename')
+            version=${GITHUB_REF_NAME#v}
+            metadata="$RUNNER_TEMP/$name.json"
+            status=$(curl --silent --show-error --retry 3 -o "$metadata" -w '%{http_code}' \
+              "https://registry.npmjs.org/@webvideo%2F$name/$version")
+            case "$status" in
+              200)
+                integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+                if [[ $(jq -er '.dist.integrity' "$metadata") != "$integrity" ]]; then
+                  echo "Published @webvideo/$name@$version differs from this release." >&2
+                  exit 1
+                fi
+                echo "@webvideo/$name@$version already published."
+                ;;
+              404) npm publish "$tarball" --access public --provenance --ignore-scripts ;;
+              *) echo "Registry lookup failed (HTTP $status)." >&2; exit 1 ;;
+            esac
+            cd ../..
+          done

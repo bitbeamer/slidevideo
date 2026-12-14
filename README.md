@@ -78,15 +78,15 @@ Add [a local soundtrack or generated score](skills/slidevideo/references/storybo
 
 Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
 
-Deployed web bundles without music load player updates from `slidevideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player, and `--public-url <https://...>` when deploying to a public URL so `index.html` emits absolute OpenGraph and Twitter Card URLs alongside the generated `poster.jpg` thumbnail for WhatsApp, Slack, and social link previews.
+Deployed web bundles without music load player updates from `webvideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player, and `--public-url <https://...>` when deploying to a public URL so `index.html` emits absolute OpenGraph and Twitter Card URLs alongside the generated `poster.jpg` thumbnail for WhatsApp, Slack, and social link previews.
 
-Build a web bundle alone or alongside an MP4, then play it locally or from a deployed HTTPS URL.
+Web builds write a [WebVideo v1 manifest](schemas/webvideo.v1.json) at the root of the output directory. Keep `webvideo.json`, `assets/` and any `deck/` together. Play a local directory or a deployed manifest, or [embed the player](docs/production.md#embed-a-looping-presentation).
 
 ```sh
 slidevideo build --web
 slidevideo play
 slidevideo build --format mp4,web --run runs/release
-slidevideo play https://org.github.io/my-video/
+slidevideo play https://org.github.io/my-video/webvideo.json
 ```
 
 ### Example `slidevideo.yaml`

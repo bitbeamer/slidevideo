@@ -28,9 +28,9 @@ export function viewerBar(dev: boolean) {
   <div id="bar" role="region" aria-label="Playback controls">
     <img id="viewer-logo" alt="" hidden>
     ${button('play-btn', 'Play', 'play', 'pause')}
-    ${button('prev-ch-btn', 'Previous chapter', 'previous')}
+    ${button('prev-ch-btn', 'Previous chapter ([)', 'previous')}
     <button id="chapter-pill" title="Open chapters">Chapters</button>
-    ${button('next-ch-btn', 'Next chapter', 'next')}
+    ${button('next-ch-btn', 'Next chapter (])', 'next')}
     <span id="time-label"></span>
     <span class="spacer"></span>
     ${button('mute-btn', 'Mute', 'sound', 'silent')}
@@ -43,10 +43,10 @@ export function viewerBar(dev: boolean) {
     ${dev ? '' : button('share-btn', 'Share', 'share')}
     ${button('settings', 'Settings', 'settings')}
     ${button('fs-btn', 'Fullscreen with companion (F)', 'fullPanel', 'exitFull')}
-    ${button('fs-stage-btn', 'Slides-only fullscreen (S)', 'full', 'exitFull')}
+    ${button('fs-stage-btn', 'Stage-only fullscreen (S)', 'full', 'exitFull')}
   </div>
-  ${dev ? '' : `<div id="share-menu" class="viewer-menu share-menu" role="dialog" aria-label="Share presentation" hidden>
-    <div class="share-title">Share presentation</div>
+  ${dev ? '' : `<div id="share-menu" class="viewer-menu share-menu" role="dialog" aria-label="Share video" hidden>
+    <div class="share-title">Share video</div>
     <label class="share-opt"><input id="share-opt-time" type="checkbox"><span id="share-time-text">Start at 0:00</span></label>
     <label class="share-opt"><input id="share-opt-companion" type="checkbox" checked><span id="share-companion-text">Companion</span></label>
     <label class="share-opt" id="share-opt-captions-row"><input id="share-opt-captions" type="checkbox"><span id="share-captions-text">Captions</span></label>
@@ -63,7 +63,7 @@ export function viewerBar(dev: boolean) {
     ${dev ? '' : '<a id="source-pill" target="_blank" rel="noopener noreferrer" hidden></a>'}
   </div>
   <dialog id="guide" aria-labelledby="guide-title"><strong id="guide-title">Keyboard shortcuts</strong>
-    <p>Space · Play or pause<br>← / → · Skip 5 seconds<br>[ / ] · Previous or next chapter<br>M · Mute<br>C · Captions<br>T · Companion<br>/ · Search<br>F · Fullscreen with companion<br>S · Slides only${dev ? '<br>R · Reload' : ''}<br>? · Shortcuts<br>Esc · Close</p>
+    <p>Space · Play or pause<br>← / → · Skip 5 seconds<br>[ / ] · Previous or next chapter<br>M · Mute<br>C · Captions<br>T · Companion<br>/ · Search<br>F · Fullscreen with companion<br>S · Stage only${dev ? '<br>R · Reload' : ''}<br>? · Shortcuts<br>Esc · Close</p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
 </footer>`;
@@ -78,6 +78,11 @@ html body, #workspace, #workspace #stage-wrap { background:var(--canvas); color:
 #footer { position:relative; padding:0 14px 8px; z-index:30; border-top:1px solid var(--line); font:14px/1.4 system-ui,sans-serif }
 #bar { display:flex; align-items:center; gap:4px }
 #bar .spacer { flex:1 }
+#bar #tr-btn[data-resources] { display:flex; align-items:center; gap:5px }
+#tr-btn[data-resources]::after { content:''; width:6px; height:6px; border-radius:50%; background:currentColor }
+@media (min-width:1200px) {
+  #tr-btn[data-resources]::after { content:attr(data-resources); width:auto; height:auto; background:none; font-size:12px; white-space:nowrap }
+}
 #footer :is(button,select), header button, #guide button { cursor:pointer; font:inherit; border:0; color:inherit; background:transparent; border-radius:9px; padding:0 8px; min-height:38px }
 #footer option { color:CanvasText; background:Canvas }
 #footer button:disabled { opacity:.4; cursor:default }

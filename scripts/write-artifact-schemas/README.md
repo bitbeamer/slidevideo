@@ -1,6 +1,6 @@
 # Artifact schema generator
 
-`write-artifact-schemas.mjs` defines and writes version 1 JSON schemas for speech, schedules, timing evidence and run manifests under `schemas/`. The schedule schema includes resolved annotations and optional image overlays. Edit this generator when changing those artifact schemas, then regenerate the published files.
+`write-artifact-schemas.mjs` defines and writes version 1 JSON schemas for speech, schedules, timing evidence, run manifests, WebVideo and keyframe flows under `schemas/`. The schedule schema includes resolved annotations and optional image overlays. Edit this generator when changing those artifact schemas, then regenerate the published files.
 
 Run from the repository root:
 

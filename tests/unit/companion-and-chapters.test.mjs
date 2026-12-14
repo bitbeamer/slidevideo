@@ -199,13 +199,13 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     assert.equal(result.status, 'completed');
 
     const bundle = JSON.parse(await readFile(result.bundle, 'utf8'));
-    const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/player-bundle.v1.json'), 'utf8'));
+    const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/webvideo.v1.json'), 'utf8'));
     const validate = new Ajv({ allErrors: true }).compile(schema);
     assert.equal(validate(bundle), true, JSON.stringify(validate.errors));
     assert.equal(bundle.chapters.length, 1);
     assert.equal(bundle.chapters[0].title, 'Opening Card');
     const page = await readFile(join(outDir, 'index.html'), 'utf8');
-    assert.ok(page.includes('<title>SlideVideo Companion · SlideVideo</title>'));
+    assert.ok(page.includes('<title>SlideVideo Companion · WebVideo</title>'));
     assert.equal(bundle.chapters[0].links[0].url, 'https://slidevideo.dev/guide.html');
     assert.equal(bundle.chapters[0].snippets[0].copy_text, 'npm i -g @slidevideo/cli');
 
@@ -220,7 +220,12 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     assert.match(embedJs, /'panel'/);
     assert.match(embedJs, /'tab'/);
     assert.match(embedJs, /'scene'/);
-    assert.match(embedJs, /slidevideo-embed-event/);
+    assert.match(embedJs, /webvideo-embed-event/);
+    for (const event of ['ready', 'state', 'ended', 'error']) assert.ok(embedJs.includes('webvideo:' + event));
+    for (const event of ['chapter', 'copy', 'link']) assert.ok(embedJs.includes("data.event === '" + event + "'"));
+    assert.equal(schema.$id, 'https://webvideo.dev/schemas/webvideo.v1.json');
+    const flowSchema = JSON.parse(await readFile('schemas/keyframe-flow.v1.json', 'utf8'));
+    assert.equal(flowSchema.$id, 'https://webvideo.dev/schemas/keyframe-flow.v1.json');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

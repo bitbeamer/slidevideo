@@ -1,0 +1,58 @@
+name: Sync WebVideo release
+on:
+  push:
+    tags: ['webvideo-v*']
+permissions:
+  contents: read
+concurrency: webvideo-release
+
+jobs:
+  sync:
+    if: github.repository == 'bitbeamer/slidevideo'
+    runs-on: ubuntu-24.04
+    environment: webvideo-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: |
+          npm ci --ignore-scripts
+          npm run build
+          npm run pack:webvideo
+          version=$(node -p "require('./artifacts/webvideo/sync/packages/play/package.json').version")
+          test "$GITHUB_REF_NAME" = "webvideo-v$version"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: webvideo-dev/webvideo
+          ref: main
+          fetch-depth: 0
+          path: distribution
+          token: ${{ secrets.WEBVIDEO_SYNC_TOKEN }}
+      - name: Sync the verified release and tag it atomically
+        working-directory: distribution
+        run: |
+          source_dir=../artifacts/webvideo/sync
+          mkdir -p .github/workflows
+          cp "$source_dir"/{LICENSE,README.md,SPEC.md} .
+          cp "$source_dir/.github/workflows/publish.yml" .github/workflows/
+          for path in schemas packages examples; do
+            rsync -a --delete "$source_dir/$path/" "$path/"
+          done
+          git config user.name "WebVideo releases"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          paths=(LICENSE README.md SPEC.md schemas packages examples .github/workflows/publish.yml)
+          git add -- "${paths[@]}"
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            git diff --cached --exit-code --stat "refs/tags/$TAG" -- "${paths[@]}"
+            echo "$TAG already contains these files."
+            exit 0
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Release WebVideo $TAG"
+          fi
+          git tag "$TAG"
+          git push --atomic origin HEAD:main "refs/tags/$TAG"

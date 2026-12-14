@@ -708,7 +708,7 @@ export function createSegmentedScrubber(
   const durationMs = Math.max(1, options.durationMs);
   const chapters: PlayerChapter[] = options.chapters.length
     ? [...options.chapters]
-    : [{ id: 'presentation', index: 1, title: 'Presentation', kind: 'slide', start_ms: 0, end_ms: durationMs, transcript: [], links: [], snippets: [] }];
+    : [{ id: 'presentation', index: 1, title: 'Video', kind: 'slide', start_ms: 0, end_ms: durationMs, transcript: [], links: [], snippets: [] }];
 
   const root = document.createElement('div');
   root.className = 'svc-scrub';
@@ -920,7 +920,7 @@ export function createCompanionPanel(
 
   const root = document.createElement('aside');
   root.className = 'svc-panel';
-  root.setAttribute('aria-label', 'SlideVideo companion panel');
+  root.setAttribute('aria-label', 'Video companion panel');
 
   const head = document.createElement('div');
   head.className = 'svc-head';
@@ -1201,7 +1201,7 @@ export function createCompanionPanel(
       if (!count) {
         const empty = document.createElement('p');
         empty.className = 'svc-empty';
-        empty.textContent = query ? 'No matching code or terminal commands.' : 'No code blocks or terminal commands in this presentation.';
+        empty.textContent = query ? 'No matching code or terminal commands.' : 'No code blocks or terminal commands in this video.';
         body.append(empty);
       }
     } else if (activeTab === 'links') {
@@ -1230,7 +1230,7 @@ export function createCompanionPanel(
       if (!count) {
         const empty = document.createElement('p');
         empty.className = 'svc-empty';
-        empty.textContent = query ? 'No matching links.' : 'No links embedded in this presentation.';
+        empty.textContent = query ? 'No matching links.' : 'No links embedded in this video.';
         body.append(empty);
       }
     } else {
@@ -1309,7 +1309,7 @@ export function createCompanionPanel(
       if (!count) {
         const empty = document.createElement('p');
         empty.className = 'svc-empty';
-        empty.textContent = query ? 'No matching transcript, commands, or links.' : 'No narration in this presentation.';
+        empty.textContent = query ? 'No matching transcript, commands, or links.' : 'No narration in this video.';
         body.append(empty);
       }
     }

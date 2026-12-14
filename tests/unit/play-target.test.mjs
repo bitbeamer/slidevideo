@@ -25,9 +25,9 @@ test('resolvePlayTarget locates built local web bundles (even beside slidevideo.
 
     // Project directory after `slidevideo build --web` (both slidevideo.yaml and slidevideo-web/ exist) resolves slidevideo-web/
     const builtProjDir = join(dir, 'built-proj');
-    await mkdir(join(builtProjDir, 'slidevideo-web', 'slidevideo'), { recursive: true });
+    await mkdir(join(builtProjDir, 'slidevideo-web'), { recursive: true });
     await writeFile(join(builtProjDir, 'slidevideo.yaml'), 'version: 1\nscenes: []\n', 'utf8');
-    const bundleFile = join(builtProjDir, 'slidevideo-web', 'slidevideo', 'bundle.json');
+    const bundleFile = join(builtProjDir, 'slidevideo-web', 'webvideo.json');
     await writeFile(bundleFile, '{"version":1}\n', 'utf8');
     await writeFile(join(builtProjDir, 'slidevideo-web', 'index.html'), '<!doctype html>\n', 'utf8');
     const resolvedBundle = resolvePlayTarget(builtProjDir);
@@ -36,8 +36,8 @@ test('resolvePlayTarget locates built local web bundles (even beside slidevideo.
     assert.equal(resolvedBundle.rootDir, join(builtProjDir, 'slidevideo-web'));
 
     const combinedRunDir = join(dir, 'run-combined');
-    await mkdir(join(combinedRunDir, 'web', 'slidevideo'), { recursive: true });
-    const runBundleFile = join(combinedRunDir, 'web', 'slidevideo', 'bundle.json');
+    await mkdir(join(combinedRunDir, 'web'), { recursive: true });
+    const runBundleFile = join(combinedRunDir, 'web', 'webvideo.json');
     await writeFile(runBundleFile, '{"version":1}\n', 'utf8');
     await writeFile(join(combinedRunDir, 'web', 'index.html'), '<!doctype html>\n', 'utf8');
     const resolvedRunBundle = resolvePlayTarget(combinedRunDir);
@@ -46,11 +46,13 @@ test('resolvePlayTarget locates built local web bundles (even beside slidevideo.
     assert.equal(resolvedRunBundle.rootDir, join(combinedRunDir, 'web'));
 
     const missingIndexDir = join(dir, 'no-index-bundle');
-    await mkdir(join(missingIndexDir, 'slidevideo'), { recursive: true });
-    await writeFile(join(missingIndexDir, 'slidevideo', 'bundle.json'), '{"version":1}\n', 'utf8');
-    assert.throws(() => resolvePlayTarget(missingIndexDir), err => err?.code === 'PLAY_TARGET');
+    await mkdir(missingIndexDir, { recursive: true });
+    await writeFile(join(missingIndexDir, 'webvideo.json'), '{"version":1}\n', 'utf8');
+    const manifest = join(missingIndexDir, 'webvideo.json');
+    assert.equal(resolvePlayTarget(missingIndexDir).bundlePath, manifest);
+    assert.equal(resolvePlayTarget(manifest).rootDir, missingIndexDir);
 
-    // Root-level bundle.json (not under slidevideo/bundle.json) must be rejected
+    // Reject unrelated JSON instead of treating it as a manifest or directory.
     const rootLevelBundleDir = join(dir, 'root-level-bundle');
     await mkdir(rootLevelBundleDir, { recursive: true });
     await writeFile(join(rootLevelBundleDir, 'bundle.json'), '{"version":1}\n', 'utf8');
@@ -62,15 +64,15 @@ test('resolvePlayTarget locates built local web bundles (even beside slidevideo.
     const remoteRoot = resolvePlayTarget('https://alice.github.io/my-talk');
     assert.equal(remoteRoot.kind, 'remote-bundle');
     assert.equal(remoteRoot.baseUrl, 'https://alice.github.io/my-talk/');
-    assert.equal(remoteRoot.bundleUrl, 'https://alice.github.io/my-talk/slidevideo/bundle.json');
+    assert.equal(remoteRoot.bundleUrl, 'https://alice.github.io/my-talk/webvideo.json');
 
     const remoteIndex = normalizeRemoteBundleUrl('https://alice.github.io/my-talk/index.html?t=12');
     assert.equal(remoteIndex.baseUrl, 'https://alice.github.io/my-talk/');
-    assert.equal(remoteIndex.bundleUrl, 'https://alice.github.io/my-talk/slidevideo/bundle.json');
+    assert.equal(remoteIndex.bundleUrl, 'https://alice.github.io/my-talk/webvideo.json');
 
-    const remoteManifest = normalizeRemoteBundleUrl('https://alice.github.io/my-talk/slidevideo/bundle.json');
+    const remoteManifest = normalizeRemoteBundleUrl('https://alice.github.io/my-talk/webvideo.json');
     assert.equal(remoteManifest.baseUrl, 'https://alice.github.io/my-talk/');
-    assert.equal(remoteManifest.bundleUrl, 'https://alice.github.io/my-talk/slidevideo/bundle.json');
+    assert.equal(remoteManifest.bundleUrl, 'https://alice.github.io/my-talk/webvideo.json');
 
     assert.throws(() => resolvePlayTarget('github:org/repo'), err => err?.code === 'PLAY_TARGET');
   } finally {
@@ -92,7 +94,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
     overlays: [],
   };
   const upstream = createServer((req, res) => {
-    if (req.url === '/demo/slidevideo/bundle.json') {
+    if (req.url === '/demo/webvideo.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(remoteBundle));
       return;
@@ -112,7 +114,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
       res.end('<svg></svg>');
       return;
     }
-    if (req.url === '/demo/slidevideo/media/truncated.mp4') {
+    if (req.url === '/demo/assets/media/truncated.mp4') {
       res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': '1048576' });
       res.write(Buffer.alloc(1024));
       setTimeout(() => req.socket.destroy(), 10);
@@ -144,9 +146,9 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
     const htmlRes = await fetch(localUrl);
     assert.equal(htmlRes.status, 200);
     const htmlText = await htmlRes.text();
-    assert.ok(htmlText.includes('<title>Remote Demo · SlideVideo</title>'));
+    assert.ok(htmlText.includes('<title>Remote Demo · WebVideo</title>'));
     assert.doesNotMatch(htmlText, /OLD STALE BUNDLED PLAYER/);
-    assert.match(htmlText, /id="slidevideo-root"/);
+    assert.match(htmlText, /id="webvideo-root"/);
     assert.match(htmlText, /data-aspect="1280 \/ 720"/);
 
     const jsRes = await fetch(`${localUrl}player.js`);
@@ -156,7 +158,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
     const runtimeRes = await fetch(`${localUrl}runtime/annotation-paint.js`);
     assert.equal(runtimeRes.status, 200);
 
-    const bundleRes = await fetch(`${localUrl}slidevideo/bundle.json`);
+    const bundleRes = await fetch(`${localUrl}webvideo.json`);
     assert.equal(bundleRes.status, 200);
     assert.equal((await bundleRes.json()).chapters[0].title, 'Remote Demo');
 
@@ -190,7 +192,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
     assert.equal(await rawStatus('/deck/assets%2fplot.png'), 403);
 
     // Mid-stream upstream socket drop must not crash the local play server; subsequent requests still succeed
-    await fetch(`${localUrl}slidevideo/media/truncated.mp4`)
+    await fetch(`${localUrl}assets/media/truncated.mp4`)
       .then(res => res.arrayBuffer())
       .catch(() => {});
     const afterDropRes = await fetch(`${localUrl}deck/index.html`);
@@ -198,7 +200,7 @@ test('serveWebBundle serves the CLI player shell over a remote deployed web bund
 
     await assert.rejects(
       () => serveWebBundle(
-        { kind: 'remote', baseUrl: `http://127.0.0.1:${upPort}/missing/`, bundleUrl: `http://127.0.0.1:${upPort}/missing/slidevideo/bundle.json` },
+        { kind: 'remote', baseUrl: `http://127.0.0.1:${upPort}/missing/`, bundleUrl: `http://127.0.0.1:${upPort}/missing/webvideo.json` },
         0,
         '127.0.0.1',
         () => {},
@@ -221,8 +223,8 @@ test('resolveStoryboardTarget resolves directory or file paths for dev [path] an
     assert.equal(resolveStoryboardTarget(storyFile), storyFile);
 
     const bundleOnlyDir = join(dir, 'bundle-only');
-    await mkdir(join(bundleOnlyDir, 'slidevideo'), { recursive: true });
-    await writeFile(join(bundleOnlyDir, 'slidevideo', 'bundle.json'), '{"version":1}\n', 'utf8');
+    await mkdir(bundleOnlyDir, { recursive: true });
+    await writeFile(join(bundleOnlyDir, 'webvideo.json'), '{"version":1}\n', 'utf8');
     assert.throws(
       () => resolveStoryboardTarget(bundleOnlyDir),
       err => err?.code === 'STORYBOARD_REQUIRED' && /slidevideo play/.test(err.message),

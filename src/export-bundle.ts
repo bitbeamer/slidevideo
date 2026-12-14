@@ -8,9 +8,9 @@ import {
   defaultViewport,
   type CardSpec,
   type KeyframeFlowManifest,
-  type PlayerBundle,
-  type PlayerBundleAudioCue,
-  type PlayerBundleScene,
+  type WebVideoManifest,
+  type WebVideoAudioCue,
+  type WebVideoScene,
   type PresentationAdapter,
   type PresentationInspection,
   type ProgressReporter,
@@ -56,6 +56,7 @@ import { presentationSocialMeta } from './playback.js';
 import { loadStoryboard } from './storyboard.js';
 import { resolveTiming } from './timing.js';
 import {
+  playerRuntimeFiles,
   buildEmbedScript,
   buildEmbedSnippets,
   buildFlowWebPlayerHtml,
@@ -160,7 +161,7 @@ function extractHtmlDocumentTitle(html: string): string | undefined {
 
 const MAX_POSTER_BYTES = 280_000;
 
-function resolveOpeningDeckSlideState(bundle: PlayerBundle): { slideIndex: number; click: number } {
+function resolveOpeningDeckSlideState(bundle: WebVideoManifest): { slideIndex: number; click: number } {
   const slides = bundle.deck?.slides ?? [];
   const slideIndexById = new Map(slides.map(slide => [slide.id, slide.index]));
   const parseSlideIndex = (slideId: string | undefined, fallback: number): number => {
@@ -171,7 +172,7 @@ function resolveOpeningDeckSlideState(bundle: PlayerBundle): { slideIndex: numbe
     return Number.isInteger(numeric) && numeric >= 1 ? numeric : fallback;
   };
   const openingDeckScene = bundle.scenes.find(
-    (scene): scene is Extract<PlayerBundleScene, { kind: 'html-deck' }> => scene.kind === 'html-deck',
+    (scene): scene is Extract<WebVideoScene, { kind: 'html-deck' }> => scene.kind === 'html-deck',
   );
   const targetMs = openingDeckScene?.start_ms ?? 0;
   let slideIndex = parseSlideIndex(openingDeckScene?.slide, slides[0]?.index ?? 1);
@@ -244,8 +245,7 @@ function extractVideoPosterPng(videoPath: string, seekSec: number, workDir: stri
 }
 
 async function renderWebBundlePoster(params: {
-  bundle: PlayerBundle;
-  bundleDir: string;
+  bundle: WebVideoManifest;
   stageDir: string;
   workDir: string;
   deckAdapter?: PresentationAdapter;
@@ -285,28 +285,28 @@ async function renderWebBundlePoster(params: {
 
   if (!painted && firstScene?.kind === 'webapp-keyframes') {
     try {
-      const flowManifest = await json<KeyframeFlowManifest>(join(params.bundleDir, firstScene.manifest));
+      const flowManifest = await json<KeyframeFlowManifest>(join(params.stageDir, firstScene.manifest));
       const firstFrame = flowManifest.frames?.[0]?.src;
-      if (firstFrame) painted = await drawFittedSource(join(params.bundleDir, firstFrame));
+      if (firstFrame) painted = await drawFittedSource(join(params.stageDir, firstFrame));
     } catch {}
   }
 
   if (!painted && firstScene?.kind === 'diagram') {
     const bg = firstScene.theme === 'dark' ? '#0b0f19' : '#ffffff';
-    painted = await drawFittedSource(join(params.bundleDir, firstScene.svg), bg);
+    painted = await drawFittedSource(join(params.stageDir, firstScene.svg), bg);
   }
 
   const loadBundleBrandingLogo = async () => {
     if (!params.bundle.branding?.logo) return undefined;
     try {
-      return await loadOverlayImage({ id: 'branding.logo', src: join(params.bundleDir, params.bundle.branding.logo) });
+      return await loadOverlayImage({ id: 'branding.logo', src: join(params.stageDir, params.bundle.branding.logo) });
     } catch {
       return undefined;
     }
   };
 
   if (!painted && firstScene?.kind === 'media') {
-    const mediaPath = join(params.bundleDir, firstScene.src);
+    const mediaPath = join(params.stageDir, firstScene.src);
     const playItem = params.bundle.schedule.actions.find(
       item => item.scene === firstScene.id && item.action.type === 'play',
     );
@@ -422,24 +422,24 @@ async function collectBundleFiles(rootDir: string, currentDir = rootDir, out: st
 
 async function writeBundleInventory(stageDir: string): Promise<void> {
   const files = await collectBundleFiles(stageDir);
-  if (!files.includes('slidevideo/inventory.json')) files.push('slidevideo/inventory.json');
+  if (!files.includes('assets/inventory.json')) files.push('assets/inventory.json');
   files.sort();
   const inventory: WebBundleInventory = { version: 1, format: 'web', files };
-  await writeFile(join(stageDir, 'slidevideo', 'inventory.json'), JSON.stringify(inventory, null, 2) + '\n', 'utf8');
+  await writeFile(join(stageDir, 'assets', 'inventory.json'), JSON.stringify(inventory, null, 2) + '\n', 'utf8');
 }
 
 async function verifyReplaceableWebOutputDir(outputDir: string): Promise<void> {
   const topEntries = await readdir(outputDir);
   if (topEntries.length === 0) return;
 
-  const svDir = join(outputDir, 'slidevideo');
-  const inventoryPath = join(svDir, 'inventory.json');
-  const bundlePath = join(svDir, 'bundle.json');
-  const svStat = await lstat(svDir).catch(() => undefined);
+  const assetsDir = join(outputDir, 'assets');
+  const inventoryPath = join(assetsDir, 'inventory.json');
+  const bundlePath = join(outputDir, 'webvideo.json');
+  const assetsStat = await lstat(assetsDir).catch(() => undefined);
   const invStat = await lstat(inventoryPath).catch(() => undefined);
   const bunStat = await lstat(bundlePath).catch(() => undefined);
   requireCondition(
-    Boolean(svStat?.isDirectory() && invStat?.isFile() && bunStat?.isFile()),
+    Boolean(assetsStat?.isDirectory() && invStat?.isFile() && bunStat?.isFile()),
     'OUTPUT_EXISTS',
     `Refusing to overwrite non-empty directory without a SlideVideo web bundle inventory: ${outputDir}`,
   );
@@ -466,8 +466,8 @@ async function verifyReplaceableWebOutputDir(outputDir: string): Promise<void> {
 
   const allowedFiles = new Set(inventory.files);
   requireCondition(
-    allowedFiles.has('slidevideo/inventory.json')
-      && allowedFiles.has('slidevideo/bundle.json')
+    allowedFiles.has('assets/inventory.json')
+      && allowedFiles.has('webvideo.json')
       && allowedFiles.has('index.html'),
     'OUTPUT_EXISTS',
     `Refusing to overwrite directory with incomplete bundle inventory: ${outputDir}`,
@@ -592,7 +592,7 @@ function buildBundleScenes(
   diagramExports: Map<string, { svg: string; annotation_geometry?: import('./contracts.js').AnnotationGeometry[] }> = new Map(),
   mediaExports: Map<string, string> = new Map(),
   deckAdapterId: 'slidev' | 'reveal' | 'marp' = 'slidev',
-): PlayerBundleScene[] {
+): WebVideoScene[] {
   if (schedule.scenes?.length) {
     return schedule.scenes.map(scene => {
       const titleField = scene.title !== undefined ? { title: scene.title } : {};
@@ -602,7 +602,7 @@ function buildBundleScenes(
           kind: 'webapp-keyframes' as const,
           flow: scene.flow,
           beat: scene.beat,
-          manifest: flowManifests.get(scene.flow) ?? `flows/${safeFileSegment(scene.flow)}/manifest.json`,
+          manifest: flowManifests.get(scene.flow) ?? `assets/flows/${safeFileSegment(scene.flow)}/manifest.json`,
           start_ms: scene.start_ms,
           end_ms: scene.end_ms,
           ...titleField,
@@ -624,7 +624,7 @@ function buildBundleScenes(
           id: scene.id,
           kind: 'diagram' as const,
           diagram: scene.diagram,
-          svg: exported?.svg ?? `diagrams/${safeFileSegment(scene.id)}.svg`,
+          svg: exported?.svg ?? `assets/diagrams/${safeFileSegment(scene.id)}.svg`,
           ...(scene.theme ? { theme: scene.theme } : {}),
           ...(exported?.annotation_geometry?.length ? { annotation_geometry: exported.annotation_geometry } : {}),
           start_ms: scene.start_ms,
@@ -910,10 +910,9 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     options.progress?.('Writing static interactive web player');
     await writeFile(join(stageDir, 'player.js'), buildFlowWebPlayerScript(), 'utf8');
     await mkdir(join(stageDir, 'runtime'), { recursive: true });
-    await copyFile(packagePath('dist', 'annotation-paint.js'), join(stageDir, 'runtime', 'annotation-paint.js'));
-    await copyFile(packagePath('dist', 'branding-paint.js'), join(stageDir, 'runtime', 'branding-paint.js'));
-    await copyFile(packagePath('dist', 'browser-stage.js'), join(stageDir, 'runtime', 'browser-stage.js'));
-    await copyFile(packagePath('dist', 'companion-ui.js'), join(stageDir, 'runtime', 'companion-ui.js'));
+    for (const file of playerRuntimeFiles) {
+      await copyFile(packagePath('dist', file), join(stageDir, 'runtime', file));
+    }
 
     if (isSlidevDeck && story.deck && hasSlideScenes(story)) {
       options.progress?.('Building static Slidev deck');
@@ -987,8 +986,8 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       }
     }
 
-    const bundleDir = join(stageDir, 'slidevideo');
-    await mkdir(bundleDir, { recursive: true });
+    const assetsDir = join(stageDir, 'assets');
+    await mkdir(assetsDir, { recursive: true });
     await writeFile(join(stageDir, 'embed.js'), buildEmbedScript(viewport), 'utf8');
 
     options.progress?.('Writing static web playback bundle');
@@ -996,7 +995,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     const flowManifests = new Map<string, string>();
     if (isWebAppDeck && hasSlideScenes(story)) {
       const safeFlowId = '__deck__';
-      const flowDir = join(bundleDir, 'flows', safeFlowId);
+      const flowDir = join(assetsDir, 'flows', safeFlowId);
       const framesDir = join(flowDir, 'frames');
       const flowAdapter = new WebAppAdapter();
       const deckProjection = flowIds.length ? projectDeckSchedule(story, schedule) : undefined;
@@ -1021,12 +1020,12 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       const manifest = await flowAdapter.captureKeyframes(deckProjection?.storyboard ?? story, primarySchedule, {
         flowId: safeFlowId,
         framesDir,
-        relativeFramesPrefix: `flows/${safeFlowId}/frames`,
+        relativeFramesPrefix: `assets/flows/${safeFlowId}/frames`,
         viewport,
         progress: options.progress,
       });
-      const relativeManifest = `flows/${safeFlowId}/manifest.json`;
-      await writeFile(join(bundleDir, relativeManifest), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+      const relativeManifest = `assets/flows/${safeFlowId}/manifest.json`;
+      await writeFile(join(stageDir, relativeManifest), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
       flowManifests.set('__deck__', relativeManifest);
     }
     for (const flowId of flowIds) {
@@ -1047,24 +1046,24 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         ...(flowCamera.length ? { camera: flowCamera } : {}),
       };
       const safeFlowId = safeFileSegment(flowId);
-      const flowDir = join(bundleDir, 'flows', safeFlowId);
+      const flowDir = join(assetsDir, 'flows', safeFlowId);
       const framesDir = join(flowDir, 'frames');
       const flowAdapter = new WebAppAdapter(flowDecls.get(flowId));
       const manifest = await flowAdapter.captureKeyframes(flowStory, globalFlowSchedule, {
         flowId,
         framesDir,
-        relativeFramesPrefix: `flows/${safeFlowId}/frames`,
+        relativeFramesPrefix: `assets/flows/${safeFlowId}/frames`,
         viewport,
         progress: options.progress,
       });
-      const relativeManifest = `flows/${safeFlowId}/manifest.json`;
-      await writeFile(join(bundleDir, relativeManifest), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+      const relativeManifest = `assets/flows/${safeFlowId}/manifest.json`;
+      await writeFile(join(stageDir, relativeManifest), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
       flowManifests.set(flowId, relativeManifest);
     }
 
     const diagramExports = new Map<string, { svg: string; annotation_geometry?: import('./contracts.js').AnnotationGeometry[] }>();
     if (diagramScenes.length) {
-      const diagramsDir = join(bundleDir, 'diagrams');
+      const diagramsDir = join(assetsDir, 'diagrams');
       await mkdir(diagramsDir, { recursive: true });
       for (const diagramScene of diagramScenes) {
         options.progress?.(`Rendering diagram ${diagramScene.id} for static export`);
@@ -1072,7 +1071,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         const filename = `${safeFileSegment(diagramScene.id)}.svg`;
         await writeFile(join(diagramsDir, filename), rendered.svg, 'utf8');
         diagramExports.set(diagramScene.id, {
-          svg: `diagrams/${filename}`,
+          svg: `assets/diagrams/${filename}`,
           ...(rendered.annotation_geometry.length ? { annotation_geometry: rendered.annotation_geometry } : {}),
         });
       }
@@ -1080,7 +1079,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
 
     const mediaExports = new Map<string, string>();
     if (hasStandaloneMedia(story)) {
-      const mediaDir = join(bundleDir, 'media');
+      const mediaDir = join(assetsDir, 'media');
       const mediaById = new Map(story.media.map(item => [item.id, item]));
       for (const scene of schedule.scenes ?? []) {
         if (scene.kind !== 'media' || mediaExports.has(scene.media)) continue;
@@ -1090,17 +1089,17 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         const ext = extname(decl.src).toLowerCase() || '.mp4';
         const filename = `${safeFileSegment(decl.id)}${ext}`;
         await copyFile(decl.src, join(mediaDir, filename));
-        mediaExports.set(decl.id, `media/${filename}`);
+        mediaExports.set(decl.id, `assets/media/${filename}`);
       }
     }
 
-    const audioDir = join(bundleDir, 'audio');
+    const audioDir = join(assetsDir, 'audio');
     const soundtrack = story.soundtrack
       ? await exportSoundtrack(story.soundtrack, schedule, workDir, audioDir, speechCacheDir)
       : undefined;
     const assetById = new Map(speech.assets.map(asset => [asset.id, asset]));
     const copiedSegments = new Map<string, string>();
-    const audioCues: PlayerBundleAudioCue[] = [];
+    const audioCues: WebVideoAudioCue[] = [];
     for (const item of schedule.actions) {
       if (item.action.type !== 'speak') continue;
       const asset = assetById.get(item.action.segment);
@@ -1110,7 +1109,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         await mkdir(audioDir, { recursive: true });
         const filename = `${safeFileSegment(asset.id)}-${asset.sha256.slice(0, 12)}.${asset.format}`;
         await copyFile(asset.audio, join(audioDir, filename));
-        relativeSrc = `audio/${filename}`;
+        relativeSrc = `assets/audio/${filename}`;
         copiedSegments.set(asset.id, relativeSrc);
       }
       audioCues.push({
@@ -1125,31 +1124,31 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
 
     const overlays: ResolvedOverlay[] = [];
     if (schedule.overlays?.length) {
-      const overlaysDir = join(bundleDir, 'overlays');
+      const overlaysDir = join(assetsDir, 'overlays');
       await mkdir(overlaysDir, { recursive: true });
       for (const overlay of schedule.overlays) {
         const ext = extname(overlay.src).toLowerCase() || '.png';
         const filename = `${safeFileSegment(overlay.id)}${ext}`;
         await copyFile(overlay.src, join(overlaysDir, filename));
-        overlays.push({ ...overlay, src: `overlays/${filename}` });
+        overlays.push({ ...overlay, src: `assets/overlays/${filename}` });
       }
     }
 
     let bundleBranding = schedule.branding;
     if (schedule.branding?.logo) {
-      const brandingDir = join(bundleDir, 'branding');
+      const brandingDir = join(assetsDir, 'branding');
       await mkdir(brandingDir, { recursive: true });
       const ext = extname(schedule.branding.logo).toLowerCase() || '.png';
       const filename = `logo${ext}`;
       await copyFile(schedule.branding.logo, join(brandingDir, filename));
-      bundleBranding = { ...schedule.branding, logo: `branding/${filename}` };
+      bundleBranding = { ...schedule.branding, logo: `assets/branding/${filename}` };
     }
 
     const captionCues = buildCaptionCues(schedule, speech, 0);
     let captionsVtt: string | undefined;
     if (captionCues.length > 0) {
-      await writeCaptions(schedule, speech, 'vtt', join(bundleDir, 'captions'), 0);
-      captionsVtt = 'captions.vtt';
+      await writeCaptions(schedule, speech, 'vtt', join(assetsDir, 'captions'), 0);
+      captionsVtt = 'assets/captions.vtt';
     }
 
     let fontsManifest: string | undefined;
@@ -1168,7 +1167,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       }
     }
     if (neededFonts.size > 0) {
-      const fontsDir = join(bundleDir, 'fonts');
+      const fontsDir = join(assetsDir, 'fonts');
       await mkdir(fontsDir, { recursive: true });
       const manifestSpecs = [];
       for (const spec of BUNDLED_STAMP_FONTS) {
@@ -1181,7 +1180,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
         manifestSpecs.push({ family: spec.family, files: spec.files });
       }
       await writeFile(join(fontsDir, 'manifest.json'), JSON.stringify(manifestSpecs, null, 2) + '\n', 'utf8');
-      fontsManifest = 'fonts/manifest.json';
+      fontsManifest = 'assets/fonts/manifest.json';
     }
 
     const bundleSchedule: Schedule = {
@@ -1197,7 +1196,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       ...(overlays.length ? { overlays } : {}),
       ...(bundleBranding ? { branding: bundleBranding } : {}),
     };
-    const scenes: PlayerBundleScene[] = isWebAppDeck
+    const scenes: WebVideoScene[] = isWebAppDeck
       ? (bundleSchedule.scenes?.length
           ? bundleSchedule.scenes.map(scene => {
               const titleField = scene.title !== undefined ? { title: scene.title } : {};
@@ -1207,7 +1206,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
                   kind: 'webapp-keyframes' as const,
                   flow: scene.flow,
                   beat: scene.beat,
-                  manifest: flowManifests.get(scene.flow) ?? `flows/${safeFileSegment(scene.flow)}/manifest.json`,
+                  manifest: flowManifests.get(scene.flow) ?? `assets/flows/${safeFileSegment(scene.flow)}/manifest.json`,
                   start_ms: scene.start_ms,
                   end_ms: scene.end_ms,
                   ...titleField,
@@ -1229,7 +1228,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
                   id: scene.id,
                   kind: 'diagram' as const,
                   diagram: scene.diagram,
-                  svg: exported?.svg ?? `diagrams/${safeFileSegment(scene.id)}.svg`,
+                  svg: exported?.svg ?? `assets/diagrams/${safeFileSegment(scene.id)}.svg`,
                   ...(scene.theme ? { theme: scene.theme } : {}),
                   ...(exported?.annotation_geometry?.length ? { annotation_geometry: exported.annotation_geometry } : {}),
                   start_ms: scene.start_ms,
@@ -1281,7 +1280,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       : buildBundleScenes(bundleSchedule, flowManifests, diagramExports, mediaExports, deckAdapterId);
 
     const chapters = buildPlayerChapters(story, bundleSchedule, speech.assets, { inspection });
-    const bundle: PlayerBundle = {
+    const bundle: WebVideoManifest = {
       version: 1,
       format: 'web',
       generated_at: new Date().toISOString(),
@@ -1323,7 +1322,6 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     options.progress?.('Rendering social preview poster');
     const posterViewport = await renderWebBundlePoster({
       bundle,
-      bundleDir,
       stageDir,
       workDir,
       deckAdapter,
@@ -1348,7 +1346,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
     });
     await writeFile(join(stageDir, 'index.html'), html, 'utf8');
     await writeFile(join(stageDir, '404.html'), html, 'utf8');
-    await writeFile(join(bundleDir, 'bundle.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
+    await writeFile(join(stageDir, 'webvideo.json'), JSON.stringify(bundle, null, 2) + '\n', 'utf8');
     await writeBundleInventory(stageDir);
 
     const lockDir = join(outputParent, `.${basename(outputDir)}.slidevideo-lock`);
@@ -1400,7 +1398,7 @@ export async function buildWebBundle(options: WebBundleOptions): Promise<WebBund
       status: 'completed',
       format: 'web',
       output_dir: outputDir,
-      bundle: join(outputDir, 'slidevideo', 'bundle.json'),
+      bundle: join(outputDir, 'webvideo.json'),
       index: join(outputDir, 'index.html'),
       poster: join(outputDir, 'poster.jpg'),
       embed_script: join(outputDir, 'embed.js'),
