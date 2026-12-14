@@ -11,7 +11,7 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.22.0-brightgreen.svg)](https://nodejs.org/)
 [![Website](https://img.shields.io/badge/docs-slidevideo.dev-101820.svg)](https://slidevideo.dev)
 
-[Website](https://slidevideo.dev) · [Examples](https://slidevideo.dev/examples.html) · [User Manual](https://slidevideo.dev/guide.html) · [Changelog](CHANGELOG.md) · [llms.txt](https://slidevideo.dev/llms.txt)
+[Website](https://slidevideo.dev) · [Examples](https://slidevideo.dev/examples.html) · [Documentation](https://docs.slidevideo.dev/) · [Changelog](CHANGELOG.md) · [llms.txt](https://slidevideo.dev/llms.txt)
 
 <br />
 
@@ -166,12 +166,23 @@ On Windows PowerShell, use `npm.cmd` and `.venv/Scripts/python.exe`.
 
 ## Documentation
 
-- [User Manual](https://slidevideo.dev/guide.html) — full CLI, setup, preview, export, and recording reference
+- [Documentation](https://docs.slidevideo.dev/) — full CLI, setup, preview, export, and recording reference
 - [Storyboard Contract](skills/slidevideo/references/storyboard.md) — YAML fields, cues, camera moves, annotations, flows, and overlays
 - [Deck Compatibility](skills/slidevideo/references/decks.md) — Slidev and PowerPoint authoring rules
 - [Production & Architecture](docs/production.md) · [Contracts](docs/contracts.md) · [Effects Framework](docs/effects-framework.md)
 - [GitHub Action](action/README.md) — CI/CD video builds and PR comments
 - [Examples](examples/) — complete decks, diagrams, and storyboards
+
+### Preview the documentation
+
+After building the CLI, run these commands from the repository root.
+
+```sh
+npm ci --prefix docs/site --ignore-scripts
+npm run dev --prefix docs/site
+```
+
+Edit the guides in `docs/site/`. The site generates reference pages from CLI help and `skills/slidevideo/references/` at startup. Run `npm run build --prefix docs/site` to produce the static site in `docs/site/.vitepress/dist/`.
 
 ## License
 

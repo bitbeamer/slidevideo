@@ -34,6 +34,6 @@ To draft or edit a storyboard with a coding agent, run `slidevideo skill --insta
 
 CLI commands check `https://slidevideo.dev/release.json` (falling back to npm) in the background at most once every 24 hours and show cached update notices on later interactive calls. Stable installations use `latest`; existing alpha installations use `alpha`. Notices include an exact-version upgrade command. If you installed with `--prefix`, add the same `--prefix` option to that command so npm updates the copy on your `PATH`. Set `SLIDEVIDEO_NO_UPDATE_CHECK=1` or `DO_NOT_TRACK=1` to disable checks and notices. CI, `--version`, `--help`, `setup --manual`, and read-only `skill` views skip both, and `--json` and `--quiet` suppress notices.
 
-See the [user manual](https://slidevideo.dev/guide.html) for host prerequisites and a first build, and the [changelog](CHANGELOG.md) for release notes. Run `slidevideo --help` for the installed command reference.
+See the [documentation](https://docs.slidevideo.dev/) for host prerequisites and a first build, and the [changelog](CHANGELOG.md) for release notes. Run `slidevideo --help` for the installed command reference.
 
 SlideVideo is open source under the [Apache License 2.0](LICENSE) (`Apache-2.0`). Read the [Imprint](https://slidevideo.dev/impressum.html) on the website for provider contact details.
