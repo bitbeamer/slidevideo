@@ -5,6 +5,7 @@
 - Build interactive web videos by default and choose MP4 resolution independently of the storyboard layout.
 - Start from a diagram, a web flow, a URL or a title card with `slidevideo init`.
 - Keep exported page titles and social previews free of player branding.
+- Preload diagram SVGs and decode remote diagram images before swapping scenes to eliminate blank flashes between diagram chapters on first playback.
 
 - Publish interactive guides as WebVideo v1 and embed them with `<webvideo-player src="webvideo.json">`.
 - Re-sync embedded HTML decks after async framework mount so deep-linked `?scene=` / `?t=` URLs and early seeks land on the target slide instead of slide 1.
