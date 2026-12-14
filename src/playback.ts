@@ -51,7 +51,7 @@ export function createPlayback(adapter: PlaybackAdapter) {
   let attempt = 0;
   let blocked = false;
   let autoPlay = false;
-  let autoMuted = false;
+  let autoStartMs = 0;
   const failed = new Set<string>();
   // Keep the element unlocked by the user's play gesture across cue changes.
   const audio = new Audio();
@@ -70,29 +70,12 @@ export function createPlayback(adapter: PlaybackAdapter) {
     music.muted = muted || musicMuted;
   }
 
-  function activateAutoMute() {
+  function blockPlayback() {
+    const resetMs = autoPlay ? autoStartMs : elapsedMs;
+    const rewound = resetMs !== elapsedMs;
     autoPlay = false;
-    autoMuted = true;
-    muted = audio.muted = true;
-    musicAttempt++;
-    updateMusicVolume();
-    if (active && audio.paused) {
-      const cue = active;
-      const id = ++attempt;
-      void audio.play().catch(error => {
-        if (id !== attempt || error.name === 'AbortError') return;
-        if (error.name === 'NotAllowedError') {
-          autoMuted = false;
-          blocked = true;
-          report('paused', elapsedMs);
-          adapter.onPlaybackBlocked();
-          return;
-        }
-        failed.add(cue.src);
-        active = undefined;
-      });
-    }
-    syncMusic();
+    blocked = true;
+    report('paused', resetMs, rewound);
     adapter.onPlaybackBlocked();
   }
 
@@ -116,22 +99,12 @@ export function createPlayback(adapter: PlaybackAdapter) {
     if (running && music.paused && !music.ended) {
       music.playbackRate = rate;
       const id = ++musicAttempt;
-      const attemptedMuted = music.muted;
       void music.play().then(() => {
-        if (id === musicAttempt && !attemptedMuted) autoPlay = false;
+        if (id === musicAttempt) autoPlay = false;
       }).catch(error => {
         if (id !== musicAttempt || error.name === 'AbortError') return;
         if (error.name === 'NotAllowedError' && status === 'playing') {
-          if (!attemptedMuted && autoMuted) return;
-          if (!attemptedMuted && autoPlay) {
-            activateAutoMute();
-            return;
-          }
-          autoPlay = false;
-          autoMuted = false;
-          blocked = true;
-          report('paused', elapsedMs);
-          adapter.onPlaybackBlocked();
+          blockPlayback();
         }
       });
     }
@@ -152,22 +125,12 @@ export function createPlayback(adapter: PlaybackAdapter) {
     if (audio.currentTime !== target) audio.currentTime = target;
     if (!audio.paused) return;
     const id = ++attempt;
-    const attemptedMuted = audio.muted;
     void audio.play().then(() => {
-      if (id === attempt && !attemptedMuted) autoPlay = false;
+      if (id === attempt) autoPlay = false;
     }).catch(error => {
       if (id !== attempt || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
-        if (!attemptedMuted && autoMuted) return;
-        if (!attemptedMuted && autoPlay && status === 'playing') {
-          activateAutoMute();
-          return;
-        }
-        autoPlay = false;
-        autoMuted = false;
-        blocked = true;
-        report('paused', elapsedMs);
-        adapter.onPlaybackBlocked();
+        blockPlayback();
         return;
       }
       failed.add(cue.src);
@@ -274,7 +237,6 @@ export function createPlayback(adapter: PlaybackAdapter) {
     get elapsedMs() { return elapsedMs; },
     get held() { return held; },
     get blocked() { return blocked; },
-    get autoMuted() { return autoMuted; },
     get bufferingAudio() { return Boolean(pending); },
     get volume() { return audio.volume; },
     setVolume(value: number) { audio.volume = value; },
@@ -282,17 +244,11 @@ export function createPlayback(adapter: PlaybackAdapter) {
     get rate() { return rate; },
     setMuted(value: boolean) {
       muted = audio.muted = value;
-      autoPlay = false;
-      autoMuted = false;
       updateMusicVolume();
       sync();
     },
-    muteForAutoplay() {
-      if (autoPlay && !muted && status === 'playing') {
-        activateAutoMute();
-        return true;
-      }
-      return false;
+    block() {
+      if (status === 'playing') blockPlayback();
     },
     setRate(value: number) {
       rate = audio.playbackRate = value;
@@ -317,13 +273,9 @@ export function createPlayback(adapter: PlaybackAdapter) {
     syncVoice() { sync(); },
     play(options?: { auto?: boolean }) {
       blocked = false;
-      if (options?.auto) {
-        autoPlay = !muted;
-        autoMuted = false;
-      } else {
-        autoPlay = false;
-      }
       const ms = elapsedMs >= adapter.duration ? 0 : elapsedMs;
+      autoPlay = Boolean(options?.auto && !muted);
+      autoStartMs = ms;
       position('playing', ms, Boolean(adapter.mediaAt?.(ms)));
     },
     pause() { if (status === 'playing') report('paused', elapsedMs); },
@@ -477,10 +429,69 @@ export function presentationSocialMeta(
 
 export function startPosition(params: URLSearchParams, chapters: readonly { id: string; start_ms: number }[], duration: number, saved: number) {
   const t = params.get('t');
-  if (t?.trim() && Number.isFinite(Number(t))) return Math.min(duration, Math.max(0, Number(t) * 1000));
   const scene = params.get('scene');
-  if (scene) return chapters.find(c => c.id === scene)?.start_ms ?? 0;
+  const chapter = scene ? chapters.find(c => c.id === scene) : undefined;
+  if (t?.trim() && Number.isFinite(Number(t))) {
+    const rawMs = Math.min(duration, Math.max(0, Number(t) * 1000));
+    if (chapter && Math.floor(chapter.start_ms / 1000) === Math.floor(rawMs / 1000)) {
+      return Math.min(duration, Math.max(rawMs, chapter.start_ms));
+    }
+    return rawMs;
+  }
+  if (scene) return chapter?.start_ms ?? 0;
   return saved > 0 && saved < duration ? saved : 0;
+}
+
+export type ShareLinkState = {
+  elapsedMs: number;
+  chapterId?: string;
+  chapterStartMs?: number;
+  panelOpen: boolean;
+  tab: 'all' | 'chapters' | 'code' | 'links';
+  captionsOn: boolean;
+  hasCaptions: boolean;
+};
+
+export type ShareLinkOptions = {
+  includeTime: boolean;
+  includeCompanion: boolean;
+  includeCaptions: boolean;
+};
+
+export function buildShareUrl(baseHref: string, state: ShareLinkState, options: ShareLinkOptions): string {
+  const url = new URL(baseHref);
+  url.searchParams.delete('embed');
+  url.searchParams.delete('autoplay');
+  url.searchParams.delete('transcript');
+  if (options.includeTime) {
+    const sec = Math.max(0, Math.floor(state.elapsedMs / 1000));
+    const atChapterStart = Boolean(
+      state.chapterId &&
+      state.chapterStartMs !== undefined &&
+      Math.floor(state.chapterStartMs / 1000) === sec,
+    );
+    if (state.chapterId) url.searchParams.set('scene', state.chapterId);
+    else url.searchParams.delete('scene');
+    if (atChapterStart) url.searchParams.delete('t');
+    else url.searchParams.set('t', String(sec));
+  } else {
+    url.searchParams.delete('scene');
+    url.searchParams.delete('t');
+  }
+  if (options.includeCompanion) {
+    url.searchParams.set('panel', state.panelOpen ? '1' : '0');
+    if (state.panelOpen && state.tab !== 'all') url.searchParams.set('tab', state.tab);
+    else url.searchParams.delete('tab');
+  } else {
+    url.searchParams.delete('panel');
+    url.searchParams.delete('tab');
+  }
+  if (options.includeCaptions && state.hasCaptions) {
+    url.searchParams.set('captions', state.captionsOn ? '1' : '0');
+  } else {
+    url.searchParams.delete('captions');
+  }
+  return url.toString();
 }
 
 export function viewerState(engine: ReturnType<typeof createPlayback>, params: URLSearchParams, changed: () => void) {
@@ -559,27 +570,58 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
   };
   const trigger = byId('settings');
   const menu = byId('settings-menu');
+  const shareTrigger = document.getElementById('share-btn');
+  const shareMenu = document.getElementById('share-menu');
+  let onShareOpen: (() => void) | undefined;
   trigger.setAttribute('aria-controls', menu.id);
   trigger.setAttribute('aria-expanded', 'false');
+  if (shareTrigger && shareMenu) {
+    shareTrigger.setAttribute('aria-controls', shareMenu.id);
+    shareTrigger.setAttribute('aria-expanded', 'false');
+  }
   function close(focus = true) {
     if (menu.hidden) return;
     menu.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     if (focus) trigger.focus();
   }
+  function closeShare(focus = true) {
+    if (!shareMenu || !shareTrigger || shareMenu.hidden) return;
+    shareMenu.hidden = true;
+    shareTrigger.setAttribute('aria-expanded', 'false');
+    if (focus) shareTrigger.focus();
+  }
   trigger.onclick = () => {
     if (!menu.hidden) return close();
+    closeShare(false);
     menu.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
     menu.querySelector<HTMLElement>('button:not([hidden]),input,select')?.focus();
   };
+  if (shareTrigger && shareMenu) {
+    shareTrigger.onclick = () => {
+      if (!shareMenu.hidden) return closeShare();
+      close(false);
+      shareMenu.hidden = false;
+      shareTrigger.setAttribute('aria-expanded', 'true');
+      onShareOpen?.();
+      shareMenu.querySelector<HTMLElement>('button:not([hidden]),input')?.focus();
+    };
+  }
   document.addEventListener('pointerdown', e => {
-    if (!menu.contains(e.target as Node) && !trigger.contains(e.target as Node)) close(false);
+    const node = e.target as Node;
+    if (!menu.contains(node) && !trigger.contains(node)) close(false);
+    if (shareMenu && shareTrigger && !shareMenu.contains(node) && !shareTrigger.contains(node)) closeShare(false);
   });
   menu.addEventListener('click', e => {
     if ((e.target as HTMLElement).closest('button')) close();
   }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      close();
+      closeShare();
+    }
+  });
   let panelBeforeCinema = false;
   byId('cinema').onclick = e => {
     const on = root.classList.toggle('cinema');
@@ -594,7 +636,7 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
     root.classList.remove('idle');
     clearTimeout(timer);
     if (playing) timer = window.setTimeout(() => {
-      if (menu.hidden && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
+      if (menu.hidden && (!shareMenu || shareMenu.hidden) && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
     }, 2800);
   }
   for (const event of ['pointermove','pointerdown','keydown','focusin','focusout','touchstart']) {
@@ -623,6 +665,7 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
   }
   return {
     setRate,
+    onShare(fn: () => void) { onShareOpen = fn; },
     captions: !['0','false','off'].includes(option('captions') ?? ''),
     panel: ['1','true','open'].includes(params.get('panel') ?? params.get('transcript') ?? read('panel') ??
       String(!matchMedia('(max-width:960px)').matches && window.parent === window && !['1','true'].includes(params.get('embed') ?? ''))),
@@ -735,5 +778,5 @@ export function bindControls(controls: Controls) {
 // and offline bundles need no additional module route.
 export function playbackScript() {
   return [activeAt, sceneAt, narrationTime, advanceTime, createPlayback, formatTime,
-    activeKeyframeAt, easeInOutCubic, cursorStateAt, presentationTitles, startPosition, viewerState, bindControls].join('\n');
+    activeKeyframeAt, easeInOutCubic, cursorStateAt, presentationTitles, startPosition, buildShareUrl, viewerState, bindControls].join('\n');
 }

@@ -8,6 +8,7 @@ const paths = {
   full: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
   fullPanel: 'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M14 4v16M17.5 9v6',
   exitFull: 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5',
+  share: 'M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M16 6l-4-4-4 4M12 2v13',
   settings: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 5h4v4h-4zM14 15h4v4h-4z',
 };
 
@@ -39,10 +40,19 @@ export function viewerBar(dev: boolean) {
     </select></span>
     ${button('cc-btn', 'Captions', 'captions')}
     ${button('tr-btn', 'Companion', 'panel')}
+    ${dev ? '' : button('share-btn', 'Share', 'share')}
     ${button('settings', 'Settings', 'settings')}
     ${button('fs-btn', 'Fullscreen with companion (F)', 'fullPanel', 'exitFull')}
     ${button('fs-stage-btn', 'Slides-only fullscreen (S)', 'full', 'exitFull')}
   </div>
+  ${dev ? '' : `<div id="share-menu" class="viewer-menu share-menu" role="dialog" aria-label="Share presentation" hidden>
+    <div class="share-title">Share presentation</div>
+    <label class="share-opt"><input id="share-opt-time" type="checkbox"><span id="share-time-text">Start at 0:00</span></label>
+    <label class="share-opt"><input id="share-opt-companion" type="checkbox" checked><span id="share-companion-text">Companion</span></label>
+    <label class="share-opt" id="share-opt-captions-row"><input id="share-opt-captions" type="checkbox"><span id="share-captions-text">Captions</span></label>
+    <input id="share-url" type="text" readonly aria-label="Shareable link">
+    <button id="share-copy-btn" type="button">Copy link</button>
+  </div>`}
   <div id="settings-menu" class="viewer-menu" hidden>
     <div id="compact-tools" hidden><label id="volume-small">Volume</label><label id="speed-small">Speed</label></div>
     <button id="restart-btn">Restart</button>
@@ -50,7 +60,7 @@ export function viewerBar(dev: boolean) {
     <button id="shortcuts">Keyboard shortcuts (?)</button>
     <label>Theme <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
     <label>Accent <input type="color" id="accent" value="#adedd6"></label>
-    ${dev ? '' : '<button id="share-btn">Copy timestamped link</button><a id="source-pill" target="_blank" rel="noopener noreferrer" hidden></a>'}
+    ${dev ? '' : '<a id="source-pill" target="_blank" rel="noopener noreferrer" hidden></a>'}
   </div>
   <dialog id="guide" aria-labelledby="guide-title"><strong id="guide-title">Keyboard shortcuts</strong>
     <p>Space · Play or pause<br>← / → · Skip 5 seconds<br>[ / ] · Previous or next chapter<br>M · Mute<br>C · Captions<br>T · Companion<br>/ · Search<br>F · Fullscreen with companion<br>S · Slides only${dev ? '<br>R · Reload' : ''}<br>? · Shortcuts<br>Esc · Close</p>
@@ -81,8 +91,17 @@ html body, #workspace, #workspace #stage-wrap { background:var(--canvas); color:
 #viewer-logo { max-width:8vw; max-height:30px; object-fit:contain; margin-right:6px }
 #volume { width:80px; accent-color:var(--svc-accent); vertical-align:middle }
 .viewer-menu, #guide { border:1px solid var(--line); border-radius:14px; padding:10px; box-shadow:0 10px 40px #0005; max-height:85dvh; overflow:auto }
-.viewer-menu { position:absolute; right:10px; bottom:54px; width:min(268px,95vw); max-height:calc(100dvh - 66px); z-index:40 }
+.viewer-menu { position:absolute; right:10px; bottom:54px; width:min(268px,calc(100vw - 20px)); max-height:calc(100dvh - 66px); z-index:40 }
+.viewer-menu.share-menu { width:min(316px,calc(100vw - 20px)); padding:12px }
 #footer .viewer-menu :is(button,label,a):not([hidden]), #compact-tools span { display:flex; width:100%; align-items:center; justify-content:space-between; padding:0 12px; min-height:40px; color:inherit }
+#footer .share-menu .share-title { font-weight:700; font-size:13px; padding:2px 6px 8px; opacity:.9 }
+#footer .share-menu label.share-opt:not([hidden]) { justify-content:flex-start; gap:10px; padding:0 8px; min-height:36px; border-radius:8px; cursor:pointer; font-size:13px }
+#footer .share-menu label.share-opt:hover { background:#8596ad22 }
+#footer .share-menu .share-opt input { accent-color:var(--svc-accent); width:15px; height:15px; margin:0; flex:none }
+#footer .share-menu .share-opt span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#share-url { display:block; width:100%; margin:8px 0 10px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--canvas); color:var(--ink); font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace }
+#footer #share-copy-btn { justify-content:center; font-weight:700; background:var(--svc-accent); color:var(--accent-ink); border-radius:9px; min-height:38px }
+#footer #share-copy-btn:hover { filter:brightness(1.06) }
 #guide { padding:24px; line-height:1.9 }
 #guide::backdrop { background:#0009 }
 body :focus-visible { outline:3px solid currentColor; outline-offset:-3px }
@@ -132,11 +151,13 @@ body :focus-visible { outline:3px solid currentColor; outline-offset:-3px }
 }
 @media (max-width:720px) {
   #bar :is(#prev-ch-btn,#next-ch-btn,#chapter-pill) { display:none }
-  #time-label { max-width:calc(100vw - 324px); margin-left:6px }
+  #time-label { max-width:calc(100vw - 368px); margin-left:6px }
   #footer #bar #play-btn { width:44px }
 }
-@media (max-width:410px) {
-  #footer #bar button { min-width:38px; padding:0 6px }
-  #time-label { max-width:calc(100vw - 288px) }
+@media (max-width:560px) {
+  #bar #fs-stage-btn { display:none }
+  #footer #bar button { min-width:36px; padding:0 5px }
+  #footer #bar #play-btn { width:38px }
+  #time-label { max-width:none; margin-left:4px; font-size:11px }
 }
 `;

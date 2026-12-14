@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Autoplay web presentations muted with captions and a stage unmute/restart prompt when a browser blocks unmuted audio on load.
+- Add a Share button and popover in the web player bar to copy links with optional timestamp, companion panel and tab state, and captions state.
+- Keep web presentations paused on the opening or deep-linked frame with the stage Play overlay visible when a browser blocks unmuted `?autoplay=1` audio.
 
 ## 1.1.3
 

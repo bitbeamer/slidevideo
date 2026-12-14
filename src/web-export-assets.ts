@@ -414,13 +414,6 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #banner a { color: inherit; }
 #banner input { width: 100%; margin-top: 8px; padding: 6px; font: 12px monospace; }
 #captions { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(820px, calc(100% - 32px)); padding: 6px 14px; border-radius: 8px; background: rgba(15, 23, 42, 0.88); color: #f8fafc; font-size: 15px; line-height: 1.4; text-align: center; pointer-events: none; display: none; z-index: 11; }
-#auto-mute-pill { position: absolute; top: 14px; right: 14px; z-index: 14; display: none; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(216, 255, 105, 0.45); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48); backdrop-filter: blur(8px); }
-#auto-mute-pill button { appearance: none; border: 0; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease; }
-#auto-unmute-btn { background: transparent; color: #f8fafc; font-size: 13px; font-weight: 700; padding: 4px 6px 4px 2px; border-radius: 999px; }
-#auto-unmute-btn svg { color: #d8ff69; flex: none; }
-#auto-unmute-btn:hover { color: #d8ff69; }
-#auto-restart-btn { background: rgba(255, 255, 255, 0.1); color: #cbd5e1; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.24); }
-#auto-restart-btn:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
 #companion-host { display: none; min-height: 0; min-width: 0; border-left: 1px solid rgba(148, 163, 184, 0.22); overflow: hidden; }
 #workspace.panel-open #companion-host { display: block; }
 ${viewerCss}
@@ -457,10 +450,6 @@ html.sv-transparent { color-scheme: normal; }
       <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">${heroIcon}</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
     </div>
     <div id="banner" role="status"></div>
-    <div id="auto-mute-pill" role="region" aria-label="Audio muted by browser">
-      <button id="auto-unmute-btn" type="button" aria-label="Unmute audio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg><span>Tap to unmute</span></button>
-      <button id="auto-restart-btn" type="button" title="Unmute and restart from the beginning">↺ From start</button>
-    </div>
     <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
   </div>
   <div id="companion-host"></div>
@@ -556,7 +545,16 @@ const deckFrame = document.getElementById('deck-frame');
 const heroPlayBtn = document.getElementById('hero-play');
 const heroTitleEl = document.getElementById('hero-title');
 const heroDurEl = document.getElementById('hero-dur');
-const shareBtn = document.getElementById('share-btn');
+const shareMenu = document.getElementById('share-menu');
+const shareOptTime = document.getElementById('share-opt-time');
+const shareTimeText = document.getElementById('share-time-text');
+const shareOptCompanion = document.getElementById('share-opt-companion');
+const shareCompanionText = document.getElementById('share-companion-text');
+const shareOptCaptionsRow = document.getElementById('share-opt-captions-row');
+const shareOptCaptions = document.getElementById('share-opt-captions');
+const shareCaptionsText = document.getElementById('share-captions-text');
+const shareUrlInput = document.getElementById('share-url');
+const shareCopyBtn = document.getElementById('share-copy-btn');
 const sourcePill = document.getElementById('source-pill');
 const cardCanvas = document.getElementById('card-canvas');
 if (externalHost && sourcePill) {
@@ -874,9 +872,6 @@ const workspaceEl = document.getElementById('workspace');
 const companionHost = document.getElementById('companion-host');
 const timelineHost = document.getElementById('timeline-host');
 const banner = document.getElementById('banner');
-const autoMutePill = document.getElementById('auto-mute-pill');
-const autoUnmuteBtn = document.getElementById('auto-unmute-btn');
-const autoRestartBtn = document.getElementById('auto-restart-btn');
 const captionsEl = document.getElementById('captions');
 const playBtn = document.getElementById('play-btn');
 const restartBtn = document.getElementById('restart-btn');
@@ -897,7 +892,6 @@ let companionUi = null;
 let lastChapterId = '';
 let brandingLogo = undefined;
 let lastBrandingScene = undefined;
-let initialStartMs = 0;
 const flowManifests = new Map();
 const audioUrls = new Map();
 const overlayNodes = new Map();
@@ -917,7 +911,8 @@ const engine = createPlayback({
     return Math.min(state.endMs, ms + (mediaVideo.currentTime - state.sourceSec) * 1000 / state.rate);
   },
   onPlaybackBlocked() {
-    if (engine.autoMuted && bundle?.captions?.cues?.length) captionsOn = true;
+    pendingDeckSeek = true;
+    activeMediaAction = '';
     render();
     postState(true);
   },
@@ -1208,6 +1203,7 @@ function render() {
   viewer.update();
   ccBtn.setAttribute('aria-pressed', String(captionsOn));
   trBtn.setAttribute('aria-pressed', String(panelOpen));
+  if (shareMenu && !shareMenu.hidden) refreshShareMenu();
 
   const scene = activeSceneAt(engine.elapsedMs);
   if (scene && scene.id !== lastPrefetchSceneId) {
@@ -1215,9 +1211,8 @@ function render() {
     prefetchAround(engine.elapsedMs);
   }
   if (controlsHidden && stageEl.ariaLabel !== playBtn.ariaLabel) stageEl.ariaLabel = playBtn.ariaLabel;
-  const showHero = !controlsHidden && !hasInteracted && ((engine.status === 'ready' && engine.elapsedMs === 0) || engine.blocked);
+  const showHero = !controlsHidden && !hasInteracted && (engine.status === 'ready' || engine.blocked);
   if (heroPlayBtn) heroPlayBtn.style.display = showHero ? 'flex' : 'none';
-  if (autoMutePill) autoMutePill.style.display = engine.autoMuted ? 'flex' : 'none';
   if (!scene || scene.kind !== 'media') {
     activeMediaAction = '';
     mediaVideo.style.display = 'none';
@@ -1351,10 +1346,7 @@ function render() {
       engine.hold(needVideoBuffer);
       if (!needVideoBuffer && engine.status === 'playing' && !engine.bufferingAudio && !playState.frozen) {
         if (mediaVideo.paused) mediaVideo.play().catch(err => {
-          if (err?.name === 'NotAllowedError' && engine.muteForAutoplay()) {
-            setMediaAudioGain(true, 0);
-            mediaVideo.play().catch(() => {});
-          }
+          if (err?.name === 'NotAllowedError' && !shouldMute) engine.block();
         });
       } else if (!mediaVideo.paused) {
         mediaVideo.pause();
@@ -1589,18 +1581,6 @@ chapterPill.addEventListener('click', () => {
 ccBtn.addEventListener('click', () => { captionsOn = !captionsOn; render(); });
 trBtn.addEventListener('click', () => setPanelOpen(!panelOpen));
 muteBtn.addEventListener('click', () => { engine.setMuted(!engine.muted); render(); postState(true); });
-autoUnmuteBtn?.addEventListener('click', () => {
-  hasInteracted = true;
-  engine.setMuted(false);
-  render();
-  postState(true);
-});
-autoRestartBtn?.addEventListener('click', () => {
-  hasInteracted = true;
-  engine.setMuted(false);
-  seek(initialStartMs);
-  play();
-});
 const applyPlayerShortcut = bindControls({
   showPanel: () => setPanelOpen(true),
   stage: stageEl, full: fsBtn, slides: fsStageBtn,
@@ -1623,12 +1603,50 @@ if (controlsHidden) {
   });
 }
 stageEl.addEventListener('click', () => playBtn.click());
-shareBtn?.addEventListener('click', async () => {
-  const url = new URL(location.href);
+const SHARE_TAB_LABELS = { all: 'Transcript', chapters: 'Chapters', code: 'Code', links: 'Links' };
+function refreshShareMenu() {
+  if (!shareMenu || shareMenu.hidden || !bundle) return;
+  const hasCaptions = Boolean(bundle.captions?.cues?.length);
+  if (shareOptCaptionsRow) shareOptCaptionsRow.hidden = !hasCaptions;
+  const tab = companionUi?.getTab?.() || initialTab;
+  const tabName = SHARE_TAB_LABELS[tab] || 'Transcript';
+  if (shareTimeText) shareTimeText.textContent = \`Start at \${formatTime(engine.elapsedMs)}\`;
+  if (shareCompanionText) shareCompanionText.textContent = panelOpen ? \`Companion (Open · \${tabName})\` : 'Companion (Closed)';
+  if (shareCaptionsText) shareCaptionsText.textContent = \`Captions (\${captionsOn ? 'On' : 'Off'})\`;
   const activeCh = activeChapterAt(chapters, engine.elapsedMs);
-  if (activeCh) url.searchParams.set('scene', activeCh.id);
-  url.searchParams.set('t', String(Math.floor(engine.elapsedMs / 1000)));
-  const text = url.toString();
+  if (shareUrlInput) {
+    shareUrlInput.value = buildShareUrl(
+      location.href,
+      {
+        elapsedMs: engine.elapsedMs,
+        chapterId: activeCh?.id,
+        chapterStartMs: activeCh?.start_ms,
+        panelOpen,
+        tab,
+        captionsOn,
+        hasCaptions,
+      },
+      {
+        includeTime: Boolean(shareOptTime?.checked),
+        includeCompanion: Boolean(shareOptCompanion?.checked),
+        includeCaptions: Boolean(shareOptCaptions?.checked),
+      },
+    );
+  }
+}
+viewer.onShare(() => {
+  if (shareOptTime) shareOptTime.checked = Math.floor(engine.elapsedMs / 1000) > 0;
+  if (shareOptCompanion) shareOptCompanion.checked = true;
+  refreshShareMenu();
+});
+for (const checkbox of [shareOptTime, shareOptCompanion, shareOptCaptions]) {
+  checkbox?.addEventListener('change', refreshShareMenu);
+}
+shareUrlInput?.addEventListener('click', () => shareUrlInput.select());
+let shareCopyTimer = 0;
+shareCopyBtn?.addEventListener('click', async () => {
+  refreshShareMenu();
+  const text = shareUrlInput?.value || location.href;
   try {
     if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
     else {
@@ -1641,9 +1659,9 @@ shareBtn?.addEventListener('click', async () => {
       document.execCommand('copy');
       ta.remove();
     }
-    const prev = shareBtn.textContent;
-    shareBtn.textContent = 'Link copied';
-    setTimeout(() => { shareBtn.textContent = prev; }, 1400);
+    clearTimeout(shareCopyTimer);
+    shareCopyBtn.textContent = '✓ Link copied';
+    shareCopyTimer = setTimeout(() => { shareCopyBtn.textContent = 'Copy link'; }, 1500);
   } catch {}
 });
 window.addEventListener('message', event => {
@@ -1848,13 +1866,13 @@ async function init() {
         if (engine.status === 'playing') pause();
         postEvent('link', detail);
       },
+      onTabChange: () => refreshShareMenu(),
     });
     setPanelOpen(panelOpen);
     if (!bundle.captions?.cues?.length) {
       ccBtn.style.display = 'none';
     }
     const initialMs = viewer.restore(rootBase, chapters, bundle.duration_ms);
-    initialStartMs = startPosition(params, chapters, bundle.duration_ms, 0);
     const initialScene = activeSceneAt(initialMs);
     const startupTasks = [];
     if (initialScene?.kind === 'webapp-keyframes') {
