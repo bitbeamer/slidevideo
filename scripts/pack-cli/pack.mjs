@@ -55,7 +55,7 @@ assert(files.includes(checkout.bin.slidevideo), 'Missing compiled slidevideo ent
 const manifest = {
   name: '@slidevideo/cli',
   version,
-  description: 'Turn a slide deck into a narrated video.',
+  description: 'Turn live web apps, vector diagrams, code, media clips and slides into interactive, web-native videos for playable docs, walkthroughs and explainers, with up to 4K MP4 export.',
   license: checkout.license,
   type: checkout.type,
   bin: checkout.bin,

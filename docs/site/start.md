@@ -1,6 +1,6 @@
-# Make your first video
+# Build playable docs
 
-Create a one-slide presentation, hear its narration and export an interactive web video. This walkthrough uses Slidev and Edge TTS. Edge sends your narration to an online service. For local audio, [record your own voice](./preview.md) before building.
+Teach a reader to interpret `git diff --stat`. They can pause on the highlighted word, copy the command and open the Git reference without leaving the lesson. This walkthrough uses Slidev and Edge TTS. Edge sends your narration to an online service. For local audio, [record your own voice](./preview.md) before building.
 
 ## Install the CLI
 
@@ -24,7 +24,7 @@ npm install -D @slidev/cli @slidev/theme-default
 slidevideo validate --storyboard slidevideo.yaml
 ```
 
-The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
+The starter puts the visual in `slides.md`. Open `slidevideo.yaml` to see how `resources.snippets` supplies the copyable command and `resources.links` points to the Git reference. You can also start from a [web app](./flows.md), [diagram](./diagrams.md), [card](./storyboard.md) or [deck](./decks.md).
 
 ## Hear the first take
 
@@ -34,16 +34,16 @@ slidevideo dev --tts
 
 Open the local URL and press **Play**. Edit the narration while keeping the phrases `green marks` and `insertions`, save the file, then press **R** in the player to reload. Stop the server with **Ctrl+C**.
 
-## Export and review
+## Build and play the site
 
 ```sh
 slidevideo build
 slidevideo play
 ```
 
-Open the printed URL and play the video. Watch the highlight on **insertions** and copy the command from the companion panel. See [MP4 export](./video.md) for a video file with captions.
+The default build creates `slidevideo-web/`. The player reads `webvideo.json` to display the scene and its resources. Open the printed URL and play the video. Watch the highlight on **insertions** and copy the command from the companion panel. See [MP4 export](./video.md) for a video file with captions.
 
-Next, [add a second slide](./storyboard.md) or [publish a web player](./web.md).
+Next, [publish the player](./web.md) and link to `?scene=opening&panel=1&tab=code` to open the command directly.
 
 ## License
 

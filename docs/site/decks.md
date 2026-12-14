@@ -1,4 +1,6 @@
-# Use an existing deck
+# Narrate a deck
+
+Slidev, Reveal.js and Marp support interactive web builds. Native PowerPoint on Windows exports MP4 only.
 
 Inspect the deck first. The output lists slide identifiers, speaker notes, reveal counts and available targets. You can use those identifiers directly in a [storyboard](./storyboard.md).
 
@@ -33,6 +35,8 @@ Use the reported shape IDs for effects. The number in a PowerPoint `slide-<Slide
 slidevideo validate --storyboard slidevideo.yaml
 slidevideo dev
 ```
+
+Stop the preview with **Ctrl+C**. For a web-capable deck, run `slidevideo build` and `slidevideo play`, then [host the directory](./web.md). With native PowerPoint, `slidevideo build` selects MP4 automatically.
 
 ## Reveal.js and Marp
 

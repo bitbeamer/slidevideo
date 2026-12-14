@@ -1,6 +1,6 @@
 # Production reference
 
-Start with the [README](../README.md) to install SlideVideo and make your first video. This page covers voice options, individual production stages, recovery and presentation limitations.
+SlideVideo builds playable docs, walkthroughs and explainers from `slidevideo.yaml`. Preview changes with `slidevideo dev`, build the interactive site with `slidevideo build` and open it with `slidevideo play`. Export an MP4 when you need a single video file. See the [quickstart](../README.md#60-second-quickstart).
 
 ## Authoring preview (`slidevideo dev`)
 
@@ -12,7 +12,7 @@ slidevideo dev --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --cach
 
 Open the printed loopback URL. Use the [playback controls](#playback-controls) to review a scene. Press `R` to reload the storyboard after an edit. Use `--port 3031` to keep the same URL across invocations. With `--json`, the CLI prints `status: ready`, the URL, the IDs of any estimated segments (`approximate`), and any phrase cues or annotations using approximate timing (`approximate_cues`) when the server starts. The browser reports playback errors.
 
-Preview needs no speech credentials or run directory and never calls TTS providers. By default it reads `.slidevideo/speech` beside the storyboard (override with `--cache-dir` or disable with `--no-cache`). When that cache contains matching speech metadata and verified audio files, the player plays synchronized narration audio with a Mute/Unmute toggle in the toolbar while keeping deck-embedded video muted. Standalone MP4 scenes (`scenes[].media`) stream directly in preview with `audio: source` respecting the Mute/Unmute toggle (including Web Audio gain above `1`) and live active/frozen media timestamp readouts beside the clock. Recorded segments play directly from their files even with `--no-cache`. Uncached TTS segments default to silence. Reuse requires the current text, provider, voice, options and adapter version. For segments without matching cache entries, the player estimates duration at 150 whitespace-delimited words per minute with a one-second minimum and derives character-proportional approximate alignment so phrase cues and `follow` annotations can be previewed and validated for missing or ambiguous phrases before synthesizing speech. Approximate segments and cues are labeled in the CLI output, `--json` payload, and preview status bar so they are never mistaken for synthesized alignment. Recorded production (`resolve` and `build`) requires native or local alignment for word cues and fails with `CUE_ALIGNMENT_REQUIRED` when it is absent.
+Preview needs no run directory. It only requests speech synthesis when you pass `--tts`. By default it reads `.slidevideo/speech` beside the storyboard (override with `--cache-dir` or disable with `--no-cache`). When that cache contains matching speech metadata and verified audio files, the player plays synchronized narration audio with a Mute/Unmute toggle in the toolbar while keeping deck-embedded video muted. Standalone MP4 scenes (`scenes[].media`) stream directly in preview with `audio: source` respecting the Mute/Unmute toggle (including Web Audio gain above `1`) and live active/frozen media timestamp readouts beside the clock. Recorded segments play directly from their files even with `--no-cache`. Uncached TTS segments default to silence. Reuse requires the current text, provider, voice, options and adapter version. For segments without matching cache entries, the player estimates duration at 150 whitespace-delimited words per minute with a one-second minimum and derives character-proportional approximate alignment so phrase cues and `follow` annotations can be previewed and validated for missing or ambiguous phrases before synthesizing speech. Approximate segments and cues are labeled in the CLI output, `--json` payload, and preview status bar so they are never mistaken for synthesized alignment. Recorded production (`resolve` and `build`) requires native or local alignment for word cues and fails with `CUE_ALIGNMENT_REQUIRED` when it is absent.
 
 Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio. On Windows, the player displays the owned native PowerPoint slideshow and paints highlights over its live image. PowerPoint requires an unlocked desktop and a supported audience-window layout. Native rendering and pause behavior still need verification on Windows. [PowerPoint runtime limits](../tools/powerpoint/README.md)
 
@@ -20,9 +20,9 @@ The explicit registries in `src/adapters/registry.ts` select adapters: Slidev (`
 
 The preview saves a microphone take only when you choose **Accept**. It creates no MP4. Playwright live web-app flow scenes (`flows[]`) play in preview via a fast headless keyframe + animated cursor replay pass (`captureKeyframes`) with best-effort DOM annotation geometry. Use preview to review pacing and placement. `slidevideo build` below produces encoded MP4 output (`--format mp4`), standalone static interactive web bundles (`--web` / `--format web`), or both together (`--format mp4,web`).
 
-## Static interactive web bundles (`build --web`)
+## Static interactive web bundles (`build`)
 
-`slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips.
+`slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for clips and soundtracks. Web-only projects without these inputs can run without FFmpeg.
 
 The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
 
@@ -41,10 +41,12 @@ Every static web build writes one unified directory layout regardless of whether
 - `index.html`, `404.html`, `poster.jpg`, `player.js`, and `runtime/` (`init.js`, `annotation-paint.js`, `branding-paint.js`, `browser-stage.js`, `companion-ui.js`, plus `diagram-element.js` and `vendor/` when HTML decks embed `<slidevideo-diagram>`) — the self-mounting interactive web player with OpenGraph / Twitter Card social preview metadata, a `< 280 KB` JPEG `poster.jpg` thumbnail (pass `--public-url <https://...>` on `build` to emit absolute `og:image`, `og:url`, and embed URLs for WhatsApp and social unfurlers), progressive scene lookahead prefetch, hero play overlay, segmented chapter timeline, docked Companion Panel, SVG sanitization, sandboxed `#deck-frame`, and `?url=<https-bundle-url>` viewer support. Deployed bundles without music normally load `https://webvideo.dev/player/v1/player.js` so player UI improvements apply automatically and fall back to `./player.js` offline; pass `--offline` on `build` to use `./player.js` exclusively with zero external requests.
 - `embed.js` — zero-dependency `<webvideo-player>` Web Component wrapper supporting query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?scene=<id>`, `?t=<seconds>`, `?rate=<n>`, `?volume=0.5`, `?theme=light|dark`, `?accent=adedd6`, `?captions=0|1`, `?panel=0|1`, `?tab=all|chapters|code|links`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`).
 - `deck/` — compiled presentation deck when `slide` scenes are present: Slidev builds as a static relative SPA inside `deck/` with the bundled SlideVideo bridge addon injected, and Reveal.js / Marp bundle bridged `deck/index.html` plus discovered local assets (including cross-origin `postMessage` navigation and DOM target geometry measurement).
-- `webvideo.json` (`schemas/webvideo.v1.json`) — versioned manifest (`format: "web"`) with discriminated `scenes` (`html-deck` with `adapter: "slidev" | "reveal" | "marp"`, `webapp-keyframes`, `card`, `diagram`, `media`), `chapters`, resolved `schedule`, audio cues, structured caption cues, overlays, branding, and optional font manifest path.
+- [`webvideo.json`](https://webvideo.dev/schemas/webvideo.v1.json) — versioned manifest (`format: "web"`) with discriminated `scenes` (`html-deck` with `adapter: "slidev" | "reveal" | "marp"`, `webapp-keyframes`, `card`, `diagram`, `media`), `chapters`, resolved `schedule`, audio cues, structured caption cues, overlays, branding, and optional font manifest path.
 - `assets/audio/`, `assets/captions.vtt`, `assets/flows/`, `assets/diagrams/`, `assets/media/`, `assets/overlays/`, `assets/branding/`, and `assets/fonts/` — copied self-contained narration, caption, keyframe, SVG diagram, MP4 clip, image, and bundled `.woff2` font assets.
 
 Native Windows PowerPoint (`.pptx`) decks are rejected by static web builds with `EXPORT_CAPABILITY` (use `--format mp4`).
+
+Readers can run `npx @webvideo/play ./slidevideo-web` without the authoring CLI. See the [v1.0 specification](https://webvideo.dev/spec) and [embedding recipes](https://docs.slidevideo.dev/web).
 
 ## Playback controls
 
@@ -106,7 +108,7 @@ Inspect `recording/annotation-geometry.json`, `recording/visual.json`, `assembly
 
 Add `overlays` to the storyboard to place PNG or supported SVG graphics in the final video. Define one overlay for the whole video, or scope it to a scene. Use visibility intervals and fades to control when it appears. The graphic stays fixed in the output frame through slide changes, reveals, and embedded media. [Overlay fields and examples](../skills/slidevideo/references/storyboard.md#image-overlays)
 
-The interactive authoring player (`slidevideo dev`) and built web bundles (`slidevideo build --web` / `slidevideo play`) render image overlays with their resolved visibility intervals and fades. The assembly report records the resolved overlay plan. Timing verification covers the existing marker and capture checks. It excludes pixels covered by image overlays from the marker comparison.
+The interactive authoring player (`slidevideo dev`) and built web bundles (`slidevideo build` / `slidevideo play`) render image overlays with their resolved visibility intervals and fades. The assembly report records the resolved overlay plan. Timing verification covers the existing marker and capture checks. It excludes pixels covered by image overlays from the marker comparison.
 
 ## Soundtracks
 
@@ -164,13 +166,15 @@ ElevenLabs defaults to `eleven_multilingual_v2`. Stability and similarity boost 
 
 Edge TTS uses the Python environment created during [configuration](../README.md#configuration) (opt-in during interactive `slidevideo setup`). To prevent narration from being sent to disallowed providers (such as `edge-tts`), set `SLIDEVIDEO_ALLOWED_PROVIDERS` (for example `elevenlabs`) in the environment or `.env`, or `"allowed_providers": ["elevenlabs"]` in per-user `config.json`. `SLIDEVIDEO_PYTHON` can select another interpreter with the pinned Edge package installed. Run `<edge-python> -m edge_tts --list-voices` using the `python` path from `slidevideo setup --manual --json` to list Edge voice names. Python is unnecessary for Gemini and ElevenLabs and for reusing matching speech already in a cache.
 
-New cloud synthesis needs network access. Validation and timing resolution do not generate speech. The CLI stores audio together with its transcript alignment in a local content-addressed cache (`.slidevideo/speech` beside `slidevideo.yaml`, keyed by narration text, voice, provider options, adapter, version, and endpoint) during authoring, and copies finalized narration audio into `assets/audio/` inside static web bundles when running `slidevideo build --web` or `--format mp4,web`. Production rejects inconsistent cache metadata with `CACHE_MISMATCH`; preview excludes it from retained timing without reading audio.
+New cloud synthesis needs network access. Validation and timing resolution do not generate speech. The CLI stores audio together with its transcript alignment in a local content-addressed cache (`.slidevideo/speech` beside `slidevideo.yaml`, keyed by narration text, voice, provider options, adapter, version, and endpoint) during authoring, and copies finalized narration audio into `assets/audio/` inside static web bundles when running `slidevideo build` or `--format mp4,web`. Production rejects inconsistent cache metadata with `CACHE_MISMATCH`; preview excludes it from retained timing without reading audio.
 
 `slidevideo dev [path]` accepts an optional positional local directory (default `.`) or storyboard file for live hot-reload authoring (`R`). By default `dev` reads cached audio from `.slidevideo/speech` without calling TTS providers; pass `--tts` to synthesize missing segments on demand before preview starts, or use the opt-in **Preview voice** (`window.speechSynthesis`) toggle in the browser toolbar.
 
 `slidevideo play [path|url]` plays a built static web bundle locally (defaulting to `./slidevideo-web` or `./web` in `.`, a `<run>` directory from `--format mp4,web`, or a path to `webvideo.json`) or from a deployed `https://` web bundle URL, always serving the CLI's current player UI over the bundle's `assets/` and `deck/` content.
 
 ## Staged production
+
+These stages apply to MP4 production. For the interactive player, use the default `slidevideo build`.
 
 Use these stages when you want to review generated narration before recording. Run them from the directory containing your storyboard. After installation and provider configuration, begin with a new or empty run directory. Commands reject a nonempty directory without a run manifest before writing run artifacts. Initialized runs support retries with unchanged inputs.
 
@@ -206,44 +210,46 @@ slidevideo assemble --run runs/video-001 --json
 
 Each command must exit zero and return JSON `status: completed`. Normal recording returns `timing_status: not_evaluated`. When `--verify-timing` is selected, recording requires `timing_status: accepted`. A nonzero exit or `status: failed` is a failure; retain the run's diagnostics. Watch and listen to the final video before accepting its pacing and delivery.
 
-`build` performs all these stages in one command. Use the staged sequence instead when speech needs review before capture. If you edit inputs after generating speech, start a new run.
+`build --mp4` performs all these stages in one command. Use the staged sequence instead when speech needs review before capture. If you edit inputs after generating speech, start a new run.
 
 ### Command options
 
 | Option | Use |
 | --- | --- |
-| `--deck <file>` | Deck file (`.md` or `.pptx`) for `inspect` or `init` before a storyboard exists. Cannot be combined with `--storyboard`. |
+| `--deck <file>` | Deck file (`.md`, `.html` or `.pptx`) for `inspect` or `init` before a storyboard exists. Cannot be combined with `--storyboard`. |
+| `--flow`, `--diagram`, `--card` | Choose one source for `init`. Use an HTTP(S) URL or `.flow.mjs` module, a vector diagram (`.mmd`, `.excalidraw` or `.svg`), or a card title. |
+| `setup --media`, `setup --mp4` | Check FFmpeg and ffprobe for clips or soundtracks. MP4 export also requires libx264. |
 | `--provider <edge-tts\|elevenlabs\|gemini-tts>`, `--voice <id>`, `--force` | `init` options to select the default voice (defaults to `edge-tts` / `en-US-AriaNeural`, or the first allowed provider—requiring `--voice <id>` for `elevenlabs` and `gemini-tts`—when `allowed_providers` excludes `edge-tts`) or overwrite an existing `slidevideo.yaml`. |
 | `--format`, `--web`, `--mp4`, `--offline` | `slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Web bundles with a soundtrack always use the local `./player.js`. Use `--offline` to disable live player updates for other web bundles. |
 | `--width <pixels>`, `--height <pixels>` | Use even dimensions from 640 to 3840 wide and 360 to 2160 high for inspection, validation or MP4 output. Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio. |
 | `--quality <standard\|high>` | Set final H.264 encoding quality on MP4 builds and `assemble`. Standard uses CRF 18 by default. High uses CRF 14 for more detail and usually larger files. A resumed build reuses the completed MP4 only if the requested quality matches or the flag is omitted. |
 | `--fps <15\|24\|30\|60>` | Select the output frame rate for `record`, `assemble`, or MP4 `build`. Defaults to `30`. Rejected on commands that do not encode video frames (including `build --web`). |
-| `--run <directory>` | Run directory for artifact-producing commands. Optional for `build` (without `--resume`, writing `<run>/web` when `--web` or `--format mp4,web` is set) and `tts`, defaulting to a timestamped directory under `runs/` (`runs/YYYYMMDD-HHmmss`). Required for `resolve`, `record`, `assemble`, and `build --resume`. |
+| `--run <directory>` | Web builds write `<run>/web/` when supplied. MP4 builds and `tts` default to a fresh timestamped run. Supply a run for `resolve`, `record`, `assemble` and `build --mp4 --resume`. |
 | `--cache-dir <directory>` | Set the cache root for `tts`, `build`, and `dev`. It defaults to `.slidevideo/speech` beside the storyboard. Builds cache music in the `soundtrack/` subdirectory. On a speech cache miss, `tts`, `build`, and `dev --tts` generate narration. Without `--tts`, `dev` reads retained timing metadata and verified audio without calling TTS providers. |
 | `--no-cache` | Disable persistent speech and soundtrack cache reads and writes. You cannot combine this option with `--cache-dir`. With `--no-cache`, `dev --tts` uses a temporary session cache and `build --format mp4,web` still shares freshly generated narration between outputs. |
 | `--tts` | Synthesize missing narration segments before starting `dev`. |
 | `--host <addr>` | Bind address for `dev` or `play` (default: `127.0.0.1`; use `0.0.0.0` for LAN access). |
 | `--port <number>` | Select a port for `dev` or `play`. The default is an available port. |
 | `--output <path>` | Choose a new MP4 destination for MP4 `build` or `assemble` (existing files are never replaced), a web bundle output directory for `build --web` (defaults to `slidevideo-web` beside the storyboard), or the destination path for `init` (requires `--force` to overwrite). Cannot be combined with `--format mp4,web` (use `--run` instead). |
-| `--captions <vtt\|srt\|both\|none>` | Control speech-aligned WebVTT (`.vtt`) and SubRip (`.srt`) caption export for `resolve`, `assemble`, or `build`. Defaults to `both` on `build` and `assemble` when narration is present (written to `<run>/final.vtt` and `<run>/final.srt`, shifted by `audio_origin_ms`). Passing `--captions` explicitly with an external `--output` writes beside that MP4 without replacing existing files; on `resolve`, writes `timing/captions.<ext>`. |
-| `--resume` | Let `build` reuse completed stages with matching inputs, intact outputs and the recorded verification mode. |
-| `--verify-timing` | Opt in to decoded timing checks for `build` or `record`. On `assemble`, require the run to have been recorded with this option. |
-| `--export <file>` | Export the resolved schedule with `resolve` or `build`. Choose a destination separate from source inputs and protected run artifacts. |
+| `--captions <vtt\|srt\|both\|none>` | Control speech-aligned WebVTT (`.vtt`) and SubRip (`.srt`) caption export for `resolve`, `assemble`, or an MP4 build. Defaults to `both` on `build` and `assemble` when narration is present (written to `<run>/final.vtt` and `<run>/final.srt`, shifted by `audio_origin_ms`). Passing `--captions` explicitly with an external `--output` writes beside that MP4 without replacing existing files; on `resolve`, writes `timing/captions.<ext>`. |
+| `--resume` | Let an MP4 build reuse completed stages with matching inputs, intact outputs and the recorded verification mode. |
+| `--verify-timing` | Opt in to decoded timing checks for an MP4 build or `record`. On `assemble`, require the run to have been recorded with this option. |
+| `--export <file>` | Export the resolved schedule with `resolve` or an MP4 build. Choose a destination separate from source inputs and protected run artifacts. |
 | `--timeout-minutes <minutes>` | Override the stage timeout in minutes, up to 180. By default, recording and assembly deadlines scale with the resolved playback duration and include headroom for preparation and finalization. |
 | `--json` | Return a machine-readable result on standard output. |
 | `--help` | Show command options. |
 
 ## Runs and recovery
 
-Keep generated output under `runs/` or outside the presentation directory. A run binds to the storyboard, deck, rendering assets, timing-verification mode, and recorded video dimensions and frame rate. Staged `assemble` and `build --resume` inherit both `verify_timing` and `video` when those flags are omitted. Adding `--verify-timing` cannot upgrade an unverified capture, and changing `--width`, `--height`, or `--fps` cannot rescale an existing capture; start a new run and reuse cached speech automatically from `.slidevideo/speech` (or via `--cache-dir`). Scaling within the same aspect ratio preserves Slidev and PowerPoint layout and frame-fixed `overlays[].box` placement, while changing aspect ratio alters letterboxing for both Slidev and PowerPoint captures. Older recorded runs without a mode retain their verified meaning. Changed inputs require a new run directory. Failed or incomplete recordings with retained files also require a new run, so retries preserve capture evidence.
+Keep generated output under `runs/` or outside the presentation directory. A run binds to the storyboard, deck, rendering assets, timing-verification mode, and recorded video dimensions and frame rate. Staged `assemble` and `build --mp4 --resume` inherit both `verify_timing` and `video` when those flags are omitted. Adding `--verify-timing` cannot upgrade an unverified capture, and changing `--width`, `--height`, or `--fps` cannot rescale an existing capture; start a new run and reuse cached speech automatically from `.slidevideo/speech` (or via `--cache-dir`). Scaling within the same aspect ratio preserves Slidev and PowerPoint layout and frame-fixed `overlays[].box` placement, while changing aspect ratio alters letterboxing for both Slidev and PowerPoint captures. Older recorded runs without a mode retain their verified meaning. Changed inputs require a new run directory. Failed or incomplete recordings with retained files also require a new run, so retries preserve capture evidence.
 
-If assembly published the MP4 before the run finished saving, retry with `build --resume` and the same output path. SlideVideo reuses the MP4 only when the run recorded the pending publication and both the video and assembly report match their saved checksums.
+If assembly published the MP4 before the run finished saving, retry with `build --mp4 --resume` and the same output path. SlideVideo reuses the MP4 only when the run recorded the pending publication and both the video and assembly report match their saved checksums.
 
 Repeat the same `--captions` selection to resume an external caption export. SlideVideo reuses unchanged caption files from this run and creates missing formats. It stops with `OUTPUT_EXISTS` if a file has changed or belongs to another run.
 
 | Diagnostic | What to do |
 | --- | --- |
-| `NEW_RUN_REQUIRED` | Choose a new or empty directory. Preserve files in a directory without a run manifest. Use `build --resume` only for initialized runs with unchanged inputs. |
+| `NEW_RUN_REQUIRED` | Choose a new or empty directory. Preserve files in a directory without a run manifest. Use `build --mp4 --resume` only for initialized runs with unchanged inputs. |
 | `RUN_MISMATCH` | Start a new run for the changed inputs. |
 | `RUN_MODE_MISMATCH` | Start a new run with the requested timing-verification mode or output dimensions and frame rate. |
 | `CAPTURE_ORIGIN` | Keep the failed capture and startup diagnostics; audio placement could not be established. |
