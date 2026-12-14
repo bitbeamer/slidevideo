@@ -1,9 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+
+test('the specification shows the first basic scene and links to a chapter with code', async () => {
+  const spec = await readFile('scripts/pack-webvideo/SPEC.md', 'utf8');
+  const example = JSON.parse(await readFile('examples/webvideo/webvideo.json', 'utf8'));
+  const [, scene] = spec.match(/```json\n([\s\S]+?)\n```/);
+  assert.deepEqual(JSON.parse(scene), example.scenes[0]);
+  const [, id] = spec.match(/index\.html\?scene=([^&]+)&panel=1&tab=code/);
+  assert.ok(example.chapters.find(chapter => chapter.id === id)?.snippets.length);
+});
 
 test('WebVideo release gate ignores only the two package versions', async t => {
   const cwd = await mkdtemp(join(tmpdir(), 'webvideo-sync-'));
@@ -27,7 +36,7 @@ test('WebVideo release gate ignores only the two package versions', async t => {
   };
   assert.equal(gate(), 'unchanged');
   await manifest('play', '1.2.0');
-  await manifest('player', '1.2.0');
+  await write('packages/player/package.json', '{"name":"player","type":"module","version":"1.2.0"}');
   assert.equal(gate(), 'unchanged');
   await manifest('play', '1.2.0', 'commonjs');
   assert.equal(gate(), 'changed');

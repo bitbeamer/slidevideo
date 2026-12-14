@@ -163,6 +163,8 @@ jobs:
   webvideo:
     needs: [bump, publish]
     uses: ./.github/workflows/sync-webvideo.yml
+    secrets:
+      WEBVIDEO_SYNC_TOKEN: ${{ secrets.WEBVIDEO_SYNC_TOKEN }}
     with:
       source_sha: ${{ needs.bump.outputs.source_sha }}
 

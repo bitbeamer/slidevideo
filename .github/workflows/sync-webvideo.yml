@@ -1,6 +1,9 @@
 name: Sync WebVideo release
 on:
   workflow_call:
+    secrets:
+      WEBVIDEO_SYNC_TOKEN:
+        required: false
     inputs:
       source_sha:
         required: true

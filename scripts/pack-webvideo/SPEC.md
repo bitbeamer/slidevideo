@@ -1,16 +1,15 @@
 # WebVideo 1.0
 
-A WebVideo consists of a UTF-8 JSON document named `webvideo.json` and the files it references. A conforming manifest must satisfy the [v1 schema](schemas/webvideo.v1.json) and the timing and reference rules below. See the [complete example](examples/basic/webvideo.json).
+A WebVideo consists of a UTF-8 JSON document named `webvideo.json` and the files it references. A conforming manifest must satisfy the [v1 schema](schemas/webvideo.v1.json) and the timing and reference rules below.
 
 ## Directory and references
 
 Serve the directory over HTTP or HTTPS. Resolve asset paths against the directory containing `webvideo.json`, including images in keyframe flows. Resolve font files relative to their font manifest. Asset paths must stay inside the video directory. Companion links may point outside it.
 
+The [basic example](examples/basic/webvideo.json) contains two silent cards. The manifest references no media files. Its sibling player page loads the runtime from the host.
+
 ```text
 webvideo.json
-assets/
-  point.svg
-  1_jackson_0.wav
 index.html
 ```
 
@@ -22,17 +21,19 @@ A typical directory uses `assets/` for media and `deck/index.html` for an HTML d
 
 Use one viewport and one clock for all scenes, actions, audio, captions, overlays and chapters. Set `version` to `1` and `format` to `"web"`. Record the generation time in `generated_at`. The root `duration_ms` defines the length of the presentation. All `start_ms` and `end_ms` values use milliseconds from the start of the presentation, including times inside chapters.
 
-An interval includes its start and excludes its end. At 3000 ms the scene below has ended and the next can begin. Seeking must reconstruct the visible state at the target time.
+An interval includes its start and excludes its end. At 5000 ms the first card below ends and the `link` card begins. Seeking must reconstruct the visible state at the target time.
 
 ```json
 {
-  "id": "point",
-  "kind": "diagram",
-  "title": "Point",
-  "diagram": "point",
-  "svg": "assets/point.svg",
+  "id": "intro",
+  "kind": "card",
   "start_ms": 0,
-  "end_ms": 3000
+  "end_ms": 5000,
+  "card": {
+    "layout": "title",
+    "title": "Explore WebVideo",
+    "subtitle": "Press ] for the next chapter"
+  }
 }
 ```
 

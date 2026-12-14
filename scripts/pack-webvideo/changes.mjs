@@ -8,7 +8,11 @@ function payloadChanged(base) {
   const paths = git('diff', '--cached', '--name-only', '-z', base).split('\0').filter(Boolean);
   return paths.some(path => {
     if (!/^packages\/(play|player)\/package\.json$/.test(path)) return true;
-    const manifest = ref => git('show', ref + ':' + path).replace(/^  "version": "[^"\n]+",$/m, '');
+    const manifest = ref => {
+      const pkg = JSON.parse(git('show', ref + ':' + path));
+      delete pkg.version;
+      return JSON.stringify(pkg);
+    };
     return manifest(base) !== manifest('');
   });
 }
