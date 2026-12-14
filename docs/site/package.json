@@ -1,0 +1,1 @@
+{"name":"slidevideo-docs","private":true,"type":"module","scripts":{"dev":"node generate.mjs && vitepress dev","build":"node generate.mjs && vitepress build"},"devDependencies":{"vitepress":"1.6.4"}}
