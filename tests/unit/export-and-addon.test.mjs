@@ -163,10 +163,10 @@ test('slidevideo build --web builds a unified static web bundle with Slidev comp
     assert.equal(report.output_dir, outDir);
     assert.equal(report.index, join(outDir, 'index.html'));
     assert.equal(report.embed_script, join(outDir, 'embed.js'));
-    assert.equal(report.bundle, join(outDir, 'slidevideo', 'bundle.json'));
+    assert.equal(report.bundle, join(outDir, 'webvideo.json'));
     assert.match(report.embed.iframe, /<iframe/);
     assert.match(report.embed.iframe, /\?embed=1/);
-    assert.match(report.embed.web_component, /<slidevideo-player/);
+    assert.match(report.embed.web_component, /<webvideo-player/);
     assert.match(report.embed.web_component, /embed\.js/);
 
     await access(join(outDir, 'index.html'));
@@ -174,22 +174,22 @@ test('slidevideo build --web builds a unified static web bundle with Slidev comp
     await access(join(outDir, 'player.js'));
     await access(join(outDir, 'deck', 'index.html'));
     const embedJs = await readFile(join(outDir, 'embed.js'), 'utf8');
-    assert.match(embedJs, /customElements\.define\('slidevideo-player'/);
-    assert.match(embedJs, /slidevideo-embed-command/);
-    assert.match(embedJs, /slidevideo-embed-state/);
+    assert.match(embedJs, /customElements\.define\('webvideo-player'/);
+    assert.match(embedJs, /webvideo-embed-command/);
+    assert.match(embedJs, /webvideo-embed-state/);
 
-    const bundle = JSON.parse(await readFile(join(outDir, 'slidevideo', 'bundle.json'), 'utf8'));
-    const schema = JSON.parse(await readFile(join(root, 'schemas/player-bundle.v1.json'), 'utf8'));
+    const bundle = JSON.parse(await readFile(join(outDir, 'webvideo.json'), 'utf8'));
+    const schema = JSON.parse(await readFile(join(root, 'schemas/webvideo.v1.json'), 'utf8'));
     const ajv = new Ajv({ allErrors: true, strict: false });
     const validate = ajv.compile(schema);
     assert.equal(validate(bundle), true, `Schema validation failed: ${JSON.stringify(validate.errors)}`);
     assert.equal(bundle.format, 'web');
     assert.ok(bundle.scenes.length > 0);
     assert.ok(bundle.scenes.every(scene => scene.kind === 'html-deck' && scene.adapter === 'slidev' && scene.src === 'deck/index.html'));
-    assert.equal(bundle.captions.vtt, 'captions.vtt');
-    await access(join(outDir, 'slidevideo', 'captions.vtt'));
+    assert.equal(bundle.captions.vtt, 'assets/captions.vtt');
+    await access(join(outDir, bundle.captions.vtt));
     for (const cue of bundle.audio) {
-      await access(join(outDir, 'slidevideo', cue.src));
+      await access(join(outDir, cue.src));
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -238,7 +238,7 @@ test('slidevideo build --format mp4,web produces both final.mp4 and run/web bund
     assert.equal(report.web.audio_cues, 1);
     assert.equal(report.artifacts.video, join(runDir, 'final.mp4'));
     assert.equal(report.artifacts.web_dir, join(runDir, 'web'));
-    assert.equal(report.artifacts.web_bundle, join(runDir, 'web', 'slidevideo', 'bundle.json'));
+    assert.equal(report.artifacts.web_bundle, join(runDir, 'web', 'webvideo.json'));
     await access(report.artifacts.video);
     await access(report.artifacts.web_bundle);
     await access(report.artifacts.web_index);

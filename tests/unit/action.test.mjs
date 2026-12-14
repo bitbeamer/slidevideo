@@ -555,16 +555,16 @@ if (args[0] === 'validate') {
 if (args[0] === 'build' && args.includes('--web')) {
   const runDir = resolve(flag('--run'));
   const webDir = join(runDir, 'web');
-  mkdirSync(join(webDir, 'slidevideo'), { recursive: true });
+  mkdirSync(webDir, { recursive: true });
   writeFileSync(join(webDir, 'index.html'), '<!doctype html>');
-  writeFileSync(join(webDir, 'slidevideo', 'bundle.json'), '{"version":1}');
+  writeFileSync(join(webDir, 'webvideo.json'), '{"version":1}');
   console.log(JSON.stringify({
     version: 1,
     command: 'build',
     status: 'completed',
     format: 'web',
     output_dir: webDir,
-    bundle: join(webDir, 'slidevideo', 'bundle.json'),
+    bundle: join(webDir, 'webvideo.json'),
     index: join(webDir, 'index.html'),
     warnings: [],
   }));
@@ -598,7 +598,7 @@ process.exit(1);
     const outputsText = await readFile(outputFile, 'utf8');
     assert.match(outputsText, /^web_dir=runs\/ci\/web$/m);
     assert.equal(await readFile(join(artifactDir, 'web', 'index.html'), 'utf8'), '<!doctype html>');
-    assert.equal(await readFile(join(artifactDir, 'web', 'slidevideo', 'bundle.json'), 'utf8'), '{"version":1}');
+    assert.equal(await readFile(join(artifactDir, 'web', 'webvideo.json'), 'utf8'), '{"version":1}');
   } finally {
     await rm(wsDir, { recursive: true, force: true });
   }

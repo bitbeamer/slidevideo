@@ -1,4 +1,4 @@
-import type { KeyframeFlowManifest, PlayerBundle } from './contracts.js';
+import type { KeyframeFlowManifest, WebVideoManifest } from './contracts.js';
 
 export type PlaybackStatus = 'loading' | 'ready' | 'playing' | 'paused' | 'ended' | 'error';
 type Interval = { start_ms: number; end_ms: number };
@@ -257,7 +257,7 @@ export function createPlayback(adapter: PlaybackAdapter) {
         checkMusicAt = performance.now() + 500;
       }
     },
-    setSoundtrack(track: NonNullable<PlayerBundle['soundtrack']>) {
+    setSoundtrack(track: NonNullable<WebVideoManifest['soundtrack']>) {
       music?.pause();
       music = new Audio(track.src);
       musicEnd = track.duration_ms;
@@ -367,8 +367,8 @@ export function presentationTitles(presentation: {
     opening?.card?.title,
   ].find(value => typeof value === 'string' && value.trim())?.trim();
   return {
-    label: name || 'SlideVideo',
-    page: name && name.toLowerCase() !== 'slidevideo' ? name + ' · SlideVideo' : 'SlideVideo',
+    label: name || 'WebVideo',
+    page: name && name.toLowerCase() !== 'webvideo' ? name + ' · WebVideo' : 'WebVideo',
   };
 }
 
@@ -393,8 +393,8 @@ export function presentationSocialMeta(
     ? rawDeckTitle
     : undefined;
   const fallback = presentationTitles(presentation);
-  const label = cleanDeckTitle || (fallback.label !== 'SlideVideo' ? fallback.label : '') || 'SlideVideo';
-  const page = label.toLowerCase() !== 'slidevideo' ? `${label} · SlideVideo` : 'SlideVideo';
+  const label = cleanDeckTitle || fallback.label;
+  const page = label.toLowerCase() !== 'webvideo' ? `${label} · WebVideo` : 'WebVideo';
 
   const totalSec = Math.max(0, Math.round((presentation.duration_ms ?? 0) / 1000));
   const durationLabel = totalSec > 0
@@ -415,7 +415,7 @@ export function presentationSocialMeta(
     ?.replace(/\s+/g, ' ')
     .trim();
 
-  const body = openingSpoken || 'Interactive SlideVideo presentation.';
+  const body = openingSpoken || 'Interactive video.';
   const combined = prefix ? `${prefix} — ${body}` : body;
   const maxLen = 160;
   let description = combined;
@@ -498,10 +498,10 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
   const root = document.documentElement;
   const byId = (id: string) => document.getElementById(id)!;
   const read = (key: string) => {
-    try { return localStorage.getItem('slidevideo:' + key); } catch { return null; }
+    try { return localStorage.getItem('webvideo:' + key); } catch { return null; }
   };
   const save = (key: string, value: string | number | boolean) => {
-    try { localStorage.setItem('slidevideo:' + key, String(value)); } catch { /* Private or sandboxed storage. */ }
+    try { localStorage.setItem('webvideo:' + key, String(value)); } catch { /* Private or sandboxed storage. */ }
   };
   const option = (name: string) => params.get(name) ?? read(name);
   const volume = byId('volume') as HTMLInputElement;
@@ -637,7 +637,7 @@ export function viewerState(engine: ReturnType<typeof createPlayback>, params: U
     clearTimeout(timer);
     if (playing) timer = window.setTimeout(() => {
       if (menu.hidden && (!shareMenu || shareMenu.hidden) && !document.querySelector('dialog[open], #footer :focus-visible, #footer .dragging')) root.classList.add('idle');
-    }, 2800);
+    }, engine.elapsedMs < 5000 ? 5000 : 2800);
   }
   for (const event of ['pointermove','pointerdown','keydown','focusin','focusout','touchstart']) {
     document.addEventListener(event, wake, { passive: true, capture: true });
@@ -720,7 +720,7 @@ export function bindControls(controls: Controls) {
       button.classList.toggle('alternate', active);
       button.setAttribute('aria-pressed', String(active));
       button.title = target === page ? (active ? 'Exit fullscreen (F)' : 'Fullscreen with companion (F)')
-        : (active ? 'Exit slides-only fullscreen (S)' : 'Slides-only fullscreen (S)');
+        : (active ? 'Exit stage-only fullscreen (S)' : 'Stage-only fullscreen (S)');
       button.setAttribute('aria-label', button.title);
     }
   }

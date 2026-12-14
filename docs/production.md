@@ -36,37 +36,37 @@ slidevideo build --format mp4,web --storyboard slidevideo.yaml --run runs/releas
 
 Every static web build writes one unified directory layout regardless of whether the presentation source is Slidev, Reveal.js, Marp, Playwright `flows[]`, `card`, `diagram`, or standalone MP4 (`scenes[].media`) clips:
 
-- `index.html`, `404.html`, `poster.jpg`, `player.js`, and `runtime/` (`init.js`, `annotation-paint.js`, `branding-paint.js`, `browser-stage.js`, `companion-ui.js`, plus `diagram-element.js` and `vendor/` when HTML decks embed `<slidevideo-diagram>`) — the self-mounting interactive web player with OpenGraph / Twitter Card social preview metadata, a `< 280 KB` JPEG `poster.jpg` thumbnail (pass `--public-url <https://...>` on `build` to emit absolute `og:image`, `og:url`, and embed URLs for WhatsApp and social unfurlers), progressive scene lookahead prefetch, hero play overlay, segmented chapter timeline, docked Companion Panel, SVG sanitization, sandboxed `#deck-frame`, and `?url=<https-bundle-url>` viewer support. Deployed bundles without music normally load `https://slidevideo.dev/player/v1/player.js` so player UI improvements apply automatically and fall back to `./player.js` offline; pass `--offline` on `build` to use `./player.js` exclusively with zero external requests.
-- `embed.js` — zero-dependency `<slidevideo-player>` Web Component wrapper supporting query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?scene=<id>`, `?t=<seconds>`, `?rate=<n>`, `?volume=0.5`, `?theme=light|dark`, `?accent=adedd6`, `?captions=0|1`, `?panel=0|1`, `?tab=all|chapters|code|links`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`).
+- `index.html`, `404.html`, `poster.jpg`, `player.js`, and `runtime/` (`init.js`, `annotation-paint.js`, `branding-paint.js`, `browser-stage.js`, `companion-ui.js`, plus `diagram-element.js` and `vendor/` when HTML decks embed `<slidevideo-diagram>`) — the self-mounting interactive web player with OpenGraph / Twitter Card social preview metadata, a `< 280 KB` JPEG `poster.jpg` thumbnail (pass `--public-url <https://...>` on `build` to emit absolute `og:image`, `og:url`, and embed URLs for WhatsApp and social unfurlers), progressive scene lookahead prefetch, hero play overlay, segmented chapter timeline, docked Companion Panel, SVG sanitization, sandboxed `#deck-frame`, and `?url=<https-bundle-url>` viewer support. Deployed bundles without music normally load `https://webvideo.dev/player/v1/player.js` so player UI improvements apply automatically and fall back to `./player.js` offline; pass `--offline` on `build` to use `./player.js` exclusively with zero external requests.
+- `embed.js` — zero-dependency `<webvideo-player>` Web Component wrapper supporting query parameters (`?embed=1`, `?autoplay=1`, `?muted=1`, `?scene=<id>`, `?t=<seconds>`, `?rate=<n>`, `?volume=0.5`, `?theme=light|dark`, `?accent=adedd6`, `?captions=0|1`, `?panel=0|1`, `?tab=all|chapters|code|links`) and `postMessage` embed commands (`play`, `pause`, `restart`, `seek`, `setRate`, `setMuted`).
 - `deck/` — compiled presentation deck when `slide` scenes are present: Slidev builds as a static relative SPA inside `deck/` with the bundled SlideVideo bridge addon injected, and Reveal.js / Marp bundle bridged `deck/index.html` plus discovered local assets (including cross-origin `postMessage` navigation and DOM target geometry measurement).
-- `slidevideo/bundle.json` (`schemas/player-bundle.v1.json`) — versioned manifest (`format: "web"`) with discriminated `scenes` (`html-deck` with `adapter: "slidev" | "reveal" | "marp"`, `webapp-keyframes`, `card`, `diagram`, `media`), `chapters`, resolved `schedule`, audio cues, structured caption cues, overlays, branding, and optional font manifest path.
-- `slidevideo/audio/`, `slidevideo/captions.vtt`, `slidevideo/flows/`, `slidevideo/diagrams/`, `slidevideo/media/`, `slidevideo/overlays/`, `slidevideo/branding/`, and `slidevideo/fonts/` — copied self-contained narration, caption, keyframe, SVG diagram, MP4 clip, image, and bundled `.woff2` font assets.
+- `webvideo.json` (`schemas/webvideo.v1.json`) — versioned manifest (`format: "web"`) with discriminated `scenes` (`html-deck` with `adapter: "slidev" | "reveal" | "marp"`, `webapp-keyframes`, `card`, `diagram`, `media`), `chapters`, resolved `schedule`, audio cues, structured caption cues, overlays, branding, and optional font manifest path.
+- `assets/audio/`, `assets/captions.vtt`, `assets/flows/`, `assets/diagrams/`, `assets/media/`, `assets/overlays/`, `assets/branding/`, and `assets/fonts/` — copied self-contained narration, caption, keyframe, SVG diagram, MP4 clip, image, and bundled `.woff2` font assets.
 
 Native Windows PowerPoint (`.pptx`) decks are rejected by static web builds with `EXPORT_CAPABILITY` (use `--format mp4`).
 
 ## Playback controls
 
-The browser tab shows the presentation name followed by “· SlideVideo”. The play overlay shows the name alone. The player uses the opening title card, then the branding title, then the opening scene or chapter title.
+The browser tab shows the presentation name followed by “· WebVideo”. The play overlay shows the name, duration and available chapter, transcript, code and link controls. The player uses the opening title card, then the branding title, then the opening scene or chapter title.
 
 In `slidevideo dev`, `slidevideo play`, a web bundle or an embed, press `?` for keyboard shortcuts and `Esc` to return to the player. Hover over the timeline or drag it to preview a chapter and timestamp. When a slide image is unavailable, the preview shows text alone.
 
 - Press `T` to toggle the companion. On desktop, drag the divider or focus it and use the arrow keys to resize the panel.
-- Open **Chapters** to browse slide thumbnails, titles and start times. Select a thumbnail or title to jump to that chapter.
+- Press `[` or `]` to step between chapters. Open **Chapters** to browse thumbnails, titles and start times. Select a thumbnail or title to jump to that chapter.
 - Open **Transcript** to follow the narration or select a word to hear it again. Scroll independently and choose **Follow narrator** to resume automatic scrolling. Press `/` to search. Transcript searches also include commands and links.
 - Choose **Settings** for cinema mode, restart, theme and accent color. On phones, the same menu holds volume and speed. Native PowerPoint preview uses its own playback speed. A presentation with a branding logo also shows it in the desktop toolbar.
-- Choose **Fullscreen with companion** (`F`) or **Slides-only fullscreen** (`S`) directly on the toolbar. Embedded players need fullscreen permission from the host page. During playback, move the pointer, tap or press a key to reveal hidden controls.
+- Choose **Fullscreen with companion** (`F`) or **Stage-only fullscreen** (`S`) directly on the toolbar. Embedded players need fullscreen permission from the host page. During playback, move the pointer, tap or press a key to reveal hidden controls.
 
 When browser storage is available, the player remembers speed, volume, captions, companion visibility and appearance on the same origin. It saves the position separately for each presentation. Explicit URL parameters and embed options override saved preferences. A timestamp takes precedence over a chapter. Use `?t=0` to start at the beginning.
 
 ### Embed a looping presentation
 
-Host the web bundle at `/demo/` and load its Web Component on your page.
+Host the web bundle at `/demo/` and load its Web Component on your page. The component opens the video’s `index.html` in a frame. You can also import `@webvideo/player` in the host application. Allow the video origin in the host’s `frame-src` policy. A player page hosted with its assets needs no cross-origin asset access. For a manifest without a sibling page, specify a trusted player page with `player-src`. See the [WebVideo v1 specification](../scripts/pack-webvideo/SPEC.md) for deep links, including `?background=transparent`, and `webvideo:*` events.
 
 ```html
 <script type="module" src="/demo/embed.js"></script>
-<slidevideo-player src="/demo/index.html" title="Product tour"
+<webvideo-player src="/demo/webvideo.json" title="Product tour"
   controls="hidden" autoplay muted loop background="transparent" captions="off">
-</slidevideo-player>
+</webvideo-player>
 ```
 
 For an iframe, set `src` to `/demo/index.html?embed=1&controls=hidden&autoplay=1&muted=1&loop=1&background=transparent&captions=0` and grant autoplay permission with `allow="autoplay"`.
@@ -110,7 +110,7 @@ The interactive authoring player (`slidevideo dev`) and built web bundles (`slid
 
 Set [`soundtrack` and `mix`](../skills/slidevideo/references/storyboard.md#soundtracks) in the storyboard and run the usual build. The CLI decodes a local file or generates stereo PCM at 48 kHz from the resolved schedule. MP4 assembly applies the music fades and gain, aligns music with the presentation origin, mixes it with narration and source clips, then limits the result before AAC encoding. The live authoring preview omits music.
 
-Web exports with music use the bundled player automatically. The CLI exports one AAC music track in `slidevideo/audio/` alongside the original narration clips. The browser follows the playhead through pauses, chapter jumps, seeks and speed changes. Select **♫** to adjust music volume or mute only the music. Narration gain and limiting in `mix` apply only to MP4.
+Web exports with music use the bundled player automatically. The CLI exports one AAC music track in `assets/audio/` alongside the original narration clips. The browser follows the playhead through pauses, chapter jumps, seeks and speed changes. Select **♫** to adjust music volume or mute only the music. Narration gain and limiting in `mix` apply only to MP4.
 
 Both builds share cached PCM under `soundtrack/` inside the selected speech cache. The score key uses the generator version, seed, duration, scene boundaries and resolved accents. The CLI also caches the encoded web track. An edit that leaves these inputs and the music filters unchanged reuses both files. Use `--no-cache` to disable reuse.
 
@@ -162,11 +162,11 @@ ElevenLabs defaults to `eleven_multilingual_v2`. Stability and similarity boost 
 
 Edge TTS uses the Python environment created during [configuration](../README.md#configuration) (opt-in during interactive `slidevideo setup`). To prevent narration from being sent to disallowed providers (such as `edge-tts`), set `SLIDEVIDEO_ALLOWED_PROVIDERS` (for example `elevenlabs`) in the environment or `.env`, or `"allowed_providers": ["elevenlabs"]` in per-user `config.json`. `SLIDEVIDEO_PYTHON` can select another interpreter with the pinned Edge package installed. Run `<edge-python> -m edge_tts --list-voices` using the `python` path from `slidevideo setup --manual --json` to list Edge voice names. Python is unnecessary for Gemini and ElevenLabs and for reusing matching speech already in a cache.
 
-New cloud synthesis needs network access. Validation and timing resolution do not generate speech. The CLI stores audio together with its transcript alignment in a local content-addressed cache (`.slidevideo/speech` beside `slidevideo.yaml`, keyed by narration text, voice, provider options, adapter, version, and endpoint) during authoring, and copies finalized narration audio into `slidevideo/audio/` inside static web bundles when running `slidevideo build --web` or `--format mp4,web`. Production rejects inconsistent cache metadata with `CACHE_MISMATCH`; preview excludes it from retained timing without reading audio.
+New cloud synthesis needs network access. Validation and timing resolution do not generate speech. The CLI stores audio together with its transcript alignment in a local content-addressed cache (`.slidevideo/speech` beside `slidevideo.yaml`, keyed by narration text, voice, provider options, adapter, version, and endpoint) during authoring, and copies finalized narration audio into `assets/audio/` inside static web bundles when running `slidevideo build --web` or `--format mp4,web`. Production rejects inconsistent cache metadata with `CACHE_MISMATCH`; preview excludes it from retained timing without reading audio.
 
 `slidevideo dev [path]` accepts an optional positional local directory (default `.`) or storyboard file for live hot-reload authoring (`R`). By default `dev` reads cached audio from `.slidevideo/speech` without calling TTS providers; pass `--tts` to synthesize missing segments on demand before preview starts, or use the opt-in **Preview voice** (`window.speechSynthesis`) toggle in the browser toolbar.
 
-`slidevideo play [path|url]` plays a built static web bundle locally (defaulting to `./slidevideo-web` or `./web` in `.`, a `<run>` directory from `--format mp4,web`, or a bundle path) or from a deployed `https://` web bundle URL, always serving the CLI's current player UI over the bundle's `slidevideo/` and `deck/` content.
+`slidevideo play [path|url]` plays a built static web bundle locally (defaulting to `./slidevideo-web` or `./web` in `.`, a `<run>` directory from `--format mp4,web`, or a path to `webvideo.json`) or from a deployed `https://` web bundle URL, always serving the CLI's current player UI over the bundle's `assets/` and `deck/` content.
 
 ## Staged production
 

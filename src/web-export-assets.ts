@@ -1,7 +1,8 @@
 import { heroIcon, viewerBar, viewerCss } from './viewer.js';
 import { playbackScript } from './playback.js';
 import type { Viewport } from './contracts.js';
-import { loadingSplashUri } from './preview/view.js';
+
+export const playerRuntimeFiles = ['annotation-paint.js', 'branding-paint.js', 'browser-stage.js', 'companion-ui.js'];
 
 export type WebExportEmbedSnippets = {
   iframe: string;
@@ -31,13 +32,32 @@ export function resolveScopedBundleUrl(rel: string, base: string): string {
   return resolved.toString();
 }
 
+// Also serialized into the standalone player and the component. Keep this function self-contained.
+export function webVideoUrls(target: URL) {
+  if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) {
+    throw new Error('Expected an HTTP or HTTPS video URL without credentials');
+  }
+  const page = new URL(target.href);
+  const isManifest = page.pathname.endsWith('/webvideo.json');
+  if (page.pathname.endsWith('.json') && !isManifest) throw new Error('Expected webvideo.json');
+  if (isManifest) {
+    page.pathname = page.pathname.slice(0, -'webvideo.json'.length) + 'index.html';
+  } else if (!/\/index\.html?$/i.test(page.pathname)) {
+    if (!page.pathname.endsWith('/')) page.pathname += '/';
+    page.pathname += 'index.html';
+  }
+  const manifest = isManifest ? new URL(target.href) : new URL('webvideo.json', page);
+  manifest.hash = '';
+  return { page, manifest };
+}
+
 export function buildEmbedSnippets(viewport: Viewport, publicBaseDirUrl?: string): WebExportEmbedSnippets {
   const ratio = `${viewport.width} / ${viewport.height}`;
   const base = publicBaseDirUrl ? (publicBaseDirUrl.endsWith('/') ? publicBaseDirUrl : `${publicBaseDirUrl}/`) : './';
   const iframe = [
     `<iframe`,
     `  src="${base}index.html?embed=1"`,
-    `  title="SlideVideo interactive presentation"`,
+    `  title="WebVideo interactive video"`,
     `  style="width:100%;aspect-ratio:${ratio};border:0;border-radius:12px;overflow:hidden;"`,
     `  allow="autoplay; fullscreen; clipboard-write"`,
     `  allowfullscreen`,
@@ -46,22 +66,19 @@ export function buildEmbedSnippets(viewport: Viewport, publicBaseDirUrl?: string
   ].join('\n');
   const web_component = [
     `<script type="module" src="${base}embed.js"></script>`,
-    `<slidevideo-player src="${base}index.html" aspect-ratio="${ratio}"></slidevideo-player>`,
+    `<webvideo-player src="${base}webvideo.json" aspect-ratio="${ratio}"></webvideo-player>`,
   ].join('\n');
   return { iframe, web_component };
 }
 
 export function buildEmbedScript(defaultViewport: Viewport): string {
   const defaultRatio = `${defaultViewport.width} / ${defaultViewport.height}`;
-  return `// SlideVideo embeddable Web Component (<slidevideo-player>)
+  return `// WebVideo embeddable Web Component (<webvideo-player>)
 const DEFAULT_RATIO = ${JSON.stringify(defaultRatio)};
-const SCRIPT_BASE = new URL('./', import.meta.url).toString();
+${webVideoUrls.toString()}
 
-class SlideVideoPlayerElement extends HTMLElement {
-  static observedAttributes = [
-    'src',
-    'aspect-ratio',
-    'title',
+const WebVideoPlayerElement = typeof HTMLElement === 'undefined' ? undefined : class WebVideoPlayerElement extends HTMLElement {
+  static playbackAttributes = [
     'autoplay',
     'muted',
     'loop',
@@ -79,33 +96,35 @@ class SlideVideoPlayerElement extends HTMLElement {
     'tab',
   ];
 
+  static observedAttributes = ['src', 'player-src', 'aspect-ratio', 'title', ...this.playbackAttributes];
+
   #iframe = null;
-  #targetOrigin = '*';
+  #targetOrigin = '';
   #readyDispatched = false;
   #lastStatus = '';
   #state = null;
   #onMessage = event => {
-    if (!this.#iframe || event.source !== this.#iframe.contentWindow) return;
+    if (!this.#iframe || event.source !== this.#iframe.contentWindow || event.origin !== this.#targetOrigin) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
-    if (data.type === 'slidevideo-embed-event' && typeof data.event === 'string') {
+    if (data.type === 'webvideo-embed-event' && typeof data.event === 'string') {
       if (data.event === 'chapter' || data.event === 'copy' || data.event === 'link') {
-        this.dispatchEvent(new CustomEvent(\`slidevideo:\${data.event}\`, { detail: data.detail ?? {}, bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent(\`webvideo:\${data.event}\`, { detail: data.detail ?? {}, bubbles: true, composed: true }));
       }
       return;
     }
-    if (data.type !== 'slidevideo-embed-state') return;
+    if (data.type !== 'webvideo-embed-state') return;
     this.#state = data;
-    this.dispatchEvent(new CustomEvent('slidevideo:state', { detail: data, bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent('webvideo:state', { detail: data, bubbles: true, composed: true }));
     if (!this.#readyDispatched && (data.status === 'ready' || data.status === 'playing' || data.status === 'paused' || data.status === 'ended')) {
       this.#readyDispatched = true;
-      this.dispatchEvent(new CustomEvent('slidevideo:ready', { detail: data, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent('webvideo:ready', { detail: data, bubbles: true, composed: true }));
     }
     if (data.status === 'ended' && this.#lastStatus !== 'ended') {
-      this.dispatchEvent(new CustomEvent('slidevideo:ended', { detail: data, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent('webvideo:ended', { detail: data, bubbles: true, composed: true }));
     }
     if (data.status === 'error' && this.#lastStatus !== 'error') {
-      this.dispatchEvent(new CustomEvent('slidevideo:error', { detail: data, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent('webvideo:error', { detail: data, bubbles: true, composed: true }));
     }
     this.#lastStatus = data.status || '';
   };
@@ -132,7 +151,7 @@ class SlideVideoPlayerElement extends HTMLElement {
         height: 100%;
         border: 0;
       }
-    </style><div class="frame"><iframe allow="autoplay; fullscreen; clipboard-write" allowfullscreen loading="lazy"></iframe></div>\`;
+    </style><div class="frame"><iframe sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" allow="autoplay; fullscreen; clipboard-write" allowfullscreen loading="lazy"></iframe></div>\`;
     this.#iframe = shadow.querySelector('iframe');
   }
 
@@ -154,12 +173,25 @@ class SlideVideoPlayerElement extends HTMLElement {
   }
 
   #buildFrameUrl() {
-    const raw = (this.getAttribute('src') || 'index.html').trim();
-    const base = this.ownerDocument?.baseURI || SCRIPT_BASE;
-    const url = new URL(raw, base);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new Error(\`Unsupported SlideVideo embed protocol: \${url.protocol}\`);
+    const raw = (this.getAttribute('src') || 'webvideo.json').trim();
+    const base = this.ownerDocument.baseURI;
+    const { page, manifest } = webVideoUrls(new URL(raw, base));
+    const override = this.getAttribute('player-src')?.trim();
+    const url = override ? new URL(override, base) : page;
+    if (override) {
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+        throw new Error('Expected an HTTP or HTTPS player page without credentials');
+      }
+      for (const key of ['t', ...WebVideoPlayerElement.playbackAttributes]) {
+        if (page.searchParams.has(key)) {
+          url.searchParams.set(key, page.searchParams.get(key));
+          manifest.searchParams.delete(key);
+        }
+      }
+      url.searchParams.set('url', manifest.href);
     }
+    const ratio = this.getAttribute('aspect-ratio')?.trim();
+    if (ratio) url.searchParams.set('aspect', ratio);
     if (!url.searchParams.has('embed')) url.searchParams.set('embed', '1');
     if (this.hasAttribute('autoplay') && this.getAttribute('autoplay') !== 'false') {
       url.searchParams.set('autoplay', '1');
@@ -205,26 +237,32 @@ class SlideVideoPlayerElement extends HTMLElement {
     const ratio = (this.getAttribute('aspect-ratio') || DEFAULT_RATIO).trim();
     const frame = this.shadowRoot?.querySelector('.frame');
     if (frame) frame.style.setProperty('--sv-aspect-ratio', ratio);
-    this.#iframe.title = this.getAttribute('title') || 'SlideVideo interactive presentation';
+    this.#iframe.title = this.getAttribute('title') || 'WebVideo interactive video';
     let url;
     try {
       url = this.#buildFrameUrl();
-    } catch {
+    } catch (error) {
+      this.#targetOrigin = '';
+      this.#iframe.removeAttribute('src');
+      this.#state = { status: 'error', message: error.message };
+      this.dispatchEvent(new CustomEvent('webvideo:error', { detail: this.#state, bubbles: true, composed: true }));
       return;
     }
-    this.#targetOrigin = url.origin && url.origin !== 'null' ? url.origin : '*';
+    // A sandboxed ancestor can force its descendants into opaque origins.
+    this.#targetOrigin = window.origin === 'null' ? 'null' : url.origin;
     if (frame) frame.style.background = url.searchParams.get('background') === 'transparent' ? 'transparent' : '';
-    const nextSrc = url.toString();
-    if (this.#iframe.src !== nextSrc) {
+    if (this.#iframe.src !== url.href) {
       this.#readyDispatched = false;
       this.#lastStatus = '';
-      this.#iframe.src = nextSrc;
+      this.#state = null;
+      this.#iframe.src = url.href;
     }
   }
 
   #send(action, payload = {}) {
-    if (!this.#iframe?.contentWindow) return;
-    this.#iframe.contentWindow.postMessage({ type: 'slidevideo-embed-command', action, ...payload }, this.#targetOrigin);
+    if (!this.#iframe?.contentWindow || !this.#targetOrigin) return;
+    const target = this.#targetOrigin === 'null' ? '*' : this.#targetOrigin;
+    this.#iframe.contentWindow.postMessage({ type: 'webvideo-embed-command', action, ...payload }, target);
   }
 
   play() { this.#send('play'); }
@@ -233,13 +271,13 @@ class SlideVideoPlayerElement extends HTMLElement {
   seek(ms) { this.#send('seek', { ms: Number(ms) || 0 }); }
   setRate(rate) { this.#send('setRate', { rate: Number(rate) || 1 }); }
   setMuted(muted) { this.#send('setMuted', { muted: Boolean(muted) }); }
+};
+
+if (WebVideoPlayerElement && !customElements.get('webvideo-player')) {
+  customElements.define('webvideo-player', WebVideoPlayerElement);
 }
 
-if (!customElements.get('slidevideo-player')) {
-  customElements.define('slidevideo-player', SlideVideoPlayerElement);
-}
-
-export { SlideVideoPlayerElement };
+export { WebVideoPlayerElement };
 `;
 }
 
@@ -287,14 +325,14 @@ const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === '
 if (mode === 'local' || (isLocalHost && mode !== 'live')) {
   await import('./player.js');
 } else {
-  await import('https://slidevideo.dev/player/v1/player.js').catch(() => import('./player.js'));
+  await import('https://webvideo.dev/player/v1/player.js').catch(() => import('./player.js'));
 }
 </script>`;
   const socialTags = [
     description ? `<meta name="description" content="${description}">` : '',
     canonicalUrl ? `<link rel="canonical" href="${canonicalUrl}">` : '',
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="SlideVideo">`,
+    `<meta property="og:site_name" content="WebVideo">`,
     `<meta property="og:title" content="${ogTitle}">`,
     description ? `<meta property="og:description" content="${description}">` : '',
     canonicalUrl ? `<meta property="og:url" content="${canonicalUrl}">` : '',
@@ -319,11 +357,11 @@ ${initScript}
 <style>
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; color: #f8fafc; color-scheme: dark; }
 html.sv-transparent, .sv-transparent body { background: transparent; color-scheme: normal; }
-#slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#webvideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 </style>
 </head>
 <body>
-<div id="slidevideo-root" data-aspect="${ratio}"${bundleAttr}></div>
+<div id="webvideo-root" data-aspect="${ratio}"${bundleAttr}></div>
 ${loaderScript}
 </body>
 </html>
@@ -359,12 +397,17 @@ import {
   createSegmentedScrubber,
 } from './runtime/companion-ui.js';
 
+const params = new URLSearchParams(location.search);
 function mountPlayerShell() {
-  let root = document.getElementById('slidevideo-root');
+  let root = document.getElementById('webvideo-root');
   if (!root) {
     root = document.createElement('div');
-    root.id = 'slidevideo-root';
+    root.id = 'webvideo-root';
     document.body.replaceChildren(root);
+  }
+  const ratio = params.get('aspect')?.split('/').map(Number);
+  if (ratio?.length === 2 && ratio.every(value => Number.isFinite(value) && value > 0)) {
+    root.dataset.aspect = ratio.join(' / ');
   }
   const initialRatio = (root.getAttribute('data-aspect') || '1920 / 1080').trim();
   if (!document.getElementById('sv-player-styles')) {
@@ -373,11 +416,11 @@ function mountPlayerShell() {
     style.textContent = \`:root { color-scheme: dark; font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f8fafc; background: #0b0f19; --svc-accent: #60a5fa; --sv-stage-ratio: \${initialRatio}; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f19; }
-#slidevideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#webvideo-root { width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 #workspace { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
 #stage-wrap { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; background: #0b0f19; overflow: hidden; container-type: size; }
 #stage { position: relative; width: min(100cqi, calc(100cqb * (var(--sv-stage-ratio)))); max-height: 100cqb; aspect-ratio: var(--sv-stage-ratio); overflow: hidden; background: #0b0f19; }
-#stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: url("${loadingSplashUri}") center / min(360px, 72%) no-repeat, radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
+#stage[data-loading="true"]::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #16212c 0%, #090b0d 72%); z-index: 20; pointer-events: none; }
 #stage:fullscreen, #stage:-webkit-full-screen { width: min(100vw, calc(100vh * (var(--sv-stage-ratio)))); height: min(100vh, calc(100vw / (var(--sv-stage-ratio)))); max-height: 100vh; margin: auto; }
 #stage-content { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
 #zoom-layer { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
@@ -391,7 +434,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 #hero-play:hover .hero-circle { transform: scale(1.06); }
 #hero-play .hero-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
 #hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-#hero-dur { font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
+#hero-dur { text-align: center; max-width: 90%; font-size: 12px; font-weight: 600; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); }
 #diagram-container { display: none; position: absolute; inset: 0; box-sizing: border-box; align-items: center; justify-content: center; }
 #diagram-container svg, #diagram-container img { object-fit: contain; width: 100%; height: 100%; display: block; }
 #overlay-spotlight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -447,7 +490,7 @@ html.sv-transparent { color-scheme: normal; }
       </div>
       <canvas id="branding-canvas" aria-hidden="true"></canvas>
       <div id="overlays-layer" aria-hidden="true"></div>
-      <button id="hero-play" type="button" aria-label="Play presentation"><span class="hero-circle" aria-hidden="true">${heroIcon}</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
+      <button id="hero-play" type="button" aria-label="Play video"><span class="hero-circle" aria-hidden="true">${heroIcon}</span><span class="hero-meta"><strong id="hero-title"></strong><span id="hero-dur"></span></span></button>
     </div>
     <div id="banner" role="status"></div>
     <div id="captions" role="region" aria-live="polite" aria-label="Captions"></div>
@@ -460,7 +503,6 @@ ${viewerBar(false)}\`;
 
 mountPlayerShell();
 
-const params = new URLSearchParams(location.search);
 const controlsHidden = params.get('controls') === 'hidden';
 const loop = params.get('loop') === '1' || params.get('loop') === 'true';
 document.documentElement.classList.toggle('sv-transparent', params.get('background') === 'transparent');
@@ -469,69 +511,34 @@ if (controlsHidden) {
   document.getElementById('shortcuts').disabled = true;
   if (!params.has('panel') && !params.has('transcript')) params.set('panel', '0');
 }
+${webVideoUrls.toString()}
 function resolveBundleEndpoints(rawTargetUrl) {
-  if (!rawTargetUrl || !rawTargetUrl.trim()) {
-    const configured = document.getElementById('slidevideo-root')?.dataset?.bundle?.trim() || './slidevideo/bundle.json';
-    const bUrl = new URL(configured, location.href);
-    const bDir = new URL('./', bUrl);
-    const rBase = /\\/slidevideo\\/$/i.test(bDir.pathname)
-      ? new URL('../', bDir).toString()
-      : bDir.toString();
-    return {
-      rootBase: rBase,
-      bundleUrl: bUrl,
-      bundleBase: bDir.toString(),
-      externalHost: bUrl.origin !== location.origin ? bUrl.host : '',
-    };
-  }
-  let parsed;
-  try {
-    parsed = new URL(rawTargetUrl.trim());
-  } catch {
-    throw new Error('Invalid bundle URL');
-  }
-  if (parsed.username || parsed.password) throw new Error('Use a public bundle URL without credentials.');
-  const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]';
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
-    throw new Error('External bundle URLs must use https:// (or http://localhost for local development).');
-  }
-  let bUrl;
-  let rBase;
-  if (/\\/bundle\\.json$/i.test(parsed.pathname)) {
-    bUrl = parsed;
-    const bDir = new URL('./', parsed);
-    rBase = /\\/slidevideo\\/$/i.test(bDir.pathname) ? new URL('../', bDir).toString() : bDir.toString();
-  } else {
-    const clean = new URL(parsed.toString());
-    clean.search = '';
-    clean.hash = '';
-    if (/\\/index\\.html?$/i.test(clean.pathname)) {
-      rBase = new URL('./', clean).toString();
-    } else {
-      if (!clean.pathname.endsWith('/')) clean.pathname += '/';
-      rBase = clean.toString();
+  let bundleUrl;
+  if (rawTargetUrl?.trim()) {
+    bundleUrl = webVideoUrls(new URL(rawTargetUrl.trim())).manifest;
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(bundleUrl.hostname);
+    if (bundleUrl.protocol === 'http:' && bundleUrl.origin !== window.origin && !loopback) {
+      throw new Error('External video URLs must use https:// (or http://localhost for local development).');
     }
-    bUrl = new URL('slidevideo/bundle.json', rBase);
+  } else {
+    const configured = document.getElementById('webvideo-root')?.dataset?.bundle?.trim() || './webvideo.json';
+    bundleUrl = new URL(configured, location.href);
   }
-  const externalHost = bUrl.origin !== location.origin ? bUrl.host : '';
   return {
-    rootBase: rBase,
-    bundleUrl: bUrl,
-    bundleBase: new URL('./', bUrl).toString(),
-    externalHost,
+    rootBase: new URL('./', bundleUrl).href,
+    bundleUrl,
+    externalHost: bundleUrl.origin !== window.origin ? bundleUrl.host : '',
   };
 }
 
 let endpointError = '';
-let rootBase = new URL('./', location.href).toString();
-let bundleUrl = new URL('./slidevideo/bundle.json', location.href);
-let bundleBase = new URL('./', bundleUrl).toString();
+let rootBase = '';
+let bundleUrl;
 let externalHost = '';
 try {
   const resolved = resolveBundleEndpoints(params.get('url'));
   rootBase = resolved.rootBase;
   bundleUrl = resolved.bundleUrl;
-  bundleBase = resolved.bundleBase;
   externalHost = resolved.externalHost;
 } catch (err) {
   endpointError = err instanceof Error ? err.message : String(err);
@@ -944,10 +951,6 @@ ${resolveScopedBundleUrl.toString()}
 ${playbackScript()}
 
 function assetUrl(rel) {
-  return resolveScopedBundleUrl(rel, bundleBase);
-}
-
-function deckSceneUrl(rel) {
   return resolveScopedBundleUrl(rel, rootBase);
 }
 
@@ -1091,7 +1094,7 @@ function prefetchAround(ms) {
   for (let i = startIdx; i <= endIdx; i++) {
     const sc = bundle.scenes[i];
     if (sc.kind === 'html-deck' && !activeDeckSrc && active?.kind !== 'html-deck') {
-      loadDeck(deckSceneUrl(sc.src));
+      loadDeck(assetUrl(sc.src));
     }
     if (sc.kind === 'webapp-keyframes') {
       const manifest = flowManifests.get(sc.manifest);
@@ -1163,7 +1166,7 @@ function postState(force = false) {
   lastPostedMs = engine.elapsedMs;
   const scene = activeSceneAt(engine.elapsedMs);
   window.parent.postMessage({
-    type: 'slidevideo-embed-state',
+    type: 'webvideo-embed-state',
     status: engine.status,
     elapsedMs: Math.round(engine.elapsedMs),
     durationMs: bundle?.duration_ms ?? 0,
@@ -1175,7 +1178,7 @@ function postState(force = false) {
 
 function postEvent(eventName, detail) {
   if (window.parent === window) return;
-  window.parent.postMessage({ type: 'slidevideo-embed-event', event: eventName, detail }, '*');
+  window.parent.postMessage({ type: 'webvideo-embed-event', event: eventName, detail }, '*');
 }
 
 let resizeRenderRaf = 0;
@@ -1411,7 +1414,7 @@ function render() {
     cursorWrap.style.display = 'none';
     let deckUrl;
     try {
-      deckUrl = deckSceneUrl(scene.src);
+      deckUrl = assetUrl(scene.src);
     } catch (err) {
       deckFrame.style.visibility = 'hidden';
       engine.report('error', engine.elapsedMs);
@@ -1726,7 +1729,7 @@ window.addEventListener('message', event => {
     }
     return;
   }
-  if (data.type !== 'slidevideo-embed-command' || event.source !== window.parent) return;
+  if (data.type !== 'webvideo-embed-command' || event.source !== window.parent) return;
   if (data.action === 'play') play();
   else if (data.action === 'pause') pause();
   else if (data.action === 'restart') restart();
@@ -1751,7 +1754,7 @@ function offerDirectPlayback() {
   const command = document.createElement('input');
   command.readOnly = true;
   command.setAttribute('aria-label', 'Local playback command');
-  command.value = "npx @slidevideo/cli play '" + rootBase.replaceAll("'", '%27') + "'";
+  command.value = "npx @webvideo/play '" + bundleUrl.href.replaceAll("'", '%27') + "'";
   command.addEventListener('focus', () => command.select());
   const copy = document.createElement('button');
   copy.type = 'button';
@@ -1777,13 +1780,16 @@ async function init() {
     } catch {
       remoteFetchFailed = Boolean(externalHost);
       throw new Error(externalHost
-        ? 'Could not load the presentation. Check the URL and the host’s CORS settings.'
+        ? 'Could not load the video. Check the URL and the host’s CORS settings.'
         : \`Failed to fetch \${bundleUrl}\`);
     }
-    if (!res.ok) throw new Error(\`Failed to load bundle.json (\${res.status})\`);
+    if (!res.ok) throw new Error(\`Failed to load webvideo.json (\${res.status})\`);
     bundle = await res.json();
+    if (bundle?.version !== 1 || bundle.format !== 'web' || !Array.isArray(bundle.scenes)) {
+      throw new Error('Expected a WebVideo v1 manifest');
+    }
     for (const sc of bundle?.scenes ?? []) {
-      if (sc.kind === 'html-deck') deckSceneUrl(sc.src);
+      if (sc.kind === 'html-deck') assetUrl(sc.src);
       else if (sc.kind === 'media') assetUrl(sc.src);
       else if (sc.kind === 'diagram') assetUrl(sc.svg);
       else if (sc.kind === 'webapp-keyframes') assetUrl(sc.manifest);
@@ -1867,7 +1873,7 @@ async function init() {
       const scene = activeSceneAt(chapter.start_ms);
       if (!scene) return;
       if (scene.kind === 'html-deck') {
-        return { url: deckSceneUrl(scene.src), ...bundle.viewport,
+        return { url: assetUrl(scene.src), ...bundle.viewport,
           message: { type: 'slidevideo-html-deck-step', ...deckStateAt(chapter.start_ms), seek: true, playing: false } };
       }
       if (scene.kind === 'diagram') return assetUrl(scene.svg);
@@ -1921,7 +1927,19 @@ async function init() {
     const titles = presentationTitles(bundle);
     document.title = titles.page;
     if (heroTitleEl) heroTitleEl.textContent = titles.label;
-    if (heroDurEl) heroDurEl.textContent = formatTime(bundle.duration_ms);
+    const features = [];
+    if (chapters.length > 1) features.push(chapters.length + ' chapters [ / ]');
+    if (chapters.some(ch => ch.transcript?.length)) features.push('Search transcript (/)');
+    const resources = [];
+    if (chapters.some(ch => ch.snippets?.length)) resources.push('Copy code');
+    if (chapters.some(ch => ch.links?.length)) resources.push('Links');
+    if (resources.length) trBtn.dataset.resources = resources.join(' · ');
+    features.push(...resources);
+    if (heroDurEl) heroDurEl.textContent = [formatTime(bundle.duration_ms), ...features].join(' · ');
+    if (features.length) {
+      trBtn.title = 'Companion (T) · ' + features.join(' · ');
+      trBtn.setAttribute('aria-label', trBtn.title);
+    }
     engine.report('ready', initialMs);
     stageEl.dataset.loading = 'false';
     prefetchAround(engine.elapsedMs);

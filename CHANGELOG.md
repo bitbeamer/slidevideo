@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Publish interactive guides as WebVideo v1 and embed them with `<webvideo-player src="webvideo.json">`.
 - Re-sync embedded HTML decks after async framework mount so deep-linked `?scene=` / `?t=` URLs and early seeks land on the target slide instead of slide 1.
 - Add a Share button and popover in the web player bar to copy links with optional timestamp, companion panel and tab state, and captions state.
 - Keep web presentations paused on the opening or deep-linked frame with the stage Play overlay visible when a browser blocks unmuted `?autoplay=1` audio.

@@ -22,6 +22,7 @@
   ],
   "scripts": {
     "build": "tsc && node scripts/pack-addon/sync-runtime.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "pack:webvideo": "node scripts/pack-webvideo/pack.mjs",
     "pack:cli": "node scripts/pack-cli/pack.mjs",
     "pack:addon": "node scripts/pack-addon/pack.mjs",
     "test": "node --test tests/fixtures/slidev/tests/production.test.mjs",
@@ -44,6 +45,7 @@
     "@types/node": "26.0.0",
     "@types/proper-lockfile": "4.1.4",
     "@types/semver": "7.7.1",
+    "rolldown": "1.2.19",
     "typescript": "6.0.2",
     "vue": "3.5.45"
   }

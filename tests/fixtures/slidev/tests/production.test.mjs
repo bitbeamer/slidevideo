@@ -132,8 +132,9 @@ annotations:
  const webDir=join(dir,'web');
  const exported=cli(['build','--web','--storyboard',storyboard,'--output',webDir,'--width','640','--height','360']);
  assert.equal(exported.code,0,`${JSON.stringify(exported.result)}\n${exported.stderr}`);
+ assert.equal(exported.result.bundle,join(webDir,'webvideo.json'));
  const bundle=await load(exported.result.bundle);
- assert.equal(bundle.scenes[0].kind,'card');assert.equal(bundle.scenes[0].title,'Opening');assert.equal(bundle.branding.logo,'branding/logo.svg');assert.equal(bundle.fonts,'fonts/manifest.json');
+ assert.equal(bundle.scenes[0].kind,'card');assert.equal(bundle.scenes[0].title,'Opening');assert.equal(bundle.branding.logo,'assets/branding/logo.svg');assert.equal(bundle.fonts,'assets/fonts/manifest.json');
 
  const {SlidevAdapter}=await import('../../../../dist/adapters/slidev.js');
  const {loadImage,createCanvas}=await import('@napi-rs/canvas');

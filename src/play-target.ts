@@ -9,14 +9,13 @@ import { defaultViewport, type Viewport } from './contracts.js';
 import { presentationTitles } from './playback.js';
 import { ProductionError, requireCondition } from './errors.js';
 import { packagePath } from './installation.js';
-import { buildEmbedScript, buildFlowWebPlayerHtml, buildFlowWebPlayerScript } from './web-export-assets.js';
+import { webVideoUrls, playerRuntimeFiles, buildEmbedScript, buildFlowWebPlayerHtml, buildFlowWebPlayerScript } from './web-export-assets.js';
 
 export type ResolvedPlayTarget =
   | {
       kind: 'bundle';
       rootDir: string;
       bundlePath: string;
-      indexPath: string;
     }
   | {
       kind: 'remote-bundle';
@@ -24,31 +23,21 @@ export type ResolvedPlayTarget =
       bundleUrl: string;
     };
 
+export function localWebVideo(path: string) {
+  const resolved = resolve(path);
+  const rootDir = basename(resolved) === 'webvideo.json' ? dirname(resolved) : resolved;
+  const bundlePath = join(rootDir, 'webvideo.json');
+  if (existsSync(bundlePath) && statSync(bundlePath).isFile()) return { rootDir, bundlePath };
+}
+
+function findBuild(dir: string) {
+  return localWebVideo(join(dir, 'slidevideo-web')) ?? localWebVideo(join(dir, 'web')) ?? localWebVideo(dir);
+}
+
 function resolveLocalDirectoryTarget(dir: string): ResolvedPlayTarget {
   const resolvedDir = resolve(dir);
-  const bundleCandidates = [
-    { rootDir: join(resolvedDir, 'slidevideo-web'), bundlePath: join(resolvedDir, 'slidevideo-web', 'slidevideo', 'bundle.json') },
-    { rootDir: join(resolvedDir, 'web'), bundlePath: join(resolvedDir, 'web', 'slidevideo', 'bundle.json') },
-    { rootDir: resolvedDir, bundlePath: join(resolvedDir, 'slidevideo', 'bundle.json') },
-  ];
-  for (const cand of bundleCandidates) {
-    if (existsSync(cand.bundlePath) && statSync(cand.bundlePath).isFile()) {
-      const indexPath = join(cand.rootDir, 'index.html');
-      if (existsSync(indexPath) && statSync(indexPath).isFile()) {
-        return {
-          kind: 'bundle',
-          rootDir: cand.rootDir,
-          bundlePath: cand.bundlePath,
-          indexPath,
-        };
-      }
-      throw new ProductionError(
-        'PLAY_TARGET',
-        `Bundle ${cand.bundlePath} does not include a standalone index.html. Build with "slidevideo build --web" first.`,
-        2,
-      );
-    }
-  }
+  const built = findBuild(resolvedDir);
+  if (built) return { kind: 'bundle', ...built };
   const hasStoryboard = ['slidevideo.yaml', 'slidevideo.yml'].some(name => {
     const candidate = join(resolvedDir, name);
     return existsSync(candidate) && statSync(candidate).isFile();
@@ -75,57 +64,19 @@ export function resolveStoryboardTarget(rawTarget?: string): string {
     const candidate = join(target, name);
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
   }
-  const hasBuiltBundle = [
-    join(target, 'slidevideo', 'bundle.json'),
-    join(target, 'slidevideo-web', 'slidevideo', 'bundle.json'),
-    join(target, 'web', 'slidevideo', 'bundle.json'),
-  ].some(cand => existsSync(cand) && statSync(cand).isFile());
-  if (hasBuiltBundle) {
+  if (findBuild(target)) {
     throw new ProductionError('STORYBOARD_REQUIRED', `No slidevideo.yaml found in ${target} (use "slidevideo play" to play a built web bundle)`, 2);
   }
   throw new ProductionError('STORYBOARD_REQUIRED', `No slidevideo.yaml found in ${target}`, 2);
 }
 
 export function normalizeRemoteBundleUrl(rawUrl: string): { baseUrl: string; bundleUrl: string } {
-  let parsed: URL;
   try {
-    parsed = new URL(rawUrl.trim());
-  } catch {
-    throw new ProductionError('PLAY_TARGET', `Invalid URL: ${rawUrl}`, 2);
+    const { manifest } = webVideoUrls(new URL(rawUrl.trim()));
+    return { baseUrl: new URL('./', manifest).href, bundleUrl: manifest.href };
+  } catch (error) {
+    throw new ProductionError('PLAY_TARGET', error instanceof Error ? error.message : 'Invalid WebVideo URL');
   }
-  requireCondition(
-    parsed.protocol === 'https:' || parsed.protocol === 'http:',
-    'PLAY_TARGET',
-    `Unsupported URL protocol ${parsed.protocol} (expected https:// or http://)`,
-    2,
-  );
-  if (/\/bundle\.json$/i.test(parsed.pathname)) {
-    requireCondition(
-      /\/slidevideo\/bundle\.json$/i.test(parsed.pathname),
-      'PLAY_TARGET',
-      `Remote bundle manifest URL must reside under slidevideo/bundle.json: ${rawUrl}`,
-      2,
-    );
-    const cleanBundle = new URL(parsed.toString());
-    cleanBundle.search = '';
-    cleanBundle.hash = '';
-    const baseUrl = new URL('../', new URL('./', cleanBundle)).toString();
-    return { baseUrl, bundleUrl: cleanBundle.toString() };
-  }
-  const clean = new URL(parsed.toString());
-  clean.search = '';
-  clean.hash = '';
-  let baseUrl: string;
-  if (/\/index\.html?$/i.test(clean.pathname)) {
-    baseUrl = new URL('./', clean).toString();
-  } else {
-    if (!clean.pathname.endsWith('/')) clean.pathname += '/';
-    baseUrl = clean.toString();
-  }
-  return {
-    baseUrl,
-    bundleUrl: new URL('slidevideo/bundle.json', baseUrl).toString(),
-  };
 }
 
 export function resolvePlayTarget(rawTarget?: string): ResolvedPlayTarget {
@@ -147,29 +98,8 @@ export function resolvePlayTarget(rawTarget?: string): ResolvedPlayTarget {
   const resolvedPath = resolve(trimmed);
   requireCondition(existsSync(resolvedPath), 'PLAY_TARGET', `Target does not exist: ${rawTarget}`, 2);
   if (statSync(resolvedPath).isFile()) {
-    const lower = basename(resolvedPath).toLowerCase();
-    if (lower === 'bundle.json') {
-      requireCondition(
-        basename(dirname(resolvedPath)) === 'slidevideo',
-        'PLAY_TARGET',
-        `Bundle manifest ${resolvedPath} must reside under <bundle>/slidevideo/bundle.json. Build with "slidevideo build --web" first.`,
-        2,
-      );
-      const rootDir = dirname(dirname(resolvedPath));
-      const indexPath = join(rootDir, 'index.html');
-      requireCondition(
-        existsSync(indexPath) && statSync(indexPath).isFile(),
-        'PLAY_TARGET',
-        `Bundle ${resolvedPath} does not include a standalone index.html. Build with "slidevideo build --web" first.`,
-        2,
-      );
-      return {
-        kind: 'bundle',
-        rootDir,
-        bundlePath: resolvedPath,
-        indexPath,
-      };
-    }
+    const built = localWebVideo(resolvedPath);
+    if (built) return { kind: 'bundle', ...built };
     throw new ProductionError(
       'PLAY_TARGET',
       `${rawTarget} is a source file, not a built web bundle. Run "slidevideo dev ${rawTarget}" for live authoring preview, or run "slidevideo build --web" first.`,
@@ -199,14 +129,6 @@ function staticMime(filePath: string): string {
     default: return 'application/octet-stream';
   }
 }
-
-const CLI_PLAYER_RUNTIME_FILES = new Set([
-  'annotation-paint.js',
-  'branding-paint.js',
-  'browser-stage.js',
-  'companion-ui.js',
-  'diagram-element.js',
-]);
 
 async function sendLocalFileWithRange(req: IncomingMessage, res: ServerResponse, filePath: string): Promise<void> {
   const { size } = await stat(filePath);
@@ -270,65 +192,54 @@ export async function serveWebBundle(
   bindHost: string,
   ready: (url: string) => void,
 ): Promise<void> {
+  return serveWebVideo(source, port, bindHost, ready, viewport => ({
+    player: buildFlowWebPlayerScript(),
+    embed: buildEmbedScript(viewport),
+    runtime: packagePath('dist'),
+  }));
+}
+
+export async function serveWebVideo(
+  source: BundleServeSource,
+  port: number,
+  bindHost: string,
+  ready: (url: string) => void,
+  scripts: (viewport: Viewport) => { player: string; embed: string; runtime?: string },
+): Promise<void> {
   let canonicalRoot: string | undefined;
   let effectiveBaseUrl: URL | undefined;
   let cachedRemoteBundleJson: string | undefined;
-  let viewport: Viewport = defaultViewport;
-  let title = 'SlideVideo';
-
+  let text: string;
   if (source.kind === 'local') {
     canonicalRoot = await realpath(source.rootDir);
-    try {
-      const raw = JSON.parse(await readFile(source.bundlePath, 'utf8'));
-      title = presentationTitles(raw).page;
-      if (raw?.viewport?.width > 0 && raw?.viewport?.height > 0) {
-        viewport = { width: Number(raw.viewport.width), height: Number(raw.viewport.height) };
-      }
-    } catch {}
+    text = await readFile(source.bundlePath, 'utf8');
   } else {
     let res: Response;
     try {
-      res = await fetch(source.bundleUrl, { redirect: 'follow' });
+      res = await fetch(source.bundleUrl);
     } catch (error) {
-      throw new ProductionError(
-        'PLAY_TARGET',
-        `Could not reach ${source.bundleUrl}: ${error instanceof Error ? error.message : String(error)}`,
-        2,
-      );
+      throw new ProductionError('PLAY_TARGET', `Could not reach ${source.bundleUrl}: ${error}`);
     }
-    if (!res.ok) {
-      throw new ProductionError(
-        'PLAY_TARGET',
-        `No deployed SlideVideo web bundle found at ${source.bundleUrl} (HTTP ${res.status}). Deploy a bundle built with "slidevideo build --web", or clone the repository locally and run "slidevideo dev".`,
-        2,
-      );
-    }
-    const text = await res.text();
-    let parsed: Record<string, any>;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new ProductionError('PLAY_TARGET', `Invalid JSON in ${source.bundleUrl}`, 2);
-    }
-    requireCondition(
-      Boolean(parsed && typeof parsed === 'object' && parsed.version === 1 && Array.isArray(parsed.scenes)),
-      'PLAY_TARGET',
-      `URL ${source.bundleUrl} is not a valid SlideVideo player bundle`,
-      2,
-    );
+    requireCondition(res.ok, 'PLAY_TARGET', `Could not load ${source.bundleUrl} (HTTP ${res.status})`);
+    text = await res.text();
     cachedRemoteBundleJson = text;
-    if (parsed.viewport?.width > 0 && parsed.viewport?.height > 0) {
-      viewport = { width: Number(parsed.viewport.width), height: Number(parsed.viewport.height) };
-    }
-    const finalBundleUrl = res.url ? new URL(res.url) : new URL(source.bundleUrl);
-    const normalized = normalizeRemoteBundleUrl(finalBundleUrl.toString());
-    effectiveBaseUrl = new URL(normalized.baseUrl);
-    title = presentationTitles(parsed).page;
+    effectiveBaseUrl = new URL('./', res.url || source.bundleUrl);
   }
 
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ProductionError('PLAY_TARGET', 'Invalid JSON in webvideo.json');
+  }
+  requireCondition(parsed?.version === 1 && parsed.format === 'web' && Array.isArray(parsed.scenes),
+    'PLAY_TARGET', 'Expected a WebVideo v1 manifest');
+  const viewport = parsed.viewport?.width > 0 && parsed.viewport?.height > 0
+    ? { width: Number(parsed.viewport.width), height: Number(parsed.viewport.height) }
+    : defaultViewport;
+  const title = presentationTitles(parsed).page;
   const playerHtml = buildFlowWebPlayerHtml(title, viewport, { offline: true });
-  const playerJs = buildFlowWebPlayerScript();
-  const embedJs = buildEmbedScript(viewport);
+  const { player: playerJs, embed: embedJs, runtime } = scripts(viewport);
 
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -377,7 +288,7 @@ export async function serveWebBundle(
       }
       const relPath = decodedSegments.join('/') || 'index.html';
 
-      // Always serve the CLI's own up-to-date player shell and runtime modules.
+      // Always serve the installed player shell and runtime modules.
       if (relPath === 'index.html' || relPath === '404.html') {
         const buf = Buffer.from(playerHtml, 'utf8');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
@@ -396,10 +307,10 @@ export async function serveWebBundle(
         res.end(isHead ? undefined : buf);
         return;
       }
-      if (relPath.startsWith('runtime/') && !relPath.slice('runtime/'.length).includes('/')) {
+      if (runtime && relPath.startsWith('runtime/') && !relPath.slice('runtime/'.length).includes('/')) {
         const runtimeName = relPath.slice('runtime/'.length);
-        if (CLI_PLAYER_RUNTIME_FILES.has(runtimeName)) {
-          const distFile = packagePath('dist', runtimeName);
+        if (playerRuntimeFiles.includes(runtimeName) || runtimeName === 'diagram-element.js') {
+          const distFile = join(runtime, runtimeName);
           if (existsSync(distFile)) {
             await sendLocalFileWithRange(req, res, distFile);
             return;
@@ -434,7 +345,7 @@ export async function serveWebBundle(
       }
 
       if (source.kind === 'remote' && effectiveBaseUrl) {
-        if (relPath === 'slidevideo/bundle.json' && cachedRemoteBundleJson !== undefined) {
+        if (relPath === 'webvideo.json' && cachedRemoteBundleJson !== undefined) {
           const buf = Buffer.from(cachedRemoteBundleJson, 'utf8');
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
           res.end(isHead ? undefined : buf);

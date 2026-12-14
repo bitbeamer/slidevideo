@@ -10,10 +10,10 @@ import { injectStaticHtmlDeckBridge } from '../../dist/adapters/html-deck.js';
 import { RevealAdapter } from '../../dist/adapters/reveal.js';
 import { buildWebBundle, normalizePublicBundleUrl } from '../../dist/export-bundle.js';
 import { narrationTime, presentationSocialMeta } from '../../dist/playback.js';
-import { buildFlowWebPlayerScript, resolveScopedBundleUrl } from '../../dist/web-export-assets.js';
+import { buildFlowWebPlayerScript, resolveScopedBundleUrl, webVideoUrls } from '../../dist/web-export-assets.js';
 
 async function loadBundleValidator() {
-  const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/player-bundle.v1.json'), 'utf8'));
+  const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/webvideo.v1.json'), 'utf8'));
   return new Ajv({ allErrors: true }).compile(schema);
 }
 
@@ -196,11 +196,11 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
     assert.equal(bundle.scenes.length, 1);
     assert.equal(bundle.scenes[0].kind, 'media');
     assert.equal(bundle.scenes[0].media, 'demo-clip');
-    assert.equal(bundle.scenes[0].src, 'media/demo-clip.mp4');
+    assert.equal(bundle.scenes[0].src, 'assets/media/demo-clip.mp4');
 
     const indexHtml = await readFile(join(outDir, 'index.html'), 'utf8');
-    assert.match(indexHtml, /id="slidevideo-root"/);
-    assert.match(indexHtml, /https:\/\/slidevideo\.dev\/player\/v1\/player\.js/);
+    assert.match(indexHtml, /id="webvideo-root"/);
+    assert.match(indexHtml, /https:\/\/webvideo\.dev\/player\/v1\/player\.js/);
     assert.match(indexHtml, /\.catch\(\(\) => import\('\.\/player\.js'\)\)/);
     const playerJs = await readFile(join(outDir, 'player.js'), 'utf8');
     assert.match(playerJs, /id="media-video"/);
@@ -216,7 +216,7 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
     assert.doesNotMatch(playerJs, /const forbiddenTags = '[^']*foreignObject/);
     assert.match(playerJs, /function resolveBundleEndpoints/);
     assert.match(playerJs, /function resolveScopedBundleUrl/);
-    assert.match(playerJs, /function deckSceneUrl/);
+    assert.match(playerJs, /function assetUrl/);
     assert.match(playerJs, /function deckMediaStatesAt/);
     assert.doesNotMatch(playerJs, /const media = deckMediaStatesAt\(elapsedMs\);\s*if \(!media\.length\) return;/);
     assert.match(playerJs, /slidevideo-html-deck-media/);
@@ -232,7 +232,7 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
     await buildWebBundle({ storyboard: storyPath, output: offlineDir, cache: false, offline: true });
     const offlineHtml = await readFile(join(offlineDir, 'index.html'), 'utf8');
     assert.match(offlineHtml, /<script type="module" src="\.\/player\.js"><\/script>/);
-    assert.doesNotMatch(offlineHtml, /slidevideo\.dev/);
+    assert.doesNotMatch(offlineHtml, /webvideo\.dev/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -240,11 +240,10 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
 
 test('resolveScopedBundleUrl accepts scoped relative assets and rejects executable, cross-origin, and escaping URLs', () => {
   const rootBase = 'https://cdn.example.com/demos/bundle/';
-  const bundleBase = 'https://cdn.example.com/demos/bundle/slidevideo/';
 
   assert.equal(resolveScopedBundleUrl('deck/index.html', rootBase), 'https://cdn.example.com/demos/bundle/deck/index.html');
   assert.equal(resolveScopedBundleUrl('/deck/index.html', rootBase), 'https://cdn.example.com/demos/bundle/deck/index.html');
-  assert.equal(resolveScopedBundleUrl('audio/seg-1.mp3', bundleBase), 'https://cdn.example.com/demos/bundle/slidevideo/audio/seg-1.mp3');
+  assert.equal(resolveScopedBundleUrl('assets/audio/seg-1.mp3', rootBase), 'https://cdn.example.com/demos/bundle/assets/audio/seg-1.mp3');
 
   for (const unsafe of [
     'javascript:parent.document.body.innerHTML=""',
@@ -386,10 +385,10 @@ test('buildWebBundle refuses source ancestors, unrelated directories, and existi
     await writeSilentStory('First Export');
     const first = await buildWebBundle({ storyboard: silentStoryPath, output: bundleOutDir, cache: false });
     assert.equal(first.status, 'completed');
-    const firstInventory = JSON.parse(await readFile(join(bundleOutDir, 'slidevideo', 'inventory.json'), 'utf8'));
+    const firstInventory = JSON.parse(await readFile(join(bundleOutDir, 'assets', 'inventory.json'), 'utf8'));
     assert.equal(firstInventory.version, 1);
-    assert.ok(firstInventory.files.includes('slidevideo/inventory.json'));
-    assert.ok(firstInventory.files.includes('slidevideo/bundle.json'));
+    assert.ok(firstInventory.files.includes('assets/inventory.json'));
+    assert.ok(firstInventory.files.includes('webvideo.json'));
 
     await writeSilentStory('Second Export');
     const second = await buildWebBundle({ storyboard: silentStoryPath, output: bundleOutDir, cache: false });
@@ -454,8 +453,8 @@ scenes:
   assert.deepEqual(first.audio, []);
   assert.equal(first.soundtrack.duration_ms, 800);
   assert.equal(first.soundtrack.volume, 0.1);
-  assert.match(first.soundtrack.src, /^audio\/music-[a-f0-9]+\.m4a$/);
-  assert.ok(existsSync(join(output, 'slidevideo', first.soundtrack.src)));
+  assert.match(first.soundtrack.src, /^assets\/audio\/music-[a-f0-9]+\.m4a$/);
+  assert.ok(existsSync(join(output, first.soundtrack.src)));
   const cached = await readdir(join(cache, 'soundtrack'));
   const changedText = await build('Welcome', 350);
   assert.deepEqual(changedText.soundtrack, first.soundtrack);
@@ -511,6 +510,7 @@ test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with op
   });
   assert.equal(pubResult.public_url, 'https://example.com/talks/eclipse/');
   assert.match(pubResult.embed.iframe, /src="https:\/\/example\.com\/talks\/eclipse\/index\.html\?embed=1"/);
+  assert.ok(pubResult.embed.web_component.includes('<webvideo-player src="https://example.com/talks/eclipse/webvideo.json"'));
   assert.match(pubResult.embed.web_component, /src="https:\/\/example\.com\/talks\/eclipse\/embed\.js"/);
 
   const pubHtml = await readFile(pubResult.index, 'utf8');
@@ -518,7 +518,7 @@ test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with op
   assert.match(pubHtml, /<meta property="og:url" content="https:\/\/example\.com\/talks\/eclipse\/">/);
   assert.match(pubHtml, /<meta property="og:image" content="https:\/\/example\.com\/talks\/eclipse\/poster\.jpg">/);
 
-  const inventory = JSON.parse(await readFile(join(pubOut, 'slidevideo', 'inventory.json'), 'utf8'));
+  const inventory = JSON.parse(await readFile(join(pubOut, 'assets', 'inventory.json'), 'utf8'));
   assert.ok(inventory.files.includes('poster.jpg'));
   assert.ok(inventory.files.includes('runtime/init.js'));
 
@@ -535,7 +535,7 @@ test('buildWebBundle writes poster.jpg and OpenGraph social preview tags with op
     { deckTitle: 'Making of Totality' },
   );
   assert.equal(meta.label, 'Making of Totality');
-  assert.equal(meta.page, 'Making of Totality · SlideVideo');
+  assert.equal(meta.page, 'Making of Totality · WebVideo');
   assert.match(meta.description, /^2:48 · 2 chapters — Watch Totality for a second\./);
 });
 
@@ -697,6 +697,17 @@ test('buildWebBundle paints branding.logo on opening card posters and respects o
   assert.ok(px[1] > 100 && px[0] < 60, `expected trimmed green frame in poster, got rgb(${px[0]},${px[1]},${px[2]})`);
 });
 
+test('WebVideo uses the hosted player page and manifest under the same directory', () => {
+  for (const suffix of ['', '/', '/index.html', '/webvideo.json']) {
+    const { page, manifest } = webVideoUrls(new URL(`https://cdn.example/video${suffix}?scene=demo#chapter`));
+    assert.equal(page.href, 'https://cdn.example/video/index.html?scene=demo#chapter');
+    assert.equal(manifest.pathname, '/video/webvideo.json');
+    assert.equal(manifest.hash, '');
+  }
+  assert.throws(() => webVideoUrls(new URL('file:///video/webvideo.json')));
+  assert.throws(() => webVideoUrls(new URL('https://cdn.example/other.json')));
+});
+
 test('player.js resolveBundleEndpoints derives rootBase relative to custom data-bundle manifests', () => {
   const script = buildFlowWebPlayerScript();
   const start = script.indexOf('function resolveBundleEndpoints(');
@@ -719,28 +730,39 @@ test('player.js resolveBundleEndpoints derives rootBase relative to custom data-
     const loc = new URL(viewerHref);
     const doc = {
       getElementById(id) {
-        return id === 'slidevideo-root' && dataBundle !== undefined
+        return id === 'webvideo-root' && dataBundle !== undefined
           ? { dataset: { bundle: dataBundle } }
           : null;
       },
     };
-    const fn = new Function('location', 'document', `return (${fnSource});`)(loc, doc);
+    const fn = new Function('location', 'document', 'window', 'webVideoUrls', `return (${fnSource});`)(loc, doc, loc, webVideoUrls);
     return fn(rawTargetUrl);
   };
 
-  // Standard exported bundle layout (slidevideo/bundle.json)
+  // Standard exported bundle layout (webvideo.json)
   const local = runResolve('https://viewer.example/talk/index.html', undefined);
   assert.equal(local.rootBase, 'https://viewer.example/talk/');
-  assert.equal(local.bundleBase, 'https://viewer.example/talk/slidevideo/');
+  assert.equal(local.bundleUrl.href, 'https://viewer.example/talk/webvideo.json');
 
-  // Short rewritten hosted route (/play/<slug> -> /play/bundles/<slug>/slidevideo/bundle.json)
-  const hosted = runResolve('https://slidevideo.dev/play/totality', '/play/bundles/totality/slidevideo/bundle.json');
+  // Short rewritten hosted route (/play/<slug> -> /play/bundles/<slug>/webvideo.json)
+  const hosted = runResolve('https://slidevideo.dev/play/totality', '/play/bundles/totality/webvideo.json');
   assert.equal(hosted.rootBase, 'https://slidevideo.dev/play/bundles/totality/');
-  assert.equal(hosted.bundleBase, 'https://slidevideo.dev/play/bundles/totality/slidevideo/');
+  assert.equal(hosted.bundleUrl.href, 'https://slidevideo.dev/play/bundles/totality/webvideo.json');
 
-  // Custom manifest outside a /slidevideo/ folder
-  const customCdn = runResolve('https://viewer.example/player/index.html', 'https://cdn.example/talk/bundle.json');
+  // A separate player page can load a manifest on the same HTTP origin.
+  const player = 'http://video.lan:8080/player/index.html';
+  const manifest = 'http://video.lan:8080/video/webvideo.json';
+  const sameOrigin = runResolve(player, undefined, manifest);
+  assert.equal(sameOrigin.bundleUrl.href, manifest);
+  assert.equal(sameOrigin.externalHost, '');
+  assert.throws(() => runResolve(player, undefined, 'http://video.lan:8081/video/webvideo.json'), /https/);
+  assert.equal(runResolve(player, undefined, 'http://localhost:9000/video/').externalHost, 'localhost:9000');
+
+  // Cross-origin manifest
+  const customCdn = runResolve('https://viewer.example/player/index.html', 'https://cdn.example/talk/webvideo.json');
   assert.equal(customCdn.rootBase, 'https://cdn.example/talk/');
-  assert.equal(customCdn.bundleBase, 'https://cdn.example/talk/');
+  const remote = runResolve('https://viewer.example/', undefined, 'https://cdn.example/talk/webvideo.json');
+  assert.equal(remote.rootBase, customCdn.rootBase);
+  assert.equal(runResolve('https://viewer.example/', undefined, 'https://cdn.example/talk').bundleUrl.href, remote.bundleUrl.href);
   assert.equal(customCdn.externalHost, 'cdn.example');
 });

@@ -97,7 +97,7 @@ const scheduleScene = {
 const storyboardDoc = JSON.parse(await readFile('schemas/storyboard.v1.json', 'utf8'));
 const sbDefs = storyboardDoc.definitions;
 
-// Resolve $ref entries from storyboard definitions for schedule / player-bundle schemas
+// Resolve $ref entries from storyboard definitions for schedule / webvideo schemas
 const resolveRef = node => {
   if (!node || typeof node !== 'object') return node;
   if (typeof node.$ref === 'string' && node.$ref.startsWith('#/definitions/')) {
@@ -287,7 +287,7 @@ const artifacts = {
     video,
     output: string,
   }, ['version', 'run_id', 'created_at', 'storyboard', 'input_hash', 'inputs', 'versions', 'stages']),
-  'player-bundle': {
+  'webvideo': {
     definitions: scheduleDefs,
     ...object({
       version: {const: 1},
@@ -312,7 +312,7 @@ const artifacts = {
 for (const [name, schema] of Object.entries(artifacts)) {
   await writeFile(
     `schemas/${name}.v1.json`,
-    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://slidevideo.dev/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
+    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://${name === 'webvideo' ? 'webvideo' : 'slidevideo'}.dev/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
   );
 }
 
@@ -351,5 +351,5 @@ const keyframeFlow = object({
 }, ['version', 'flow', 'viewport', 'frames', 'cursor', 'annotation_geometry']);
 await writeFile(
   'schemas/keyframe-flow.v1.json',
-  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://slidevideo.dev/schemas/keyframe-flow.v1.json', ...keyframeFlow}, null, 2) + '\n',
+  JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: 'https://webvideo.dev/schemas/keyframe-flow.v1.json', ...keyframeFlow}, null, 2) + '\n',
 );

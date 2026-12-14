@@ -176,5 +176,5 @@ export async function exportSoundtrack(track: Soundtrack, schedule: Schedule, di
   const filename = `music-${encoded.sha256.slice(0, 16)}.m4a`;
   await mkdir(audioDir, { recursive: true });
   await copyFile(encoded.path, join(audioDir, filename));
-  return { src: `audio/${filename}`, duration_ms: music.report.duration_ms, volume: Math.min(1, 10 ** (music.report.volume_db / 20)) };
+  return { src: `assets/audio/${filename}`, duration_ms: music.report.duration_ms, volume: Math.min(1, 10 ** (music.report.volume_db / 20)) };
 }

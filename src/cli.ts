@@ -148,7 +148,7 @@ try {
 --storyboard <file>   Storyboard file (required for validate, tts, resolve, record; optional for dev [path], build [path], and inspect; assemble reads from --run).
 --deck <file>         Deck file (.md, .html, .pptx, or Playwright flow .mjs/.js) for inspect or init before a storyboard exists.
 --format <mp4|web|mp4,web>  Output format(s) for build (default: mp4; pass mp4,web to produce both in one pass).
---web                 Shorthand for --format web on build (standalone static web bundle + embed.js).
+--web                 Shorthand for --format web on build (standalone webvideo.json bundle + embed.js).
 --offline             Use the bundled player without live updates (automatic with a soundtrack).
 --public-url <url>    Public https:// base URL for web-bundle OpenGraph / WhatsApp social cards and embed snippets.
 --width/--height <px> Even viewport or output size (default: 1920x1080; PPTX inspect --deck uses slide size).
@@ -179,7 +179,7 @@ inspect lists slide targets, click counts, speaker notes, media IDs and annotati
 validate checks inputs without recording.
 dev [path] serves a live authoring preview for a local directory (default .) or storyboard file with hot reload (R), recorded or cached narration, and optional --tts synthesis. Use Record on localhost to save a microphone take. Ctrl+C stops the server.
 build [path] produces a narrated MP4 (default), a standalone static web bundle (--web / --format web), or both (--format mp4,web).
-play [path|url] serves a built web bundle locally (default ./slidevideo-web in .) or from a deployed https:// URL using the CLI's current player. Ctrl+C stops the server.
+play [path|url] serves a built webvideo.json file or directory locally (default ./slidevideo-web in .) or from a deployed https:// URL using the CLI's current player. Ctrl+C stops the server.
 skill displays or registers (--install) the bundled coding-agent skill; see skill --help for references and options.
 `;
     console.log(values.json ? JSON.stringify({ version: 1, command, help }) : help);
