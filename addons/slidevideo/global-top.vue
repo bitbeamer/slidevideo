@@ -873,6 +873,13 @@ async function loadFontManifest(manifestUrl: string, fontsBaseUrl: string) {
   } catch {}
 }
 
+let staticListenersAttached = false
+if (!enabled && typeof window !== 'undefined' && window.parent !== window) {
+  window.addEventListener('message', handleStaticDeckStep)
+  window.addEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
+  staticListenersAttached = true
+}
+
 onUnmounted(() => {
   generation++; clearWaits(); geometry?.stop(); preview?.dispose()
   applySlidevCamera(nav.currentSlideNo.value, undefined)
@@ -888,6 +895,7 @@ onUnmounted(() => {
   pausedStaticAnimations.clear()
   window.removeEventListener('message', handleStaticDeckStep)
   window.removeEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
+  staticListenersAttached = false
   document.body.classList.remove('slidevideo-managed')
 })
 onMounted(async () => {
@@ -931,8 +939,11 @@ onMounted(async () => {
     return
   }
   if (!enabled && window.parent !== window) {
-    window.addEventListener('message', handleStaticDeckStep)
-    window.addEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
+    if (!staticListenersAttached) {
+      window.addEventListener('message', handleStaticDeckStep)
+      window.addEventListener('slidevideo-diagram:ready', handleStaticDiagramReady)
+      staticListenersAttached = true
+    }
     if (!pendingStaticStep && !staticStepLoop) enqueueStaticDeckStep(1, 0)
   }
 })
