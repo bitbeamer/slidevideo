@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sceneEffectsAt, targetKey } from '../../dist/annotation-paint.js';
-import { activeAt, activeKeyframeAt, advanceTime, cursorStateAt, sceneAt, presentationTitles, startPosition } from '../../dist/playback.js';
+import { activeAt, activeKeyframeAt, advanceTime, createPlayback, cursorStateAt, sceneAt, presentationTitles, startPosition } from '../../dist/playback.js';
 
 test('a late frame stops at the next narration cue and respects the end of playback', () => {
   const cues = [{ start_ms: 500, end_ms: 1200, src: 'first' }, { start_ms: 1500, end_ms: 1700, src: 'second' }];
@@ -95,4 +95,79 @@ test('player labels prefer presentation metadata and omit generated chapter IDs'
   assert.deepEqual(presentationTitles({ chapters }), { label: 'Totality', page: 'Totality · SlideVideo' });
   assert.equal(presentationTitles({ chapters, branding: { title: ' Eclipse tour ' } }).page, 'Eclipse tour · SlideVideo');
   assert.equal(presentationTitles({ chapters: [{ id: 'scene-1', title: 'scene-1' }] }).page, 'SlideVideo');
+});
+
+test('autoplay falls back to muted playback with unmute recovery when the browser blocks unmuted audio', async t => {
+  const prevAudio = globalThis.Audio;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  let blockMutedToo = false;
+  const playCalls = [];
+  class FakeAudio extends EventTarget {
+    constructor(src = '') {
+      super();
+      this.src = src;
+      this.muted = false;
+      this.volume = 1;
+      this.playbackRate = 1;
+      this.currentTime = 0;
+      this.paused = true;
+      this.ended = false;
+      this.seeking = false;
+      this.error = null;
+    }
+    pause() { this.paused = true; }
+    play() {
+      playCalls.push({ src: this.src, muted: this.muted });
+      if (!this.muted || blockMutedToo) {
+        const err = new Error('User gesture required');
+        err.name = 'NotAllowedError';
+        return Promise.reject(err);
+      }
+      this.paused = false;
+      return Promise.resolve();
+    }
+  }
+  globalThis.Audio = FakeAudio;
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    globalThis.Audio = prevAudio;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  });
+
+  let blockedCount = 0;
+  const engine = createPlayback({
+    duration: 5000,
+    cues: [{ start_ms: 0, end_ms: 2000, src: 'cue-1.mp3' }],
+    source: src => src,
+    frame: () => {},
+    onPlaybackBlocked: () => { blockedCount += 1; },
+  });
+  engine.setSoundtrack({ src: 'music.mp3', duration_ms: 5000, volume: 0.4 });
+  engine.report('ready', 0);
+  engine.play({ auto: true });
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.equal(engine.status, 'playing');
+  assert.equal(engine.muted, true);
+  assert.equal(engine.autoMuted, true);
+  assert.equal(engine.blocked, false);
+  assert.ok(blockedCount >= 1);
+  assert.ok(playCalls.some(c => c.src === 'cue-1.mp3' && c.muted === true));
+  assert.ok(playCalls.some(c => c.src === 'music.mp3' && c.muted === true));
+
+  engine.setMuted(false);
+  assert.equal(engine.muted, false);
+  assert.equal(engine.autoMuted, false);
+
+  blockMutedToo = true;
+  engine.report('ready', 0);
+  engine.play({ auto: true });
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(engine.status, 'paused');
+  assert.equal(engine.autoMuted, false);
+  assert.equal(engine.blocked, true);
 });

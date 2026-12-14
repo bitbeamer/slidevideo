@@ -50,12 +50,15 @@ export function createPlayback(adapter: PlaybackAdapter) {
   let active: Cue | undefined;
   let attempt = 0;
   let blocked = false;
+  let autoPlay = false;
+  let autoMuted = false;
   const failed = new Set<string>();
   // Keep the element unlocked by the user's play gesture across cue changes.
   const audio = new Audio();
   const clamp = (ms: number) => Math.min(adapter.duration, Math.max(0, Number(ms) || 0));
 
   let music: HTMLAudioElement | undefined;
+  let musicAttempt = 0;
   let musicEnd = 0;
   let musicVolume = 1;
   let musicMuted = false;
@@ -67,10 +70,39 @@ export function createPlayback(adapter: PlaybackAdapter) {
     music.muted = muted || musicMuted;
   }
 
+  function activateAutoMute() {
+    autoPlay = false;
+    autoMuted = true;
+    muted = audio.muted = true;
+    musicAttempt++;
+    updateMusicVolume();
+    if (active && audio.paused) {
+      const cue = active;
+      const id = ++attempt;
+      void audio.play().catch(error => {
+        if (id !== attempt || error.name === 'AbortError') return;
+        if (error.name === 'NotAllowedError') {
+          autoMuted = false;
+          blocked = true;
+          report('paused', elapsedMs);
+          adapter.onPlaybackBlocked();
+          return;
+        }
+        failed.add(cue.src);
+        active = undefined;
+      });
+    }
+    syncMusic();
+    adapter.onPlaybackBlocked();
+  }
+
   function syncMusic(seek = false) {
     if (!music || music.error) return;
     const running = status === 'playing' && !held && !pending && elapsedMs < musicEnd;
-    if (!running && !music.paused) music.pause();
+    if (!running && !music.paused) {
+      musicAttempt++;
+      music.pause();
+    }
     const target = Math.min(elapsedMs, musicEnd) / 1000;
     const now = performance.now();
     if (seek || (running && music.paused)) {
@@ -83,8 +115,20 @@ export function createPlayback(adapter: PlaybackAdapter) {
     }
     if (running && music.paused && !music.ended) {
       music.playbackRate = rate;
-      void music.play().catch(error => {
+      const id = ++musicAttempt;
+      const attemptedMuted = music.muted;
+      void music.play().then(() => {
+        if (id === musicAttempt && !attemptedMuted) autoPlay = false;
+      }).catch(error => {
+        if (id !== musicAttempt || error.name === 'AbortError') return;
         if (error.name === 'NotAllowedError' && status === 'playing') {
+          if (!attemptedMuted && autoMuted) return;
+          if (!attemptedMuted && autoPlay) {
+            activateAutoMute();
+            return;
+          }
+          autoPlay = false;
+          autoMuted = false;
           blocked = true;
           report('paused', elapsedMs);
           adapter.onPlaybackBlocked();
@@ -108,9 +152,19 @@ export function createPlayback(adapter: PlaybackAdapter) {
     if (audio.currentTime !== target) audio.currentTime = target;
     if (!audio.paused) return;
     const id = ++attempt;
-    void audio.play().catch(error => {
+    const attemptedMuted = audio.muted;
+    void audio.play().then(() => {
+      if (id === attempt && !attemptedMuted) autoPlay = false;
+    }).catch(error => {
       if (id !== attempt || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
+        if (!attemptedMuted && autoMuted) return;
+        if (!attemptedMuted && autoPlay && status === 'playing') {
+          activateAutoMute();
+          return;
+        }
+        autoPlay = false;
+        autoMuted = false;
         blocked = true;
         report('paused', elapsedMs);
         adapter.onPlaybackBlocked();
@@ -220,12 +274,26 @@ export function createPlayback(adapter: PlaybackAdapter) {
     get elapsedMs() { return elapsedMs; },
     get held() { return held; },
     get blocked() { return blocked; },
+    get autoMuted() { return autoMuted; },
     get bufferingAudio() { return Boolean(pending); },
     get volume() { return audio.volume; },
     setVolume(value: number) { audio.volume = value; },
     get muted() { return muted; },
     get rate() { return rate; },
-    setMuted(value: boolean) { muted = audio.muted = value; updateMusicVolume(); sync(); },
+    setMuted(value: boolean) {
+      muted = audio.muted = value;
+      autoPlay = false;
+      autoMuted = false;
+      updateMusicVolume();
+      sync();
+    },
+    muteForAutoplay() {
+      if (autoPlay && !muted && status === 'playing') {
+        activateAutoMute();
+        return true;
+      }
+      return false;
+    },
     setRate(value: number) {
       rate = audio.playbackRate = value;
       if (music) {
@@ -247,8 +315,14 @@ export function createPlayback(adapter: PlaybackAdapter) {
     // Wait for the embedded slide to confirm the new position before starting sound.
     prepare(state: PlaybackStatus, ms: number) { position(state, ms, true); },
     syncVoice() { sync(); },
-    play() {
+    play(options?: { auto?: boolean }) {
       blocked = false;
+      if (options?.auto) {
+        autoPlay = !muted;
+        autoMuted = false;
+      } else {
+        autoPlay = false;
+      }
       const ms = elapsedMs >= adapter.duration ? 0 : elapsedMs;
       position('playing', ms, Boolean(adapter.mediaAt?.(ms)));
     },
