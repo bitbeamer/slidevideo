@@ -35,7 +35,7 @@ scenes:
       - { id: pause, type: hold, duration_ms: 1500 }
 ```
 
-Save as `slidevideo.yaml`. Run `slidevideo validate --storyboard slidevideo.yaml` and `slidevideo dev`. The preview replays keyframes and cursor movement. Use `slidevideo build` for an MP4 capture.
+Save as `slidevideo.yaml`. Run `slidevideo validate --storyboard slidevideo.yaml` and `slidevideo dev`. The preview replays keyframes and cursor movement. Use `slidevideo build --mp4` for an MP4 capture.
 
 ## Adapt the steps
 

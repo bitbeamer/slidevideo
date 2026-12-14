@@ -232,10 +232,7 @@ const scheduleSchema = {
   }, ['version', 'duration_ms', 'actions', 'media', 'annotations']),
 };
 
-const bundleViewport = object({
-  width: {type: 'integer', minimum: 640, maximum: 3840, multipleOf: 2},
-  height: {type: 'integer', minimum: 360, maximum: 2160, multipleOf: 2},
-});
+const bundleViewport = storyboardDoc.properties.viewBox;
 const bundleScene = {
   oneOf: [
     object({id: string, kind: {const: 'html-deck'}, adapter: {enum: ['slidev', 'reveal', 'marp']}, src: string, slide: string, start_ms: ms, end_ms: ms, title: string}, ['id', 'kind', 'adapter', 'src', 'slide', 'start_ms', 'end_ms']),

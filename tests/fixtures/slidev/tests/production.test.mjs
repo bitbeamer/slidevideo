@@ -18,14 +18,14 @@ function toneFraction(values,hz){let sin=0,cos=0,energy=0;for(let i=0;i<values.l
 
 test('complete production delivers calibrated visuals and scheduled narration with source audio', {timeout:240000},async()=>{
  const run=join(suite,'success');
- const {code,result,stderr}=cli(['build','--quality','high','--verify-timing','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
+ const {code,result,stderr}=cli(['build','--mp4','--quality','high','--verify-timing','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
  await writeFile(join(suite,'success-result.json'),JSON.stringify(result,null,2));
  assert.equal(code,0,`${JSON.stringify(result)}\n${stderr}`);
  assert.deepEqual(result.completed_stages,['tts','resolve','record','assemble']);
  assert.equal(result.timing_status,'accepted');
  const schedule=await load(join(run,'timing/schedule.json'));const visual=await load(join(run,'recording/visual.json'));const report=await load(join(run,'assembly/report.json'));
  assert.equal(report.quality,'high');assert.equal(report.crf,14);
- const mismatch=cli(['build','--resume','--quality','standard','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
+ const mismatch=cli(['build','--mp4','--resume','--quality','standard','--storyboard',join(example,'slidevideo.yaml'),'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
  assert.equal(mismatch.result.errors[0].code,'RUN_MODE_MISMATCH');
  assert.equal(report.decode,'passed');assert.equal(report.properties.width,1920);assert.equal(report.properties.height,1080);assert.equal(report.properties.has_audio,true);assert.ok(Math.abs(report.properties.duration_ms-schedule.duration_ms)<100);
  for(const id of ['opening:slide','phrase-slide','reveal-benefit','show-clip','clip-playback','clip-playback:ended','conclusion-speech'])assert.ok(visual.events.some(e=>e.id===id),`Missing observed event ${id}`);
@@ -57,7 +57,7 @@ test('required phrase without alignment fails before recording', {timeout:30000}
  for(const name of await readdir(join(example,'fixtures/speech'))){const from=join(example,'fixtures/speech',name);const to=join(cache,name);if(name.endsWith('.json')){const asset=await load(from);asset.alignment=null;await writeFile(to,JSON.stringify(asset));}else await copyFile(from,to);}
  const story=parse(await readFile(join(example,'slidevideo.yaml'),'utf8'));story.alignment={provider:'none'};story.deck=join(example,'slides.md');story.media[0].src=join(example,'public/clip.mp4');
  const file=join(directory,'slidevideo.yaml');await writeFile(file,stringify(story));
- const run=join(directory,'run');const {code,result}=cli(['build','--storyboard',file,'--run',run,'--cache-dir',cache]);
+ const run=join(directory,'run');const {code,result}=cli(['build','--mp4','--storyboard',file,'--run',run,'--cache-dir',cache]);
  await writeFile(join(suite,'failure-result.json'),JSON.stringify(result,null,2));
  assert.equal(code,2);assert.equal(result.status,'failed');assert.equal(result.errors[0].code,'CUE_ALIGNMENT_REQUIRED');assert.equal(result.errors[0].cue,'phrase-slide');
  const entries=await readdir(run);assert.ok(!entries.includes('recording'));assert.ok(!entries.includes('final.mp4'));
@@ -70,14 +70,14 @@ test('imported slides produce named and fallback targets and retain input finger
  for(const name of ['slides.md','slides-imported.md','imports/sections.md','public/clip.mp4'])await copyFile(join(example,name),join(project,name));
  const story=parse(await readFile(join(example,'slidevideo.yaml'),'utf8'));story.deck=join(project,'slides-imported.md');story.media[0].src=join(project,'public/clip.mp4');story.cues[0].action.target='slide-2';
  const storyboard=join(suite,'imports','slidevideo.yaml');await writeFile(storyboard,stringify(story));const run=join(suite,'imports','run');
- const {code,result,stderr}=cli(['build','--verify-timing','--storyboard',storyboard,'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
+ const {code,result,stderr}=cli(['build','--mp4','--verify-timing','--storyboard',storyboard,'--run',run,'--cache-dir',join(example,'fixtures/speech')]);
  assert.equal(code,0,`${JSON.stringify(result)}\n${stderr}`);assert.equal(result.timing_status,'accepted');
  const visual=await load(join(run,'recording/visual.json'));const report=await load(join(run,'assembly/report.json'));const manifest=await load(join(run,'manifest.json'));
  assert.equal(report.decode,'passed');assert.equal(report.properties.has_audio,true);
  for(const id of ['phrase-slide','reveal-benefit','clip-playback-500'])assert.ok(visual.timing.checks.some(check=>check.id===id),`Missing imported decoded evidence ${id}`);
  for(const name of ['slides-imported.md','slides.md','imports/sections.md'])assert.ok(manifest.inputs[join(project,name)],`Missing imported input ${name}`);
  const section=join(project,'imports/sections.md');await writeFile(section,(await readFile(section,'utf8'))+'\n<!-- Changed imported input. -->\n');
- const resumed=cli(['build','--resume','--storyboard',storyboard,'--run',run,'--cache-dir',join(example,'fixtures/speech')]);assert.equal(resumed.code,2);assert.equal(resumed.result.errors[0].code,'RUN_MISMATCH');
+ const resumed=cli(['build','--mp4','--resume','--storyboard',storyboard,'--run',run,'--cache-dir',join(example,'fixtures/speech')]);assert.equal(resumed.code,2);assert.equal(resumed.result.errors[0].code,'RUN_MISMATCH');
 });
 
 test('deck-free card storyboard builds branded MP4 and exports static web bundle', {timeout:60000},async()=>{
@@ -125,12 +125,12 @@ annotations:
 `;
  const storyboard=join(dir,'slidevideo.yaml');await writeFile(storyboard,yaml,'utf8');
  const run=join(dir,'run');const outMp4=join(dir,'out.mp4');
- const built=cli(['build','--storyboard',storyboard,'--run',run,'--output',outMp4,'--width','640','--height','360','--fps','15']);
+ const built=cli(['build','--mp4','--storyboard',storyboard,'--run',run,'--output',outMp4,'--width','640','--height','360','--fps','15']);
  assert.equal(built.code,0,`${JSON.stringify(built.result)}\n${built.stderr}`);
  const report=await load(join(run,'assembly/report.json'));
  assert.equal(report.properties.width,640);assert.equal(report.properties.height,360);assert.ok(Math.abs(report.properties.duration_ms-1600)<=120);
  const webDir=join(dir,'web');
- const exported=cli(['build','--web','--storyboard',storyboard,'--output',webDir,'--width','640','--height','360']);
+ const exported=cli(['build','--storyboard',storyboard,'--output',webDir]);
  assert.equal(exported.code,0,`${JSON.stringify(exported.result)}\n${exported.stderr}`);
  assert.equal(exported.result.bundle,join(webDir,'webvideo.json'));
  const bundle=await load(exported.result.bundle);

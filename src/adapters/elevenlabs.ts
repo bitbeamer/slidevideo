@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { configuredElevenLabsBaseUrl, configuredElevenLabsKey } from '../executables.js';
 import type { Alignment, Narration, SpeechAsset, TtsAdapter, Voice } from '../contracts.js';
 import { requireCondition, ProductionError } from '../errors.js';
-import { hashFile, probe, executionSignal, audioDuration, digest } from '../media.js';
+import { hashFile, executionSignal, audioDuration, digest } from '../media.js';
 
 export const defaultElevenLabsBaseUrl = 'https://api.elevenlabs.io';
 
@@ -124,9 +124,8 @@ export class ElevenLabsAdapter implements TtsAdapter {
       };
     }
     await writeFile(destination, Buffer.from(data.audio_base64, 'base64'));
-    const properties = await probe(destination);
-    requireCondition(properties.has_audio && properties.duration_ms > 0, 'TTS_AUDIO', `Invalid generated speech ${segment.id}`, 4);
     const duration_ms = await audioDuration(destination);
+    requireCondition(duration_ms > 0, 'TTS_AUDIO', `Invalid generated speech ${segment.id}`, 4);
     return {
       id: segment.id, audio: destination, sha256: await hashFile(destination), format: this.format, duration_ms,
       transcript: { original: segment.text, normalized: data.normalized_alignment?.characters.join('') ?? segment.text }, alignment,

@@ -3,6 +3,7 @@ import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { Ajv } from 'ajv';
+import { defaultViewport, type Viewport } from './contracts.js';
 import type { Action, BrandingFont, CameraAction, MediaCue, PhraseCue, Storyboard } from './contracts.js';
 import { annotationHasDeckTarget, isCardScene, isDiagramScene, isFlowScene, isMediaScene, isSlideScene } from './standalone-media.js';
 import { unsupportedStampGlyph } from './stamp-fonts.js';
@@ -29,6 +30,10 @@ export async function loadStoryboard(file: string): Promise<Storyboard> {
   try { data = parse(await readFile(file, 'utf8')); } catch (error) { throw new ProductionError('STORYBOARD', `Cannot read storyboard: ${String(error)}`); }
   return validateStoryboard(data, file);
 }
+export function stageViewport(story: Pick<Storyboard, 'viewBox'>, fallback = defaultViewport): Viewport {
+  return story.viewBox ?? fallback;
+}
+
 export function validateStoryboard(data: unknown, file: string): Storyboard {
   requireCondition(validate(data), 'SCHEMA', JSON.stringify(validate.errors));
   data.media = data.media ?? [];

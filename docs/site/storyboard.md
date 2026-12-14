@@ -26,10 +26,10 @@ name: results
 We cut review time in half.
 ```
 
-Append a second item inside the existing `narration` list, aligned with `- id: greeting`.
+Append a second item inside the existing `narration` list, aligned with `- id: summary`.
 
 ```yaml
-  - id: summary
+  - id: result-voice
     text: "We cut review time in half."
 ```
 
@@ -39,7 +39,7 @@ Append the following item to `scenes`, aligned with `- id: opening`.
   - id: outcome
     slide: results
     actions:
-      - { id: say-summary, type: speak, segment: summary }
+      - { id: say-summary, type: speak, segment: result-voice }
       - { id: end, type: hold, duration_ms: 1500 }
 ```
 

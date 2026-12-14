@@ -1,10 +1,10 @@
 # Make your first video
 
-Create a one-slide presentation, hear its narration and export a captioned MP4. This walkthrough uses Slidev and Edge TTS. Edge sends your narration to an online service. For local audio, [record your own voice](./preview.md) before building.
+Create a one-slide presentation, hear its narration and export an interactive web video. This walkthrough uses Slidev and Edge TTS. Edge sends your narration to an online service. For local audio, [record your own voice](./preview.md) before building.
 
 ## Install the CLI
 
-Start with Node.js 22.22.0 or later and npm. Run setup to check Chromium, FFmpeg, ffprobe and the Python environment for Edge TTS. Follow the prompts to install missing tools.
+Start with Node.js 22.22.0 or later and npm. Run setup to check Chromium and the Python environment for Edge TTS. Follow the prompts to install missing tools.
 
 ```sh
 npm install --global @slidevideo/cli@latest
@@ -24,7 +24,7 @@ npm install -D @slidev/cli @slidev/theme-default
 slidevideo validate --storyboard slidevideo.yaml
 ```
 
-Open `slides.md` to see the slide titled **Welcome**. Open `slidevideo.yaml` to find the sentence the narrator will read and the one-second pause that follows it.
+The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
 
 ## Hear the first take
 
@@ -32,15 +32,16 @@ Open `slides.md` to see the slide titled **Welcome**. Open `slidevideo.yaml` to 
 slidevideo dev --tts
 ```
 
-Open the local URL and press **Play**. Change the sentence under `narration`, save the file, then press **R** in the player to reload. Stop the server with **Ctrl+C**.
+Open the local URL and press **Play**. Edit the narration while keeping the phrases `green marks` and `insertions`, save the file, then press **R** in the player to reload. Stop the server with **Ctrl+C**.
 
 ## Export and review
 
 ```sh
 slidevideo build
+slidevideo play
 ```
 
-Open `final.mp4` in the printed run directory. Check the last word and the pause before the video ends. The same directory contains VTT and SRT captions.
+Open the printed URL and play the video. Watch the highlight on **insertions** and copy the command from the companion panel. See [MP4 export](./video.md) for a video file with captions.
 
 Next, [add a second slide](./storyboard.md) or [publish a web player](./web.md).
 

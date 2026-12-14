@@ -205,7 +205,7 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     assert.equal(bundle.chapters.length, 1);
     assert.equal(bundle.chapters[0].title, 'Opening Card');
     const page = await readFile(join(outDir, 'index.html'), 'utf8');
-    assert.ok(page.includes('<title>SlideVideo Companion · WebVideo</title>'));
+    assert.ok(page.includes('<title>SlideVideo Companion</title>'));
     assert.equal(bundle.chapters[0].links[0].url, 'https://slidevideo.dev/guide.html');
     assert.equal(bundle.chapters[0].snippets[0].copy_text, 'npm i -g @slidevideo/cli');
 

@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import type { Narration, SpeechAsset, TtsAdapter, Voice } from '../contracts.js';
-import { execute, saveJson, probe, hashFile, audioDuration } from '../media.js';
+import { execute, saveJson, hashFile, audioDuration } from '../media.js';
 import { ProductionError, requireCondition } from '../errors.js';
 import { packagePath } from '../installation.js';
 import { executable } from '../executables.js';
@@ -30,9 +30,8 @@ export class EdgeAdapter implements TtsAdapter {
       cursor = start + word.text.length;
       return { ...word, start, end: cursor };
     });
-    const properties = await probe(destination);
-    requireCondition(properties.has_audio && properties.duration_ms > 0, 'TTS_AUDIO', `Edge returned invalid audio for ${segment.id}`, 4);
     const duration_ms = await audioDuration(destination);
+    requireCondition(duration_ms > 0, 'TTS_AUDIO', `Edge returned invalid audio for ${segment.id}`, 4);
     return {
       id: segment.id, audio: destination, sha256: await hashFile(destination), format: this.format, duration_ms,
       transcript: { original: segment.text, normalized: segment.text },

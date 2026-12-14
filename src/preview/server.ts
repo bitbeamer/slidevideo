@@ -3,13 +3,13 @@ import { createReadStream } from 'node:fs';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
-import { defaultViewport, type KeyframeFlowManifest, type PresentationAdapter, type PresentationInspection, type Schedule, type Viewport } from '../contracts.js';
+import { type KeyframeFlowManifest, type PresentationAdapter, type PresentationInspection, type Schedule, type Viewport } from '../contracts.js';
 import { presentationAdapter, ttsAdapters } from '../adapters/registry.js';
 import { WebAppAdapter } from '../adapters/webapp.js';
 import { ProductionError, requireCondition } from '../errors.js';
 import { acceptTake } from './takes.js';
 import { executionScope, hashFile } from '../media.js';
-import { loadStoryboard } from '../storyboard.js';
+import { stageViewport, loadStoryboard } from '../storyboard.js';
 import { buildCaptionCues, buildPlayerChapters } from '../captions.js';
 import { loadOverlayImage } from '../overlay-assets.js';
 import { resolvePreviewTiming } from '../timing.js';
@@ -100,7 +100,7 @@ export async function servePreview(
   storyboard: string,
   cache: string | false | undefined,
   port: number,
-  viewport: Viewport = defaultViewport,
+  previewSize: Viewport | undefined,
   ready: (url: string, approximate: string[], approximateCues: string[]) => void,
   bindHost = '127.0.0.1',
 ) {
@@ -130,6 +130,7 @@ export async function servePreview(
   async function prepareState(nextRevision: number) {
     const sourceHash = await hashFile(source);
     const story = await loadStoryboard(source);
+    const viewport = stageViewport(story, previewSize);
     const nextOverlayFiles = new Map<string, string>();
     for (const overlay of story.overlays ?? []) {
       await loadOverlayImage(overlay);
@@ -302,7 +303,7 @@ export async function servePreview(
     const chapters = buildPlayerChapters(story, schedule, previewSpeech, { inspection, approximate });
     const captions = buildCaptionCues(schedule, { assets: previewSpeech }, 0);
     return {
-      story, sourceHash,
+      story, sourceHash, viewport,
       schedule,
       approximate,
       approximateCues,
@@ -327,6 +328,7 @@ export async function servePreview(
   }
 
   async function commitState(prepared: Awaited<ReturnType<typeof prepareState>>, nextRevision: number) {
+    const { viewport } = prepared;
     const nextDiagramSvgs = new Map<string, string>();
     const diagramGeometryByScene = new Map<string, NonNullable<PreviewScene['diagram_geometry']>>();
     for (const diagramScene of prepared.diagramScenes) {

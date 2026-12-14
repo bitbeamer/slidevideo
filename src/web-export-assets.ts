@@ -332,7 +332,6 @@ if (mode === 'local' || (isLocalHost && mode !== 'live')) {
     description ? `<meta name="description" content="${description}">` : '',
     canonicalUrl ? `<link rel="canonical" href="${canonicalUrl}">` : '',
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="WebVideo">`,
     `<meta property="og:title" content="${ogTitle}">`,
     description ? `<meta property="og:description" content="${description}">` : '',
     canonicalUrl ? `<meta property="og:url" content="${canonicalUrl}">` : '',

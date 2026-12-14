@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import {
-  defaultViewport,
   type CardSpec,
   type KeyframeFlowManifest,
   type WebVideoManifest,
@@ -53,7 +52,7 @@ import {
   projectFlowStoryboard,
 } from './standalone-media.js';
 import { presentationSocialMeta } from './playback.js';
-import { loadStoryboard } from './storyboard.js';
+import { stageViewport, loadStoryboard } from './storyboard.js';
 import { resolveTiming } from './timing.js';
 import {
   playerRuntimeFiles,
@@ -718,10 +717,10 @@ async function runSlidevStaticBuild(entry: string, outDir: string): Promise<void
 
 export async function buildWebBundle(options: WebBundleOptions): Promise<WebBundleResult> {
   const source = resolve(options.storyboard);
-  const viewport = options.viewport ?? defaultViewport;
   const normalizedPublicUrl = options.publicUrl !== undefined ? normalizePublicBundleUrl(options.publicUrl) : undefined;
   options.progress?.('Validating storyboard for static web build');
   const story = await loadStoryboard(source);
+  const viewport = stageViewport(story, options.viewport);
 
   const deckAdapter = story.deck ? presentationAdapter(story.deck) : undefined;
   const isSlidevDeck = deckAdapter?.id === 'slidev';

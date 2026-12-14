@@ -14,21 +14,21 @@ inputs:
   format:
     description: "Output format(s) when mode is build: mp4, web, or mp4,web."
     required: false
-    default: mp4
+    default: web
   storyboard:
     description: "Path (or comma/newline-separated paths) to slidevideo.yaml. Omit on pull_request events to auto-detect changed storyboards."
     required: false
     default: ""
   pr-draft:
-    description: "Build pull_request previews at 1280x720 draft resolution when width/height are not explicitly set."
+    description: "Build 16:9 pull_request MP4 previews at 1280x720 draft resolution when width/height are not explicitly set."
     required: false
     default: "true"
   width:
-    description: "Optional even output width in pixels (e.g. 1280 or 1920)."
+    description: "Optional even MP4 output width in pixels (e.g. 1280 or 1920)."
     required: false
     default: ""
   height:
-    description: "Optional even output height in pixels (e.g. 720 or 1080)."
+    description: "Optional even MP4 output height in pixels (e.g. 720 or 1080)."
     required: false
     default: ""
   fps:
@@ -122,6 +122,9 @@ outputs:
   srt_path:
     description: "Path to the produced SRT caption file, if generated."
     value: ${{ steps.run.outputs.srt_path }}
+  webvideo_json:
+    description: "Path to the first generated webvideo.json manifest."
+    value: ${{ steps.run.outputs.webvideo_json }}
   web_dir:
     description: "Path to the produced static web bundle directory, if generated."
     value: ${{ steps.run.outputs.web_dir }}
@@ -238,31 +241,12 @@ runs:
         npm install --global --prefix "$prefix" --ignore-scripts "@slidevideo/cli@${INPUT_CLI_VERSION}"
         echo "bin=$prefix/bin/slidevideo" >> "$GITHUB_OUTPUT"
 
-    - name: Ensure FFmpeg and SlideVideo runtime prerequisites
-      if: inputs.mode != 'validate'
-      shell: bash
-      env:
-        SLIDEVIDEO_BIN: ${{ steps.cli.outputs.bin }}
-        PROVIDER: ${{ steps.env.outputs.provider }}
-        ELEVENLABS_API_KEY: ${{ inputs.elevenlabs-api-key }}
-        ELEVENLABS_BASE_URL: ${{ inputs.elevenlabs-base-url }}
-        SLIDEVIDEO_NO_UPDATE_CHECK: "1"
-      run: |
-        set -euo pipefail
-        # Use runner pre-installed or OS package-manager FFmpeg (never bundled/Docker binaries).
-        if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-          if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ffmpeg
-          fi
-        fi
-        "$SLIDEVIDEO_BIN" setup --install --presentation slidev --provider "$PROVIDER" --quiet
-
     - name: Run SlideVideo CI
       id: run
       shell: bash
       env:
         ACTION_MODE: ${{ inputs.mode }}
+        ACTION_PROVIDER: ${{ steps.env.outputs.provider }}
         ACTION_FORMAT: ${{ inputs.format }}
         ACTION_STORYBOARD: ${{ inputs.storyboard }}
         ACTION_PR_DRAFT: ${{ inputs.pr-draft }}

@@ -18,7 +18,7 @@ The effect needs word timestamps. For English recordings and Gemini, [configure 
 
 ## The run directory is already in use
 
-Omit `--run` to create a fresh directory after changing inputs. To continue an interrupted MP4 build with unchanged inputs and options, run `slidevideo build --resume --run runs/demo-001` with the original directory. Keep the failed run for diagnosis.
+Omit `--run` to create a fresh directory after changing inputs. To continue an interrupted MP4 build with unchanged inputs and options, run `slidevideo build --mp4 --resume --run runs/demo-001` with the original directory. Keep the failed run for diagnosis.
 
 ## A published player loads without slides
 

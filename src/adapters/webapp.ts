@@ -1132,10 +1132,10 @@ export class WebAppAdapter implements PresentationAdapter {
       headless: true,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'],
     });
-    const { width, height } = production.output;
+    const { width, height } = production.viewBox ?? production.output;
     this.context = await this.browser.newContext({
       viewport: { width, height },
-      deviceScaleFactor: 1,
+      deviceScaleFactor: production.output.width / width,
       ...(flow.locale ? { locale: flow.locale } : {}),
       ...(storageState ? { storageState } : {}),
     });
@@ -1347,7 +1347,7 @@ export class WebAppAdapter implements PresentationAdapter {
       const started = new Map<GeometryRequest, AnnotationGeometry>();
       for (const point of points) {
         await waitUntilSchedule(point.at);
-        const sample = await measureGeometry(page, point.req, this.production.output, virtualNow());
+        const sample = await measureGeometry(page, point.req, this.production.viewBox ?? this.production.output, virtualNow());
         if (point.kind === 'start') {
           started.set(point.req, sample);
         } else {

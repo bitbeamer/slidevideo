@@ -93,9 +93,9 @@ test('timestamps and chapters take precedence over a saved viewing position', ()
 
 test('player labels prefer presentation metadata and omit generated chapter IDs', () => {
   const chapters = [{ id: 'intro', title: 'Totality' }];
-  assert.deepEqual(presentationTitles({ chapters }), { label: 'Totality', page: 'Totality · WebVideo' });
-  assert.equal(presentationTitles({ chapters, branding: { title: ' Eclipse tour ' } }).page, 'Eclipse tour · WebVideo');
-  assert.equal(presentationTitles({ chapters: [{ id: 'scene-1', title: 'scene-1' }] }).page, 'WebVideo');
+  assert.deepEqual(presentationTitles({ chapters }), { label: 'Totality', page: 'Totality' });
+  assert.equal(presentationTitles({ chapters, branding: { title: ' Eclipse tour ' } }).page, 'Eclipse tour');
+  assert.equal(presentationTitles({ chapters: [{ id: 'scene-1', title: 'scene-1' }] }).page, 'Interactive video');
 });
 
 test('autoplay stays unmuted, resets to the start position when blocked, and plays with sound after user gesture', async t => {

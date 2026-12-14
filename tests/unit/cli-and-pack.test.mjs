@@ -95,7 +95,11 @@ test('CLI setup --manual --json returns structured readiness report', () => {
   assert.ok(res.status === 0 || res.status === 3, `Unexpected exit code ${res.status}`);
   const payload = JSON.parse(res.stdout);
   assert.equal(payload.version, 1);
-  assert.ok(Array.isArray(payload.shared_checks));
+  assert.deepEqual(payload.shared_checks, []);
+  for (const flag of ['--mp4', '--media']) {
+    const scoped = runCli(['setup', '--manual', flag, '--json']);
+    assert.deepEqual(JSON.parse(scoped.stdout).shared_checks.map(check => check.name), ['ffmpeg', 'ffprobe']);
+  }
   assert.ok(payload.presentations?.slidev);
   assert.ok(payload.providers?.['edge-tts']);
 });

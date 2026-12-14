@@ -7,14 +7,14 @@ Start with the [README](../README.md) to install SlideVideo and make your first 
 Run the marker fixture in live authoring mode from the repository root:
 
 ```sh
-slidevideo dev --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800
+slidevideo dev --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --cache-dir tests/fixtures/slidev/fixtures/speech
 ```
 
 Open the printed loopback URL. Use the [playback controls](#playback-controls) to review a scene. Press `R` to reload the storyboard after an edit. Use `--port 3031` to keep the same URL across invocations. With `--json`, the CLI prints `status: ready`, the URL, the IDs of any estimated segments (`approximate`), and any phrase cues or annotations using approximate timing (`approximate_cues`) when the server starts. The browser reports playback errors.
 
 Preview needs no speech credentials or run directory and never calls TTS providers. By default it reads `.slidevideo/speech` beside the storyboard (override with `--cache-dir` or disable with `--no-cache`). When that cache contains matching speech metadata and verified audio files, the player plays synchronized narration audio with a Mute/Unmute toggle in the toolbar while keeping deck-embedded video muted. Standalone MP4 scenes (`scenes[].media`) stream directly in preview with `audio: source` respecting the Mute/Unmute toggle (including Web Audio gain above `1`) and live active/frozen media timestamp readouts beside the clock. Recorded segments play directly from their files even with `--no-cache`. Uncached TTS segments default to silence. Reuse requires the current text, provider, voice, options and adapter version. For segments without matching cache entries, the player estimates duration at 150 whitespace-delimited words per minute with a one-second minimum and derives character-proportional approximate alignment so phrase cues and `follow` annotations can be previewed and validated for missing or ambiguous phrases before synthesizing speech. Approximate segments and cues are labeled in the CLI output, `--json` payload, and preview status bar so they are never mistaken for synthesized alignment. Recorded production (`resolve` and `build`) requires native or local alignment for word cues and fails with `CUE_ALIGNMENT_REQUIRED` when it is absent.
 
-Slidev plays in the browser at `1920` by `1080` by default or at the `--width` and `--height` dimensions supplied on the CLI. On Windows, the player displays the owned native PowerPoint slideshow and paints highlights over its live image. PowerPoint requires an unlocked desktop and a supported audience-window layout. Native rendering and pause behavior still need verification on Windows. [PowerPoint runtime limits](../tools/powerpoint/README.md)
+Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio. On Windows, the player displays the owned native PowerPoint slideshow and paints highlights over its live image. PowerPoint requires an unlocked desktop and a supported audience-window layout. Native rendering and pause behavior still need verification on Windows. [PowerPoint runtime limits](../tools/powerpoint/README.md)
 
 The explicit registries in `src/adapters/registry.ts` select adapters: Slidev (`.md`), Marp (`.md` with `marp: true` frontmatter, resolving `@marp-team/marp-core` from the workspace), Reveal.js (`.html`/`.htm`), PowerPoint (`.pptx`), and Playwright web app flows (`.mjs`/`.js`). Embedded `<slidevideo-diagram src="..." theme="light|dark">` Web Components work across Slidev, Reveal.js, and Marp decks, and standalone `scenes[].diagram` scenes render `.excalidraw` (via `@excalidraw/utils` `exportToSvg`), `.mmd` (via `mermaid`), and `.svg` files with vector-sharp live `type: camera` pan/zoom and full annotation support across `inspect`, `validate`, `dev`, `build` (`mp4` and `web`), and `play`.
 
@@ -22,10 +22,12 @@ The preview saves a microphone take only when you choose **Accept**. It creates 
 
 ## Static interactive web bundles (`build --web`)
 
-To produce a 100% static, self-contained, embeddable interactive web bundle without encoding an MP4, pass `--web` (or `--format web`) to `slidevideo build`:
+`slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips.
+
+The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
 
 ```sh
-slidevideo build --web --storyboard slidevideo.yaml --output dist-web
+slidevideo build --storyboard slidevideo.yaml --output dist-web
 ```
 
 Pass `--format mp4,web` (optionally with `--run <directory>`) to build both `<run>/final.mp4` and `<run>/web/` in a single command while sharing one speech synthesis pass:
@@ -85,7 +87,7 @@ Discover existing targets, validate a marker storyboard, and produce its video f
 slidevideo inspect --deck tests/fixtures/slidev/slides.md --json
 slidevideo inspect --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --width 1280 --height 800 --json
 slidevideo validate --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --width 1280 --height 800 --json
-slidevideo build --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --run runs/markers-001 --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800 --json
+slidevideo build --mp4 --storyboard tests/fixtures/slidev/slidevideo-markers.yaml --run runs/markers-001 --cache-dir tests/fixtures/slidev/fixtures/speech --width 1280 --height 800 --json
 ```
 
 Each command requires exit zero and JSON `status: completed`. `inspect --deck` discovers slide targets, click counts, speaker notes (`slides[].notes`), media IDs, and annotation targets before a storyboard exists. Slidev defaults to a 1920 by 1080 viewport unless you pass `--width` and `--height` together. `inspect --storyboard` runs storyboard validation checks and accepts `--width` and `--height` together to override the default 1920 by 1080 viewport. Inspection lists existing Slidev selectors with mounted click counts and first visible click states, plus Slidev speaker notes when present. PowerPoint inspection lists slide dimensions, `Slide.Name` and `slide-<SlideID>` targets, native click-group durations, speaker notes from notes-slide body placeholders, embedded media digests, shape IDs, names, normalized text previews, and unsupported-feature diagnostics. Inspection launches the presentation runtime without recording or generating speech. Actual target availability and geometry are checked during resolved playback. Regions need no target discovery.
@@ -212,8 +214,8 @@ Each command must exit zero and return JSON `status: completed`. Normal recordin
 | --- | --- |
 | `--deck <file>` | Deck file (`.md` or `.pptx`) for `inspect` or `init` before a storyboard exists. Cannot be combined with `--storyboard`. |
 | `--provider <edge-tts\|elevenlabs\|gemini-tts>`, `--voice <id>`, `--force` | `init` options to select the default voice (defaults to `edge-tts` / `en-US-AriaNeural`, or the first allowed provider—requiring `--voice <id>` for `elevenlabs` and `gemini-tts`—when `allowed_providers` excludes `edge-tts`) or overwrite an existing `slidevideo.yaml`. |
-| `--format <mp4\|web\|mp4,web>`, `--web`, `--offline` | Build an MP4 by default. Use `--web` for `--format web` or `--format mp4,web` to produce `<run>/final.mp4` and `<run>/web` with shared narration. Web bundles with a soundtrack always use the local `./player.js`. Use `--offline` to disable live player updates for other web bundles. |
-| `--width <pixels>`, `--height <pixels>` | Supply even dimensions together from 640 to 3840 wide and 360 to 2160 high for `inspect`, `validate`, `dev`, `record`, `assemble`, or `build`. Defaults to 1920 by 1080, except `inspect --deck` on PowerPoint defaults to the deck's slide size. Rejected on `tts`, `resolve`, and `play`. |
+| `--format`, `--web`, `--mp4`, `--offline` | `slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Web bundles with a soundtrack always use the local `./player.js`. Use `--offline` to disable live player updates for other web bundles. |
+| `--width <pixels>`, `--height <pixels>` | Use even dimensions from 640 to 3840 wide and 360 to 2160 high for inspection, validation or MP4 output. Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio. |
 | `--quality <standard\|high>` | Set final H.264 encoding quality on MP4 builds and `assemble`. Standard uses CRF 18 by default. High uses CRF 14 for more detail and usually larger files. A resumed build reuses the completed MP4 only if the requested quality matches or the flag is omitted. |
 | `--fps <15\|24\|30\|60>` | Select the output frame rate for `record`, `assemble`, or MP4 `build`. Defaults to `30`. Rejected on commands that do not encode video frames (including `build --web`). |
 | `--run <directory>` | Run directory for artifact-producing commands. Optional for `build` (without `--resume`, writing `<run>/web` when `--web` or `--format mp4,web` is set) and `tts`, defaulting to a timestamped directory under `runs/` (`runs/YYYYMMDD-HHmmss`). Required for `resolve`, `record`, `assemble`, and `build --resume`. |
@@ -324,4 +326,4 @@ Useful artifacts include `manifest.json`, `recording/events.json`, `recording/ca
 
 ## GitHub Actions CI
 
-Use the composite GitHub Action in [action/action.yml](../action/action.yml) (see [action/README.md](../action/README.md)) to validate storyboards, build narrated videos, upload preview artifacts, and post sticky PR scene-diff comments automatically in CI. The action installs `@slidevideo/cli`, prepares Chromium and speech prerequisites via `slidevideo setup --install` using the runner's pre-installed or OS package-manager `ffmpeg` (no Docker image or bundled encoder binaries), caches `.slidevideo/speech` and tool runtimes via `actions/cache`, defaults pull-request previews to `1280x720` draft builds, and exposes `mp4_path`, `vtt_path`, `srt_path`, `run_dir`, and `report_json` outputs for downstream publishing.
+The [GitHub Action](../action/README.md) builds a web preview by default and exposes `web_dir` and `webvideo_json`. Select `format: web,mp4` to include an MP4 and captions for narrated videos.

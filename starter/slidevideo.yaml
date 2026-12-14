@@ -1,18 +1,39 @@
 version: 1
 deck: ./slides.md
+viewBox: { width: 1280, height: 720 }
 voice:
   provider: edge-tts
   voice: en-US-AriaNeural
 narration:
-  - id: greeting
-    text: "Welcome. This video was made from a slide deck."
+  - id: summary
+    text: Before reviewing changes, run git diff with the stat flag. The green marks show three insertions. The red marks show two deletions. Copy the command to try it in your own project.
 scenes:
   - id: opening
+    title: Read a Git change summary
     slide: welcome
+    resources:
+      snippets:
+        - label: Summarize unstaged changes
+          language: bash
+          code: git diff --stat
+      links:
+        - label: Git diff reference
+          url: https://git-scm.com/docs/git-diff
     actions:
-      - id: say-greeting
-        type: speak
-        segment: greeting
-      - id: closing-pause
-        type: hold
-        duration_ms: 1000
+      - { id: explain, type: speak, segment: summary }
+      - { id: pause, type: hold, duration_ms: 1000 }
+cues:
+  - id: focus
+    at: { segment: summary, phrase: green marks, boundary: start }
+    action:
+      type: camera
+      target: { type: region, x: 0.13, y: 0.38, width: 0.74, height: 0.4 }
+      scale: 1.22
+      transition_ms: 650
+      easing: ease-in-out
+annotations:
+  - id: count
+    scene: opening
+    effect: highlight
+    target: { type: text, text: insertions }
+    follow: { segment: summary, phrase: insertions, mode: words, linger_ms: 650 }

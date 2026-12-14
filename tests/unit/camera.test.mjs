@@ -207,6 +207,20 @@ test('annotationApplications scopes browser camera_mode to deck slide scenes in 
   const mediaCam = apps.find(a => a.id === 'cam-media');
   assert.equal(slideCam?.captured_in_browser, true);
   assert.equal(mediaCam?.captured_in_browser, undefined);
+
+  const stage = { width: 1280, height: 720 };
+  const observed = visual.annotation_geometry[0];
+  observed.viewport = stage;
+  observed.content = { x: 160, y: 0, width: 960, height: 720 };
+  const output = { ...viewport, fps: 30 };
+  const scaled = annotationApplications(output, schedule, visual, 0, stage);
+  const mapped = scaled.find(a => a.id === 'cam-slide').geometry;
+  assert.deepEqual(mapped.viewport, viewport);
+  assert.deepEqual(mapped.content, { x: 240, y: 0, width: 1440, height: 1080 });
+  assert.deepEqual(mapped.fragments, observed.fragments);
+  assert.deepEqual(observed.viewport, stage);
+  assert.deepEqual(scaled.find(a => a.id === 'cam-media').geometry.content, content);
+  assert.throws(() => annotationApplications(output, schedule, visual, 0), { code: 'ANNOTATION_GEOMETRY' });
 });
 
 test('cameraEffects holds active camera transform across a positive-duration reveal gap', () => {

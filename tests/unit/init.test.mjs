@@ -180,3 +180,27 @@ test('initStoryboard without --deck scaffolds the bundled starter project into a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('init creates a single playable scene from a card, URL, diagram or flow module', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'slidevideo-sources-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = join(dir, 'slidevideo.yaml');
+  const create = async options => {
+    await initStoryboard({ ...options, output, force: true });
+    const story = validateStoryboard(parse(await readFile(output, 'utf8')), output);
+    assert.equal(story.scenes.length, 1);
+    return story;
+  };
+  assert.equal((await create({ card: 'Quick tour' })).scenes[0].card.title, 'Quick tour');
+  const url = 'https://example.org/';
+  assert.equal((await create({ flow: url })).flows[0].url, url);
+  for (const ext of ['svg', 'mmd', 'excalidraw']) {
+    const diagram = join(dir, 'overview.' + ext);
+    await writeFile(diagram, '');
+    assert.equal((await create({ diagram })).scenes[0].diagram, diagram);
+  }
+  const flow = join(dir, 'demo.flow.mjs');
+  await writeFile(flow, "export default { url: 'https://example.org/', beats: [{ id: 'login', async run() {} }] };");
+  assert.equal((await create({ flow })).scenes[0].beat, 'login');
+  await assert.rejects(create({ flow, card: 'Conflict' }), { code: 'OPTION' });
+});

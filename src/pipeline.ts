@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { defaultVideoOutput, defaultViewport, type FrameRate, type PresentationInspection, type ProductionOptions, type Schedule, type SpeechManifest, type Storyboard, type VideoOutput, type Viewport, type VisualArtifact, type Stage, type ProgressReporter } from './contracts.js';
-import { loadStoryboard, fingerprint, declaredFlowEnvVars } from './storyboard.js';
+import { stageViewport, loadStoryboard, fingerprint, declaredFlowEnvVars } from './storyboard.js';
 import { flowIdsInStoryboard, hasDiagramScenes, hasDiagramScenesSchedule, hasFlowScenesSchedule, hasSlideScenes, isDiagramScene, needsSplicedAssembly, projectDeckSchedule, projectFlowSchedule, projectFlowStoryboard } from './standalone-media.js';
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
 import { WebAppAdapter } from './adapters/webapp.js';
@@ -16,7 +16,7 @@ import { writeCaptions, type CaptionSelection } from './captions.js';
 import { stampFontInputFiles } from './stamp-fonts.js';
 import { requireCondition, ProductionError } from './errors.js';
 export type InspectInput = { kind: 'storyboard'; storyboard: string; viewport?: Viewport } | { kind: 'deck'; deck: string; viewport?: Viewport };
-export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; quality?: Mp4Quality; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void; onVideoResolved?: (video: VideoOutput) => void };
+export type Options = { command: string; storyboard?: string; inspect?: InspectInput; viewport?: Viewport; fps?: FrameRate; quality?: Mp4Quality; run?: string; cache?: string | false; output?: string; captions?: CaptionSelection; resume?: boolean; export?: string; verify_timing?: boolean; watermark?: boolean; timeout_ms?: number; progress?: ProgressReporter; onRunResolved?: (directory: string) => void };
 const baseStageTimeoutMs = 180_000;
 function defaultStageTimeoutMs(stage: Stage, story: Storyboard, options: { schedule?: Schedule; video: VideoOutput; verifyTiming: boolean }): number {
   if (stage === 'tts') return Math.max(baseStageTimeoutMs, 60_000 + story.narration.length * 90_000);
@@ -86,10 +86,11 @@ export async function produce(options: Options) {
     const story = await loadStoryboard(source);
     const overlays = story.overlays ?? [];
     const adapter = hasSlideScenes(story) ? presentationAdapter(story.deck!) : undefined;
+    const viewBox = stageViewport(story);
     const initialViewport = options.command === 'inspect'
-      ? (options.inspect?.kind === 'storyboard' ? options.inspect.viewport : undefined) ?? options.viewport ?? defaultViewport
+      ? (options.inspect?.kind === 'storyboard' ? options.inspect.viewport : undefined) ?? story.viewBox ?? options.viewport ?? defaultViewport
       : options.command === 'validate'
-        ? options.viewport ?? defaultViewport
+        ? story.viewBox ?? options.viewport ?? defaultViewport
         : undefined;
     const inspection: PresentationInspection = adapter
       ? await adapter.inspect(story.deck!)
@@ -197,7 +198,7 @@ export async function produce(options: Options) {
       const fingerprints = await fingerprint(source, inputs, flowEnvVars);
       await validateOverlayAssets(fingerprints.inputs);
       controller.signal.throwIfAborted();
-      return result;
+      return { ...result, viewBox };
     }
     async function validateOverlayAssets(hashes: Record<string, string>) {
       if (!overlays.length && !brandingLogo) return;
@@ -223,12 +224,12 @@ export async function produce(options: Options) {
         let entries: string[] = [];
         try { entries = await readdir(directory); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         requireCondition(entries.length === 0, 'NEW_RUN_REQUIRED', 'build requires a new or empty directory. Use --resume for unchanged inputs.');
-        if (adapter) await adapter.validate(story, inspection, { viewport: options.viewport ?? defaultViewport });
+        if (adapter) await adapter.validate(story, inspection, { viewport: adapter.id === 'powerpoint' ? options.viewport ?? viewBox : viewBox });
       }
       await mkdir(directory, { recursive: true });
     } else {
       if (options.command === 'build' && adapter) {
-        await adapter.validate(story, inspection, { viewport: options.viewport ?? defaultViewport });
+        await adapter.validate(story, inspection, { viewport: adapter.id === 'powerpoint' ? options.viewport ?? viewBox : viewBox });
       }
       directory = await createDefaultRunDirectory();
     }
@@ -246,24 +247,27 @@ export async function produce(options: Options) {
     const recordedMode = run.manifest.verify_timing ?? (run.manifest.stages.record ? true : undefined);
     const recordedVideo = run.manifest.video;
     const video: VideoOutput = {
-      width: options.viewport?.width ?? recordedVideo?.width ?? defaultVideoOutput.width,
-      height: options.viewport?.height ?? recordedVideo?.height ?? defaultVideoOutput.height,
+      width: options.viewport?.width ?? recordedVideo?.width ?? story.viewBox?.width ?? defaultVideoOutput.width,
+      height: options.viewport?.height ?? recordedVideo?.height ?? story.viewBox?.height ?? defaultVideoOutput.height,
       fps: options.fps ?? recordedVideo?.fps ?? defaultVideoOutput.fps,
     };
-    options.onVideoResolved?.(video);
-    const production: ProductionOptions = { verify_timing: options.verify_timing ?? recordedMode ?? false, output: video, watermark: options.watermark === true };
+    const production: ProductionOptions = { viewBox, verify_timing: options.verify_timing ?? recordedMode ?? false, output: video, watermark: options.watermark === true };
     if (['build', 'record', 'assemble'].includes(options.command)) {
       if (['build', 'record'].includes(options.command) && production.verify_timing) {
         requireCondition(!cdpOnlyAdapter && flowInspections.size === 0 && !hasDiagramScenes(story), 'OPTION', '--verify-timing is not supported for WebApp flows, HTML/Marp decks, or standalone diagram scenes', 3);
       }
       requireCondition(recordedMode === undefined || recordedMode === production.verify_timing, 'RUN_MODE_MISMATCH', 'Timing verification differs from this run. Start a new run directory.');
+      if (story.viewBox || adapter?.id !== 'powerpoint') {
+        requireCondition(viewBox.width * video.height === viewBox.height * video.width,
+          'OPTION', 'MP4 dimensions must match the storyboard viewBox aspect ratio');
+      }
       requireCondition(
         recordedVideo === undefined || (recordedVideo.width === video.width && recordedVideo.height === video.height && recordedVideo.fps === video.fps),
         'RUN_MODE_MISMATCH',
         'Output dimensions or frame rate differ from this run. Start a new run directory.',
       );
       if (adapter && !(options.command === 'build' && !options.resume) && (options.command !== 'assemble' || recordedVideo !== undefined)) {
-        await adapter.validate(story, inspection, { viewport: video });
+        await adapter.validate(story, inspection, { viewport: adapter.id === 'powerpoint' ? video : viewBox });
       }
       if (options.command === 'build' || options.command === 'record') {
         run.manifest.verify_timing = production.verify_timing;
@@ -280,7 +284,7 @@ export async function produce(options: Options) {
     const schedulePath = join(directory, 'timing/schedule.json');
     const visualPath = join(directory, 'recording/visual.json');
     const reportPath = join(directory, 'assembly/report.json');
-    const resolveViewport = ['build', 'record', 'assemble'].includes(options.command) ? video : undefined;
+    const resolveViewport = adapter?.id === 'powerpoint' ? video : viewBox;
     const verifiedSpeech: VerifiedSpeech = new Map();
     const transitionMap = (insp: PresentationInspection) => new Map(
       insp.slides.filter(slide => (slide.transition_duration_ms ?? 0) > 0).map(slide => [slide.id, slide.transition_duration_ms!]),
@@ -291,10 +295,10 @@ export async function produce(options: Options) {
     };
     const resolveSchedule = async () => {
       const schedule = await resolveTiming(story, await json<SpeechManifest>(speechPath), verifiedSpeech, timingOptions);
-      if (adapter) await adapter.validate(story, inspection, { ...(resolveViewport ? { viewport: resolveViewport } : {}), schedule });
+      if (adapter) await adapter.validate(story, inspection, { viewport: resolveViewport, schedule });
       for (const [flowId, flowInspection] of flowInspections) {
         const flowProjection = projectFlowSchedule(story, schedule, flowId);
-        if (flowProjection) new WebAppAdapter(flowDecls.get(flowId)).validate(flowProjection.storyboard, flowInspection, { ...(resolveViewport ? { viewport: resolveViewport } : {}), schedule: flowProjection.schedule });
+        if (flowProjection) new WebAppAdapter(flowDecls.get(flowId)).validate(flowProjection.storyboard, flowInspection, { viewport: resolveViewport, schedule: flowProjection.schedule });
       }
       return schedule;
     };
@@ -428,7 +432,7 @@ export async function produce(options: Options) {
                 diagramScene,
                 schedule!,
                 join(directory, 'recording', 'diagrams'),
-                video,
+                video, viewBox,
               );
               diagramCaptures[diagramScene.id] = recorded.capture;
               artifacts.push(recorded.capture.file);

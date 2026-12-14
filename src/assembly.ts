@@ -5,7 +5,7 @@ import { execute, ffmpegFilterScriptFlags, hashFile, digest, probe, decode, save
 import { requireCondition } from './errors.js';
 import { prepareAudioMix } from './audio-mix.js';
 import { annotationApplications, verifyAnnotations } from './annotations.js';
-import { brandingAtTime, brandingForScene, computeStageLayout, paintCard, paintStageBackdrop, remapGeometryForStage, traceRoundedRect } from './branding-paint.js';
+import { brandingAtTime, computeStageLayout, paintCard, paintStageBackdrop, traceRoundedRect } from './branding-paint.js';
 import { loadOverlayImage } from './overlay-assets.js';
 import { ensureStampFonts, measureStampText } from './stamp-fonts.js';
 import { needsSplicedAssembly, remapDeckVisualToFull, standaloneAnnotationGeometry, type DeckSceneWindow } from './standalone-media.js';
@@ -295,19 +295,8 @@ export async function assemble(schedule: Schedule, speech: SpeechManifest, visua
         }
       : visual;
     const hasFramedBranding = Boolean(schedule.branding?.scenes.some(scene => scene.visible && scene.mode === 'frame'));
-    const effectiveVisual: VisualArtifact = hasFramedBranding && rawVisual.annotation_geometry?.length
-      ? {
-          ...rawVisual,
-          annotation_geometry: rawVisual.annotation_geometry.map(entry => {
-            const brandingScene = brandingForScene(schedule.branding, entry.scene);
-            if (!brandingScene?.visible || brandingScene.mode !== 'frame') return entry;
-            const layout = computeStageLayout(video, brandingScene);
-            return remapGeometryForStage(entry, video, layout.content);
-          }),
-        }
-      : rawVisual;
     const watermark = options.watermark === true;
-    const annotations = annotationApplications(video, schedule, effectiveVisual, audioOrigin);
+    const annotations = annotationApplications(video, schedule, rawVisual, audioOrigin, options.viewBox);
     const renderer = annotations.length || schedule.overlays?.length || schedule.branding || watermark ? await import('./compositor.js') : undefined;
     const layers = await renderer?.frameLayers(video, schedule, options.inputHashes) ?? [];
     const { canvasLayers, staticTopLayers } = renderer ? renderer.splitFrameLayers(layers) : { canvasLayers: [], staticTopLayers: [] };

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { presentationAdapter, ttsAdapters } from './adapters/registry.js';
@@ -12,6 +12,9 @@ import { validateStoryboard } from './storyboard.js';
 
 export type InitOptions = {
   deck?: string;
+  diagram?: string;
+  flow?: string;
+  card?: string;
   output?: string;
   provider?: string;
   voice?: string;
@@ -23,7 +26,7 @@ export type InitResult = {
   command: 'init';
   status: 'completed';
   starter?: boolean;
-  deck: string;
+  deck?: string;
   output: string;
   slides: number;
   narrated_slides: number;
@@ -241,11 +244,13 @@ async function initStarterProject(options: InitOptions): Promise<InitResult> {
 }
 
 export async function initStoryboard(options: InitOptions): Promise<InitResult> {
-  if (options.deck === undefined) {
-    return initStarterProject(options);
-  }
-  const deck = resolve(options.deck);
-  const output = resolve(options.output ?? join(dirname(deck), 'slidevideo.yaml'));
+  const inputs = [options.deck, options.diagram, options.flow, options.card].filter(value => value !== undefined);
+  if (!inputs.length) return initStarterProject(options);
+  requireCondition(inputs.length === 1 && inputs[0].trim(), 'OPTION', 'Specify one nonempty --deck, --diagram, --flow or --card.');
+  const url = options.flow && /^https?:\/\//i.test(options.flow) ? options.flow : undefined;
+  if (options.flow) requireCondition(url ? URL.canParse(url) : /\.flow\.mjs$/i.test(options.flow), 'OPTION', 'Use an HTTP(S) URL or .flow.mjs file for --flow.');
+  const file = url || options.card ? undefined : resolve(inputs[0]);
+  const output = resolve(options.output ?? join(file ? dirname(file) : '.', 'slidevideo.yaml'));
   requireCondition(/^\.ya?ml$/i.test(extname(output)), 'OPTION', '--output for init must end with .yaml or .yml');
   requireCondition(
     Boolean(options.force) || !existsSync(output),
@@ -254,6 +259,25 @@ export async function initStoryboard(options: InitOptions): Promise<InitResult> 
   );
 
   const voice = resolveInitVoice(options.provider, options.voice);
+  if (options.diagram || options.card || url) {
+    if (options.diagram) {
+      requireCondition(/\.(svg|excalidraw|mmd)$/i.test(options.diagram) && (await stat(options.diagram).catch(() => undefined))?.isFile(),
+        'OPTION', 'Use an existing .svg, .excalidraw or .mmd file for --diagram.');
+    }
+    const scene = options.diagram ? { diagram: relativeDeckPath(output, resolve(options.diagram)) }
+      : url ? { flow: 'demo', beat: 'home' } : { card: { layout: 'title', title: options.card } };
+    const source = {
+      version: 1, voice,
+      ...(url && { flows: [{ id: 'demo', url, beats: [{ id: 'home' }] }] }),
+      scenes: [{ id: 'opening', ...scene, duration_ms: silentHoldMs }],
+    };
+    const yaml = stringify(source);
+    validateStoryboard(parse(yaml), output);
+    await mkdir(dirname(output), { recursive: true });
+    await writeFile(output, yaml, 'utf8');
+    return { version: 1, command: 'init', status: 'completed', output, slides: 1, narrated_slides: 0, voice, warnings: [] };
+  }
+  const deck = file!;
   const adapter = presentationAdapter(deck);
   let inspection: PresentationInspection;
   try {
