@@ -10,7 +10,8 @@ import Ajv from 'ajv';
 import { rolldown } from 'rolldown';
 import { buildEmbedScript, buildFlowWebPlayerHtml, buildFlowWebPlayerScript, playerRuntimeFiles } from '../../dist/web-export-assets.js';
 
-const version = '1.0.0';
+const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+assert.match(version, /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/, 'Expected a stable release version');
 const [destination = 'artifacts/webvideo', extra] = process.argv.slice(2);
 assert(!extra, 'Usage: npm run pack:webvideo -- <new-output-directory>');
 const output = resolve(destination);
