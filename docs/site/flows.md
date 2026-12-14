@@ -1,4 +1,8 @@
-# Record a web app
+# Walk through a live web app
+
+SlideVideo runs a Playwright flow against your app. The web player replays captured keyframes and cursor movement. Readers can seek and replay steps without needing an account on your app.
+
+In a fresh project, run `slidevideo init --flow https://example.org/` with your app URL to create a starting scene. For an existing Playwright flow module, use `slidevideo init --flow demo.flow.mjs`.
 
 A flow describes a browser session. Each beat captures a part of the walkthrough. A scene selects a beat, and each `reveal` runs the corresponding step in order.
 
@@ -35,7 +39,7 @@ scenes:
       - { id: pause, type: hold, duration_ms: 1500 }
 ```
 
-Save as `slidevideo.yaml`. Run `slidevideo validate --storyboard slidevideo.yaml` and `slidevideo dev`. The preview replays keyframes and cursor movement. Use `slidevideo build --mp4` for an MP4 capture.
+Save as `slidevideo.yaml`. Run `slidevideo validate --storyboard slidevideo.yaml` and `slidevideo dev`. The preview replays keyframes and cursor movement. Stop the preview, run `slidevideo build` and open the result with `slidevideo play`. Link to `?scene=demo` on the [published page](./web.md). Use `slidevideo build --mp4` for an MP4 capture.
 
 ## Adapt the steps
 

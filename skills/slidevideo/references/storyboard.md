@@ -2,7 +2,7 @@
 
 ## Purpose and format
 
-The storyboard is the authored plan for narration, presentation actions, media audio and pacing. The CLI derives speech audio, transcript alignment, resolved timing, observed events and recordings from it. Those generated artifacts are separate from the YAML.
+The storyboard is the editable source for playable docs, walkthroughs and explainers. Combine app flows, vector diagrams, code in scene resources, clips, cards and slides. A default web build writes [`webvideo.json`](https://webvideo.dev/schemas/webvideo.v1.json) for the interactive player. Use `slidevideo build --mp4` for a video file or `--format web,mp4` for both. The CLI derives speech audio, transcript alignment, resolved timing, observed events and recordings from it. Those generated artifacts are separate from the YAML.
 
 The conventional filename is `slidevideo.yaml`. A `.yml` filename also works through `--storyboard`. Relative `deck`, `media[].src`, and `overlays[].src` paths resolve from the storyboard directory, not the shell's working directory.
 
@@ -15,6 +15,7 @@ IDs and slide targets use `^[a-zA-Z][a-zA-Z0-9_-]*$`. They start with an ASCII l
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `version` | Yes | Schema version. Always `1`. |
+| `viewBox` | No | Logical stage in CSS pixels. Use even integer dimensions, 640–3840 wide and 360–2160 high. Defaults to 1920 × 1080. |
 | `deck` | Conditional | Nonempty path to an existing Slidev `.md`, Reveal.js `.html`, Marp `.md`, or native PowerPoint `.pptx` input. Required whenever any scene uses `slide`; optional for storyboards containing only standalone `media`, `flow`, `card`, or `diagram` scenes. Playwright `.mjs`/`.js` flows belong in `flows[]`, not `deck`. |
 | `voice` | No | Default for segments without `audio` or their own `voice`. |
 | `alignment` | No | Optional local timing settings, independent of voice options. |

@@ -2,38 +2,34 @@
 layout: home
 hero:
   name: SlideVideo
-  text: From slides to speech
-  tagline: Turn a deck or a live app walkthrough into a narrated MP4 or an interactive presentation.
+  text: Interactive, web-native video
+  tagline: Turn live web apps, vector diagrams, code, media clips and slides into playable docs, walkthroughs and explainers. Export up to 4K MP4 from the same storyboard.
   actions:
     - theme: brand
-      text: Make your first video
+      text: Build playable docs
       link: /start
     - theme: alt
-      text: Use an existing deck
-      link: /decks
+      text: Embed a walkthrough
+      link: /web
 features:
-  - title: Write a storyboard
-    details: Match slide names to narration, reveals and pauses in a single YAML file.
-    link: /storyboard
-    linkText: Explore the starter
-  - title: Choose a voice
-    details: Record your own takes or generate speech with Edge, Gemini or ElevenLabs.
-    link: /narration
-    linkText: Compare voice options
-  - title: Time an effect
-    details: Highlight a word as you say it or zoom in on part of a diagram.
-    link: /effects
-    linkText: Add a highlight
-  - title: Record an app
-    details: Script clicks and cursor movements in a browser and narrate each step.
+  - title: Teach a command
+    details: Give readers a working command to copy, a word-synced transcript to search and a link to the next step.
+    link: /start
+    linkText: Build the Git guide
+  - title: Walk through a live app
+    details: Capture a real browser session with Playwright and give each step a link readers can share.
     link: /flows
-    linkText: Write a flow
-  - title: Publish a presentation
-    details: Export a web player with chapters, searchable transcripts and captions.
-    link: /web
-    linkText: Host and embed
-  - title: Fix a failed build
-    details: Check dependencies, resolve missing slide names and diagnose timing errors.
-    link: /troubleshooting
-    linkText: Find a fix
+    linkText: Script a walkthrough
+  - title: Explain an architecture
+    details: Follow a request through a Mermaid, Excalidraw or SVG diagram. Keep labels sharp as the camera moves.
+    link: /diagrams
+    linkText: Start with a diagram
+  - title: Narrate a deck
+    details: Use speaker notes and slide names to pace reveals and pauses. See which formats support web playback.
+    link: /decks
+    linkText: Bring your slides
 ---
+
+## One storyboard, two ways to watch
+
+Edit [`slidevideo.yaml`](./storyboard.md) to change a scene or its timing. The [interactive player](./web.md) reads `webvideo.json` so readers can jump between steps and copy code. [Export an MP4](./video.md) when you need a single video file.

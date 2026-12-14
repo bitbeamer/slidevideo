@@ -4,7 +4,9 @@
 
 # SlideVideo
 
-**Turn slides, diagrams, and live web apps into word-synced narrated videos — locally.**
+**Interactive, web-native videos for playable docs, walkthroughs and explainers.**
+
+SlideVideo turns live web apps, vector diagrams, code, media clips and slides into videos your readers can search, explore and learn from. Export up to 4K MP4 from the same source.
 
 [![npm version](https://img.shields.io/npm/v/@slidevideo/cli?color=4d7c0f&label=%40slidevideo%2Fcli)](https://www.npmjs.com/package/@slidevideo/cli)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -25,113 +27,107 @@
 
 ## Why SlideVideo?
 
-Recording walkthroughs into a microphone is slow and goes out of date the moment a UI or number changes. SlideVideo treats video like source code:
+**The storyboard is the source.** Edit `slidevideo.yaml` to change what happens, what the narrator says and when the camera moves. Keep it alongside your code and review changes in a pull request.
 
-- **Edit a line, not a timeline** — change one sentence, slide, diagram, or UI step in plain text and rebuild in seconds with automatic speech caching (`.slidevideo/speech`).
-- **Narration synced to content** — reveals, marker highlights, underlines, spotlights, arrows, stamps, laser pointers, and vector-sharp camera pans lock to exact spoken words.
-- **Agent ready** — ships with [`SKILL.md`](skills/slidevideo/SKILL.md), [`llms.txt`](https://slidevideo.dev/llms.txt), JSON Schema, and `slidevideo validate` so Claude Code, Codex, and Cursor produce frame-accurate videos on the first pass.
-- **100% local & Apache-2.0** — zero cloud uploads, zero watermarks, zero account wall. Internal `.pptx` decks and `localhost` or VPN web apps never leave your machine.
+**The interactive player is the experience.** It reads `webvideo.json` so a reader can jump straight to a step, pause to copy a command and follow a link to the reference.
+
+**MP4 is one export.** Render the same walkthrough for a conference screen, a social post or a video platform.
+
+- **Share the exact step.** Link to `?scene=deploy`, search the word-synced transcript or select a word to replay a tricky passage.
+- **Keep diagrams sharp.** Zoom into a vector diagram while labels and lines stay crisp. Readers can copy code from the companion panel even when the video is paused.
+- **Send less data.** A short card or SVG lesson can take kilobytes. A longer MP4 can easily reach 100+ MB. Four minutes at 4 Mb/s takes about 120 MB. Audio, app captures and embedded clips add to the web bundle size.
+- **Update one instruction.** Edit a sentence or a Playwright step and rebuild. SlideVideo reuses unchanged narration from the speech cache.
 
 ## What it supports
 
-| Category | Supported |
+| Capability | What you can use |
 | --- | --- |
-| **Presentations** | Slidev (`.md`), Reveal.js (`.html`), Marp (`.md`), native PowerPoint (`.pptx` on Windows desktop) |
-| **Diagrams & Apps** | Standalone Excalidraw (`.excalidraw`), Mermaid (`.mmd`), SVG (`.svg`), live Playwright web apps (`flows[]` / `.flow.mjs`), local MP4 clips, deck-free title/section/outro cards |
-| **Outputs** | H.264 MP4 up to **4K** (`--width`, `--height`, `--fps`, optional `--watermark`) + synced `.vtt`/`.srt` captions, live authoring server (`slidevideo dev`), standalone static web bundles (`slidevideo build`, or `--format mp4,web` for both in one pass), local & remote bundle playback (`slidevideo play`) |
-| **Visual Effects** | Word-locked reveals, marker `highlight`, animated `underline`, `spotlight`, vector-sharp `camera` pan & zoom, `arrow`, `stamp`, `laser`, frame-fixed `overlays`, and declarative `branding` |
-| **Voices** | Built-in **Edge TTS** (free, zero API key), **Gemini TTS** or bring-your-own [**ElevenLabs**](https://try.elevenlabs.io/prlr87xpf9if) API key *(affiliate link)* (including EU data residency endpoints and `SLIDEVIDEO_ALLOWED_PROVIDERS` allowlists) |
-| **CI / Automation** | Official composite [GitHub Action](action/README.md) with PR draft builds, speech caching, and sticky scene-diff PR comments |
+| **Sources** | Live apps through Playwright, Excalidraw, Mermaid, SVG, code snippets, MP4 clips, cards, Slidev, Reveal.js, Marp and native PowerPoint on Windows |
+| **Interactive web player** | A static site with `webvideo.json`, `<webvideo-player>`, searchable transcripts, chapters, deep links, copyable snippets and companion links |
+| **4K MP4 and captions export** | H.264 up to 3840 × 2160 with VTT and SRT captions for narrated videos |
+| **Word-locked effects** | Use aligned speech to time highlights, reveals, underlines, spotlights, camera zooms, arrows, stamps and laser pointers |
+| **Voices** | Your recordings, Edge TTS, Gemini TTS or ElevenLabs |
+| **Coding agents and CI** | A bundled [authoring skill](skills/slidevideo/SKILL.md) and a [GitHub Action](action/README.md) for pull request previews, speech caching and scene diffs |
 
 ## Install
 
-Requires **Node.js 22.22.0+** and `npm` (Linux, macOS, or Windows):
+Use Node.js 22.22.0 or later and npm on Linux, macOS or Windows.
 
 ```sh
 npm install --global @slidevideo/cli@latest
 slidevideo setup
 ```
 
-`slidevideo setup` checks Chromium (for Slidev, diagrams, and web apps), desktop PowerPoint (Windows), speech providers (Edge TTS is opt-in; Gemini and ElevenLabs store keys in mode-`600` per-user config), and offers to install missing tools and register the bundled coding-agent skill.
-
-> **Using a coding agent?** Paste this into Claude Code, Codex, or Cursor:
-> ```text
-> Install and verify SlideVideo by following https://slidevideo.dev/llms.txt
-> ```
+Follow the prompts to set up Chromium and a voice. The starter uses Edge TTS, which sends the script to an online service and needs no API key. You can also [record your own voice](https://docs.slidevideo.dev/preview). A web build with cards, diagrams or app flows can run without FFmpeg. Use `slidevideo setup --media` for clips or soundtracks and `slidevideo setup --mp4` for MP4 export.
 
 ## 60-second quickstart
 
-Scaffold the bundled starter Slidev deck and storyboard into an empty folder, preview in your browser, and build a playable web video without an API key.
+Make a playable guide to `git diff --stat`. In a new directory, generate the starter and preview it with narration.
 
 ```sh
-mkdir my-video && cd my-video
+mkdir my-guide && cd my-guide
 slidevideo init
 npm install -D @slidev/cli @slidev/theme-default
-slidevideo validate --storyboard slidevideo.yaml
-slidevideo dev
-slidevideo build
-slidevideo play
+slidevideo dev --tts
 ```
 
-The starter explains `git diff --stat` with a zoom, a word highlight and a copyable command. To start from your own material, choose one of `--deck slides.md`, `--diagram map.svg` (also `.mmd` or `.excalidraw`), `--flow demo.flow.mjs`, `--flow https://example.org/` or `--card "Project overview"` with `slidevideo init`.
-
-`slidevideo build` creates a playable web bundle by default. Use `--mp4` or `--format mp4` for MP4 and `--format web,mp4` or `--format mp4,web` for both. Native PowerPoint decks on Windows default to MP4. Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips.
-
-Use `viewBox: { width: 1280, height: 800 }` in `slidevideo.yaml` for a 16:10 stage. The default stage is 1920 × 1080 CSS pixels. WebVideo stores these dimensions in `webvideo.json` as `viewport`. MP4 defaults to the stage size at 30 fps. Pass `--width` and `--height` together to change MP4 resolution while preserving the aspect ratio.
-
-Use `slidevideo build --mp4 --quality high` to preserve more fine detail in the final MP4. High quality uses H.264 CRF 14 and typically produces larger files. The default `standard` uses CRF 18.
-
-Add [a local soundtrack or generated score](skills/slidevideo/references/storyboard.md#soundtracks) to MP4 and web builds. The CLI caches music separately from narration under `.slidevideo/speech/soundtrack`. Use `--cache-dir` to change the cache root or `--no-cache` to disable reuse. Scored bundles use the bundled player so viewers can adjust or mute the music independently.
-
-Use `slidevideo dev [path]` while authoring (supports `R` hot-reload, `--tts` to synthesize missing segments on demand, and the Browser Preview Voice toggle for instant zero-key speech preview).
-
-Deployed web bundles without music load player updates from `webvideo.dev/player/v1/` and fall back to `./player.js`. Pass `--offline` to always use the local player, and `--public-url <https://...>` when deploying to a public URL so `index.html` emits absolute OpenGraph and Twitter Card URLs alongside the generated `poster.jpg` thumbnail for WhatsApp, Slack, and social link previews.
-
-Web builds write a [WebVideo v1 manifest](schemas/webvideo.v1.json) at the root of the output directory. Keep `webvideo.json`, `assets/` and any `deck/` together. Play a local directory or a deployed manifest, or [embed the player](docs/production.md#embed-a-looping-presentation).
+Open the printed URL. Watch the camera zoom in as the narrator explains the green marks. Pause on **insertions** and copy the command from **Code**. Press **Ctrl+C** in the terminal, then build and play the static site.
 
 ```sh
 slidevideo build
 slidevideo play
-slidevideo build --format mp4,web --run runs/release
-slidevideo play https://org.github.io/my-video/webvideo.json
 ```
 
-### Example `slidevideo.yaml`
+### Start with your own material
+
+Choose one command in a fresh project. Each writes `slidevideo.yaml` beside the input file or in the current directory for a URL or card.
+
+| Starting point | Command |
+| --- | --- |
+| Live app | `slidevideo init --flow https://example.org/` |
+| Playwright flow | `slidevideo init --flow demo.flow.mjs` |
+| Architecture diagram | `slidevideo init --diagram system.excalidraw`, `--diagram system.mmd` or `--diagram system.svg` |
+| Code walkthrough | `slidevideo init --card "Build the site"`, then add `resources.snippets` to the scene |
+| Existing deck | `slidevideo init --deck slides.md` |
+
+For example, save this standalone `slidevideo.yaml` and run `slidevideo build`. A reader can open `?scene=deploy&panel=1&tab=code` to copy the command.
 
 ```yaml
 version: 1
-deck: ./slides.md
-voice:
-  provider: edge-tts
-  voice: en-US-AriaNeural
-narration:
-  - id: intro
-    text: "Welcome to SlideVideo. Edit a sentence in YAML and rebuild in seconds."
 scenes:
-  - id: opening
-    slide: welcome
-    actions:
-      - { id: say-intro, type: speak, segment: intro }
-      - { id: pause-end, type: hold, duration_ms: 800 }
-annotations:
-  - id: highlight-yaml
-    scene: opening
-    target: { type: text, text: "slidevideo.yaml" }
-    effect: highlight
-    follow: { segment: intro, phrase: "YAML", mode: phrase }
+  - id: deploy
+    card: { layout: title, title: Build the static site }
+    duration_ms: 5000
+    resources:
+      snippets:
+        - { label: Build locally, language: bash, code: npm run build }
+      links:
+        - { label: npm scripts, url: "https://docs.npmjs.com/cli/commands/npm-run" }
 ```
+
+### Publish or export
+
+Host the entire `slidevideo-web/` directory. Keep `index.html`, [`webvideo.json`](https://webvideo.dev/schemas/webvideo.v1.json), the player scripts, `assets/` and any `deck/` together. For a bundle hosted at `/guide/`, embed it with the supplied module.
+
+```html
+<script type="module" src="/guide/embed.js"></script>
+<webvideo-player src="/guide/webvideo.json" title="Deployment guide"></webvideo-player>
+```
+
+Readers can also run `npx @webvideo/play ./slidevideo-web` without installing SlideVideo. See [hosting and embedding](https://docs.slidevideo.dev/web) for framework recipes, `--offline` and `--public-url`.
+
+Use `slidevideo build --mp4` or `--format mp4` for a video file. For both outputs, run `slidevideo build --format web,mp4 --run runs/release`. Native Windows PowerPoint decks only support MP4 and select it automatically.
+
+The storyboard’s `viewBox` controls layout in CSS pixels. It defaults to 1920 × 1080. The starter uses 1280 × 720. Export either at 4K with `slidevideo build --mp4 --width 3840 --height 2160 --quality high`. Match the stage aspect ratio to preserve the layout. [MP4 and captions](https://docs.slidevideo.dev/video) · [Soundtracks](skills/slidevideo/references/storyboard.md#soundtracks)
 
 ## Coding-agent skill
 
-Link the bundled authoring skill once so Claude Code, Codex, or Cursor can inspect your deck (`slidevideo inspect --deck slides.md --json`) and draft schema-valid storyboards automatically:
+Run `slidevideo skill --install` to link the bundled skill. Try one of these prompts in Claude Code, Codex or Cursor.
 
-```sh
-slidevideo skill --install
-```
-
-Then ask your agent:
-
-> *"Inspect `slides.md` and draft `slidevideo.yaml` with calm English narration, phrase-locked highlights, and a 1-second hold after each slide."*
+- **Playable docs** — “Turn our install guide into three short chapters. Put each shell command in the Code panel and link to the corresponding reference. Build the web bundle.”
+- **Live app tour** — “Use Playwright against our local demo app. Show how to filter orders, save a view and reopen it. Give me a deep link to the save step.”
+- **Architecture explainer** — “Trace a request across the Excalidraw or Mermaid diagram in this repo. Zoom in on the queue as the narrator names it and link the retry policy.”
+- **Deck** — “Inspect `slides.md`, turn the notes into narration and time the reveals to the spoken words. Build the interactive version and a 4K MP4.”
 
 ## Configuration
 

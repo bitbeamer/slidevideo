@@ -12,6 +12,8 @@ Setup checks your machine and offers supported installations. Choose the tools f
 
 | Workflow | Requirements |
 | --- | --- |
+| Interactive web video | Chromium and the dependencies for your chosen sources |
+| Clips or a soundtrack | FFmpeg and ffprobe |
 | MP4 export | FFmpeg with libx264 and ffprobe |
 | Slidev | Chromium, plus `@slidev/cli` and your theme in the project |
 | Native PowerPoint | Windows, desktop PowerPoint, Windows PowerShell 5.1, an unlocked desktop and FFmpeg with gdigrab |
@@ -27,7 +29,7 @@ slidevideo setup --manual --json
 
 These checks make no installations or speech requests. A check mark means ready, an X means missing or deferred and a dash means unavailable on this host. Setup reports `ready` when shared tools, one presentation format and one speech provider are ready. Exit code 3 means missing dependencies. A configured key can still fail when you first generate audio.
 
-Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips. Use `--presentation slidev` or `--presentation powerpoint` to narrow the checks. Pass `--install` for supported unattended installations. See [setup options](./reference/cli.md#setup).
+Use `slidevideo setup --mp4` to check FFmpeg, libx264 and ffprobe for MP4 export. Use `slidevideo setup --media` for media clips or soundtracks. Use `--presentation slidev` or `--presentation powerpoint` to narrow the checks. Pass `--install` for supported unattended installations. See [setup options](./reference/cli.md#setup).
 
 ## Set paths and credentials
 

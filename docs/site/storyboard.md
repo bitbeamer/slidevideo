@@ -1,10 +1,31 @@
 # Write a storyboard
 
-A storyboard connects visuals, narration and timing. Start with the two files from [your first video](./start.md).
+The storyboard is the editable source for every scene. A scene can show a card, a [live app walkthrough](./flows.md), a [diagram](./diagrams.md), a media clip or a slide. Give each scene a stable ID so links survive later edits.
+
+## Teach a command without a deck
+
+Run `slidevideo init --card "Review a change"` in a new directory. Replace the generated `scenes` list in `slidevideo.yaml` with this one.
+
+```yaml
+scenes:
+  - id: summary
+    card: { layout: title, title: Review a change }
+    duration_ms: 5000
+    resources:
+      snippets:
+        - label: Show changed files
+          language: bash
+          code: git diff --stat
+      links:
+        - label: Read the Git reference
+          url: https://git-scm.com/docs/git-diff
+```
+
+Run `slidevideo build` and `slidevideo play`. Add `?scene=summary&panel=1&tab=code` to the player address to open the command. The chapter resources stay available after playback ends.
 
 ## Match the slide to its scene
 
-`slides.md` gives the slide a stable name.
+For the [narrated starter](./start.md), `slides.md` gives the slide a stable name.
 
 <<< ../../starter/slides.md{3}
 

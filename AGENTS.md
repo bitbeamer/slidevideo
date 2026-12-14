@@ -1,6 +1,6 @@
 # SlideVideo
 
-SlideVideo turns a presentation and storyboard into a narrated MP4. See [README.md](README.md) for setup and commands, [skills/slidevideo/references/storyboard.md](skills/slidevideo/references/storyboard.md) for the storyboard contract, and [docs/production.md](docs/production.md) for current commands and adapters. Use repository files for implemented behavior.
+SlideVideo turns live web apps, vector diagrams, code, media clips and slides into interactive, web-native videos for playable docs, walkthroughs and explainers. Edit `slidevideo.yaml`, build the interactive player and `webvideo.json` by default, or export up to 4K MP4. See [README.md](README.md) for setup and commands, [skills/slidevideo/references/storyboard.md](skills/slidevideo/references/storyboard.md) for the storyboard contract, and [docs/production.md](docs/production.md) for current commands and adapters. Use repository files for implemented behavior.
 
 ## Architecture
 

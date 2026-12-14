@@ -1,6 +1,6 @@
 # Deck compatibility and authoring
 
-SlideVideo drives Slidev Markdown `.md` decks through Chromium and native `.pptx` decks through desktop PowerPoint on Windows. This reference defines what `slides.md` and `.pptx` files must provide so `slidevideo inspect`, `validate`, `play`, `record`, and `build` resolve targets cleanly and capture frames without clipping or layout drift.
+SlideVideo builds interactive web videos from Slidev, Reveal.js and Marp decks. It also exports MP4. Native `.pptx` decks use desktop PowerPoint on Windows and support MP4 only. This reference focuses on Slidev and PowerPoint target discovery, layout and capture. Use `slidevideo dev` to preview the storyboard and `slidevideo play` for a built web bundle.
 
 Preserve existing supplied decks by default. Create or edit a deck only when the creator asks for slide authoring or edits, or approves adding slide names or element IDs required by requested storyboard actions or `annotations`. Run `slidevideo inspect --deck <file> --json` before writing `slidevideo.yaml` to list actual slide names, click counts, media IDs, highlight targets, and capability diagnostics.
 
