@@ -767,3 +767,11 @@ test('player.js resolveBundleEndpoints derives rootBase relative to custom data-
   assert.equal(runResolve('https://viewer.example/', undefined, 'https://cdn.example/talk').bundleUrl.href, remote.bundleUrl.href);
   assert.equal(customCdn.externalHost, 'cdn.example');
 });
+
+test('player.js prefetches diagram SVGs and avoids blanking diagramContainer before the next SVG loads', () => {
+  const script = buildFlowWebPlayerScript();
+  assert.match(script, /if \(sc\.kind === 'diagram'\) \{\s*void ensureDiagramSvg\(assetUrl\(sc\.svg\), sc\.title\);/);
+  assert.match(script, /if \(initialScene\?\.kind === 'diagram'\) \{\s*startupTasks\.push\(ensureDiagramSvg\(assetUrl\(initialScene\.svg\), initialScene\.title\)\);/);
+  assert.ok(!script.includes('diagramContainer.replaceChildren();'), 'diagramContainer must not be cleared to a blank frame while the next SVG is fetching');
+  assert.ok(script.includes('diagramImageCache.set(svgUrl, image)'), 'remote SVG images should be decoded and cached before swapping into diagramContainer');
+});
