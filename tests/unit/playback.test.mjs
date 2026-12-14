@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sceneEffectsAt, targetKey } from '../../dist/annotation-paint.js';
-import { activeAt, activeKeyframeAt, advanceTime, createPlayback, cursorStateAt, sceneAt, presentationTitles, startPosition } from '../../dist/playback.js';
+import { activeAt, activeKeyframeAt, advanceTime, buildShareUrl, createPlayback, cursorStateAt, sceneAt, presentationTitles, startPosition } from '../../dist/playback.js';
 
 test('a late frame stops at the next narration cue and respects the end of playback', () => {
   const cues = [{ start_ms: 500, end_ms: 1200, src: 'first' }, { start_ms: 1500, end_ms: 1700, src: 'second' }];
@@ -79,15 +79,16 @@ test('missing slide geometry skips only dependent effects and standalone regions
 });
 
 test('timestamps and chapters take precedence over a saved viewing position', () => {
-  const chapters = [{ id: 'intro', start_ms: 0 }, { id: 'demo', start_ms: 4000 }];
-  const start = (query, saved = 1200) => startPosition(new URLSearchParams(query), chapters, 6000, saved);
+  const chapters = [{ id: 'intro', start_ms: 0 }, { id: 'demo', start_ms: 38240 }];
+  const start = (query, saved = 1200) => startPosition(new URLSearchParams(query), chapters, 60000, saved);
   assert.equal(start(''), 1200);
   assert.equal(start('t=0'), 0);
-  assert.equal(start('scene=demo'), 4000);
+  assert.equal(start('scene=demo'), 38240);
   assert.equal(start('t=2.5&scene=demo'), 2500);
-  assert.equal(start('t=10'), 6000);
-  assert.equal(start('t=bad&scene=demo'), 4000);
-  assert.equal(start('', 6000), 0);
+  assert.equal(start('t=38&scene=demo'), 38240);
+  assert.equal(start('t=100'), 60000);
+  assert.equal(start('t=bad&scene=demo'), 38240);
+  assert.equal(start('', 60000), 0);
 });
 
 test('player labels prefer presentation metadata and omit generated chapter IDs', () => {
@@ -97,11 +98,11 @@ test('player labels prefer presentation metadata and omit generated chapter IDs'
   assert.equal(presentationTitles({ chapters: [{ id: 'scene-1', title: 'scene-1' }] }).page, 'SlideVideo');
 });
 
-test('autoplay falls back to muted playback with unmute recovery when the browser blocks unmuted audio', async t => {
+test('autoplay stays unmuted, resets to the start position when blocked, and plays with sound after user gesture', async t => {
   const prevAudio = globalThis.Audio;
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCancel = globalThis.cancelAnimationFrame;
-  let blockMutedToo = false;
+  let allowUnmuted = false;
   const playCalls = [];
   class FakeAudio extends EventTarget {
     constructor(src = '') {
@@ -119,7 +120,7 @@ test('autoplay falls back to muted playback with unmute recovery when the browse
     pause() { this.paused = true; }
     play() {
       playCalls.push({ src: this.src, muted: this.muted });
-      if (!this.muted || blockMutedToo) {
+      if (!this.muted && !allowUnmuted) {
         const err = new Error('User gesture required');
         err.name = 'NotAllowedError';
         return Promise.reject(err);
@@ -128,9 +129,10 @@ test('autoplay falls back to muted playback with unmute recovery when the browse
       return Promise.resolve();
     }
   }
+  let rafCb = null;
   globalThis.Audio = FakeAudio;
-  globalThis.requestAnimationFrame = () => 1;
-  globalThis.cancelAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = cb => { rafCb = cb; return 1; };
+  globalThis.cancelAnimationFrame = () => { rafCb = null; };
   t.after(() => {
     globalThis.Audio = prevAudio;
     globalThis.requestAnimationFrame = prevRaf;
@@ -140,34 +142,70 @@ test('autoplay falls back to muted playback with unmute recovery when the browse
   let blockedCount = 0;
   const engine = createPlayback({
     duration: 5000,
-    cues: [{ start_ms: 0, end_ms: 2000, src: 'cue-1.mp3' }],
+    cues: [{ start_ms: 350, end_ms: 2000, src: 'cue-1.mp3' }],
     source: src => src,
     frame: () => {},
     onPlaybackBlocked: () => { blockedCount += 1; },
   });
-  engine.setSoundtrack({ src: 'music.mp3', duration_ms: 5000, volume: 0.4 });
   engine.report('ready', 0);
   engine.play({ auto: true });
+  // Advance past the 350ms opening hold into cue-1.mp3
+  rafCb?.(performance.now() + 400);
   await new Promise(r => setTimeout(r, 0));
 
-  assert.equal(engine.status, 'playing');
-  assert.equal(engine.muted, true);
-  assert.equal(engine.autoMuted, true);
-  assert.equal(engine.blocked, false);
-  assert.ok(blockedCount >= 1);
-  assert.ok(playCalls.some(c => c.src === 'cue-1.mp3' && c.muted === true));
-  assert.ok(playCalls.some(c => c.src === 'music.mp3' && c.muted === true));
-
-  engine.setMuted(false);
-  assert.equal(engine.muted, false);
-  assert.equal(engine.autoMuted, false);
-
-  blockMutedToo = true;
-  engine.report('ready', 0);
-  engine.play({ auto: true });
-  await new Promise(r => setTimeout(r, 0));
-  await new Promise(r => setTimeout(r, 0));
   assert.equal(engine.status, 'paused');
-  assert.equal(engine.autoMuted, false);
+  assert.equal(engine.muted, false);
   assert.equal(engine.blocked, true);
+  assert.equal(engine.elapsedMs, 0);
+  assert.equal(blockedCount, 1);
+  assert.ok(playCalls.every(c => c.muted === false));
+
+  // User clicks the stage Play overlay
+  allowUnmuted = true;
+  engine.play();
+  rafCb?.(performance.now() + 400);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(engine.status, 'playing');
+  assert.equal(engine.muted, false);
+  assert.equal(engine.blocked, false);
+});
+
+test('buildShareUrl encodes or clears timestamp, companion panel + active tab, and captions cleanly', () => {
+  const base = 'https://slidevideo.dev/play/what-is-slidevideo?scene=old&t=12&autoplay=1&embed=1&transcript=1';
+  const withAll = buildShareUrl(
+    base,
+    { elapsedMs: 42900, chapterId: 'excalidraw-pipeline', chapterStartMs: 38240, panelOpen: true, tab: 'code', captionsOn: false, hasCaptions: true },
+    { includeTime: true, includeCompanion: true, includeCaptions: true },
+  );
+  assert.equal(
+    withAll,
+    'https://slidevideo.dev/play/what-is-slidevideo?scene=excalidraw-pipeline&t=42&panel=1&tab=code&captions=0',
+  );
+
+  // At a sub-second chapter boundary (e.g. 38.24s), omit integer t=38 so scene= lands cleanly on chapter start
+  const atChapterStart = buildShareUrl(
+    base,
+    { elapsedMs: 38240, chapterId: 'excalidraw-pipeline', chapterStartMs: 38240, panelOpen: true, tab: 'code', captionsOn: true, hasCaptions: true },
+    { includeTime: true, includeCompanion: true, includeCaptions: false },
+  );
+  assert.equal(
+    atChapterStart,
+    'https://slidevideo.dev/play/what-is-slidevideo?scene=excalidraw-pipeline&panel=1&tab=code',
+  );
+
+  // Transcript default tab omits redundant tab=all, and closed panel omits tab
+  const closedPanel = buildShareUrl(
+    withAll,
+    { elapsedMs: 0, chapterId: 'what-is-it', panelOpen: false, tab: 'code', captionsOn: true, hasCaptions: true },
+    { includeTime: false, includeCompanion: true, includeCaptions: false },
+  );
+  assert.equal(closedPanel, 'https://slidevideo.dev/play/what-is-slidevideo?panel=0');
+
+  // External /play?url=... preserves url parameter while clearing unchecked options
+  const external = buildShareUrl(
+    'https://slidevideo.dev/play?url=https%3A%2F%2Fexample.com%2Ftalk%2F&t=45&panel=1&tab=chapters',
+    { elapsedMs: 10000, chapterId: 'intro', panelOpen: true, tab: 'all', captionsOn: true, hasCaptions: false },
+    { includeTime: false, includeCompanion: true, includeCaptions: true },
+  );
+  assert.equal(external, 'https://slidevideo.dev/play?url=https%3A%2F%2Fexample.com%2Ftalk%2F&panel=1');
 });
