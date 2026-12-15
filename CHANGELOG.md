@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.3.0
+
 - Ship the browser-native WebVideo 1.0 specification, JSON Schema, and isolated `@webvideo/player` and `@webvideo/play` packages supporting composable `html`, `svg`, `image`, and `video` layers, path motion, vector effects, soundtrack ducking, cuts, interactions, and localization.
 - Label the web player sidebar toggle `Companion` on wide viewports instead of `Copy code · Links`.
 
