@@ -13,7 +13,7 @@ import { narrationTime, presentationSocialMeta } from '../../dist/playback.js';
 import { buildFlowWebPlayerScript, resolveScopedBundleUrl, webVideoUrls } from '../../dist/web-export-assets.js';
 
 async function loadBundleValidator() {
-  const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/webvideo.v1.json'), 'utf8'));
+  const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/legacy-export-bundle.v1.json'), 'utf8'));
   return new Ajv({ allErrors: true }).compile(schema);
 }
 
@@ -200,8 +200,7 @@ test('buildWebBundle builds a standalone MP4 media scene with progressive player
 
     const indexHtml = await readFile(join(outDir, 'index.html'), 'utf8');
     assert.match(indexHtml, /id="webvideo-root"/);
-    assert.match(indexHtml, /https:\/\/webvideo\.dev\/player\/v1\/player\.js/);
-    assert.match(indexHtml, /\.catch\(\(\) => import\('\.\/player\.js'\)\)/);
+    assert.match(indexHtml, /<script type="module" src="\.\/player\.js"><\/script>/);
     const playerJs = await readFile(join(outDir, 'player.js'), 'utf8');
     assert.match(playerJs, /id="media-video"/);
     assert.match(playerJs, /id="hero-play"/);

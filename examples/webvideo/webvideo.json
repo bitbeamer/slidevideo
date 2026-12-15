@@ -1,23 +1,64 @@
 {
   "version": 1,
-  "format": "web",
-  "generated_at": "2026-12-14T00:00:00Z",
+  "title": "Explore WebVideo",
+  "description": "A minimal two-chapter WebVideo 1.0 manifest with SVG visuals and a deep-link snippet.",
+  "lang": "en",
+  "background": "#0b0f19",
+  "accent": "#60a5fa",
+  "generated_at": "2026-12-15T00:00:00Z",
   "viewport": { "width": 1280, "height": 720 },
   "duration_ms": 10000,
-  "scenes": [
-    { "id": "intro", "kind": "card", "start_ms": 0, "end_ms": 5000,
-      "card": { "layout": "title", "title": "Explore WebVideo", "subtitle": "Press ] for the next chapter" } },
-    { "id": "link", "kind": "card", "start_ms": 5000, "end_ms": 10000,
-      "card": { "layout": "section", "title": "Link to a chapter", "subtitle": "Open Code to copy the link" } }
+  "visuals": [
+    {
+      "id": "intro",
+      "kind": "svg",
+      "src": "assets/intro.svg",
+      "title": "Explore WebVideo",
+      "start_ms": 0,
+      "end_ms": 5000
+    },
+    {
+      "id": "link",
+      "kind": "svg",
+      "src": "assets/link.svg",
+      "title": "Link to a chapter",
+      "start_ms": 5000,
+      "end_ms": 10000,
+      "enter": { "type": "fade", "duration_ms": 200 }
+    }
   ],
   "chapters": [
-    { "id": "intro", "index": 1, "kind": "card", "title": "Explore WebVideo", "start_ms": 0, "end_ms": 5000,
-      "transcript": [], "snippets": [], "links": [{ "label": "WebVideo", "url": "https://webvideo.dev/" }] },
-    { "id": "link", "index": 2, "kind": "card", "title": "Link to a chapter", "start_ms": 5000, "end_ms": 10000,
-      "transcript": [], "snippets": [{ "kind": "code", "language": "html", "code": "<a href=\"?scene=link\">Watch this chapter</a>" }], "links": [] }
+    {
+      "id": "intro",
+      "index": 1,
+      "title": "Explore WebVideo",
+      "start_ms": 0,
+      "end_ms": 5000,
+      "transcript": [],
+      "snippets": [],
+      "links": [{ "label": "WebVideo", "url": "https://webvideo.dev/" }]
+    },
+    {
+      "id": "link",
+      "index": 2,
+      "title": "Link to a chapter",
+      "start_ms": 5000,
+      "end_ms": 10000,
+      "transcript": [],
+      "snippets": [
+        {
+          "kind": "code",
+          "language": "html",
+          "label": "Chapter link",
+          "code": "<a href=\"?chapter=link\">Watch this chapter</a>"
+        }
+      ],
+      "links": []
+    }
   ],
-  "schedule": { "version": 1, "duration_ms": 10000, "actions": [], "media": [], "annotations": [], "camera": [] },
-  "audio": [],
-  "captions": { "cues": [] },
-  "overlays": []
+  "files": [
+    { "path": "webvideo.json" },
+    { "path": "assets/intro.svg" },
+    { "path": "assets/link.svg" }
+  ]
 }

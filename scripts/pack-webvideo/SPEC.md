@@ -1,107 +1,157 @@
-# WebVideo 1.0
+# WebVideo 1.0 Specification
 
-A WebVideo consists of a UTF-8 JSON document named `webvideo.json` and the files it references. A conforming manifest must satisfy the [v1 schema](schemas/webvideo.v1.json) and the timing and reference rules below.
+A WebVideo is a UTF-8 JSON document named `webvideo.json` (or `webvideo.<lang>.json` for localized variants) paired with the browser-native assets it references. A conforming manifest must satisfy the [WebVideo 1.0 JSON Schema](schemas/webvideo.v1.json) and the timing, compositing, and protocol rules below.
 
-## Directory and references
+WebVideo defines presentations strictly in terms of the four visual primitives a web browser natively renders—**`html`**, **`svg`**, **`image`**, and **`video`**—alongside Web Audio, multi-track captions, vector camera moves, vector attention effects, chapters, cuts, and stage interactions.
 
-Serve the directory over HTTP or HTTPS. Resolve asset paths against the directory containing `webvideo.json`, including images in keyframe flows. Resolve font files relative to their font manifest. Asset paths must stay inside the video directory. Companion links may point outside it.
+## Directory layout and references
 
-The [basic example](examples/basic/webvideo.json) contains two silent cards. The manifest references no media files. Its sibling player page loads the runtime from the host.
+Serve the video directory over HTTP or HTTPS. Resolve every relative path in `webvideo.json` (visual `src`, `frames[].src`, `audio[].src`, `soundtrack.src`, `captions[].vtt`, `poster`, `fonts`, `locales[].src`, and `files[].path`) against the directory containing the active manifest. Asset paths must stay inside the video directory. Companion links and interaction links may point outside it.
 
 ```text
 webvideo.json
-index.html
+webvideo.de.json        # optional localized manifest
+index.html              # optional sibling player shell
+assets/
+  diagram.svg
+  narration-01.wav
+  clip.mp4
+views/
+  main/index.html       # isolated HTML view subfolder
 ```
 
-The player page (`index.html`) is optional. A separate player can load the manifest. The command-line player supplies its own page. When the player and assets use different origins, the asset host must allow cross-origin reads.
+The player page (`index.html`) is optional. A separate player page (such as `/play/?url=...`) or `@webvideo/play` can load the manifest directly. When the player and assets use different origins, the asset host must permit cross-origin reads (CORS).
 
-A typical directory uses `assets/` for media and `deck/index.html` for an HTML deck. Resolve visual assets, audio, captions, overlays, branding and font manifests relative to `webvideo.json`.
+The [basic example](examples/basic/webvideo.json) demonstrates a minimal two-chapter manifest with SVG visuals and a deep-link snippet.
 
-## Document and clock
+## Document metadata and master clock
 
-Use one viewport and one clock for all scenes, actions, audio, captions, overlays and chapters. Set `version` to `1` and `format` to `"web"`. Record the generation time in `generated_at`. The root `duration_ms` defines the length of the presentation. All `start_ms` and `end_ms` values use milliseconds from the start of the presentation, including times inside chapters.
+Set `version` to `1`, define the logical stage in `viewport` (even integers: `width` 640–3840, `height` 360–2160), and specify total length in `duration_ms` (`> 0`). Optional top-level metadata includes `title`, `description`, `lang` (BCP-47), `poster`, `background` (CSS hex color, default `#0b0f19`), `accent` (CSS hex color), `generated_at` (ISO-8601), `fonts` (relative path to a font manifest), and `files[]` (complete relative file inventory with optional `bytes` and `sha256` for deterministic offline/PWA precaching).
 
-An interval includes its start and excludes its end. At 5000 ms the first card below ends and the `link` card begins. Seeking must reconstruct the visible state at the target time.
+All `start_ms`, `end_ms`, and `at_ms` values share one master clock measured in milliseconds from `0`. Intervals are half-open `[start_ms, end_ms)`: an item is active when `start_ms <= t < end_ms`. Seeking to any timestamp `t` must deterministically reconstruct the visible, audio, and effect state at `t`.
+
+## Geometry and coordinate spaces
+
+Normalized coordinates range from `0` to `1` along each axis, measured from the top-left corner (`x: 0, y: 0`) to the bottom-right corner (`x: 1, y: 1`). Multiply `x` and `width` by `viewport.width` and `y` and `height` by `viewport.height`. Preserve the viewport aspect ratio when scaling to display size.
+
+Every visual layer belongs to one of two coordinate spaces:
+
+- **`space: "stage"`** *(default)*: Transforms with scheduled `camera[]` pans and zooms.
+- **`space: "frame"`**: Stays pinned to the player viewport frame (used for picture-in-picture video, corner logos, and HUD overlays).
+
+## Visual layers (`visuals[]`)
+
+Order `visuals[]` by `start_ms`, then ascending `z`. Intervals **may overlap** across layers to compose crossfades, vector callouts over HTML views, watermarks, split screens, and circular picture-in-picture video.
 
 ```json
 {
   "id": "intro",
-  "kind": "card",
+  "kind": "svg",
+  "src": "assets/intro.svg",
+  "title": "Explore WebVideo",
   "start_ms": 0,
-  "end_ms": 5000,
-  "card": {
-    "layout": "title",
-    "title": "Explore WebVideo",
-    "subtitle": "Press ] for the next chapter"
-  }
+  "end_ms": 5000
 }
 ```
 
-## Geometry
+### Shared layer properties
 
-`viewport` defines the logical stage. Use even integers for `width` (640–3840) and `height` (360–2160). Preserve its aspect ratio when scaling. An SVG can express this coordinate space with `viewBox="0 0 1280 720"` for a 1280 × 720 stage.
+Every visual supports the same spatial, framing, and animation envelope:
 
-Normalized coordinates range from 0 to 1. Measure x from the left and y from the top. Multiply horizontal values by the reference width and vertical values by its height. On that stage, the point (0.25, 0.5) maps to (320, 360) before display scaling.
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `id`, `start_ms`, `end_ms` | *(required)* | Unique layer ID and active half-open interval `[start_ms, end_ms)`. |
+| `box` | `{ x: 0, y: 0, width: 1, height: 1 }` | Normalized placement box inside the viewport. |
+| `z` | `0` | Stacking order within the layer's `space`. |
+| `space` | `"stage"` | `"stage"` (follows camera) or `"frame"` (pinned to frame). |
+| `opacity` | `1` | Layer opacity (`0..1`). |
+| `fit` | `"contain"` | Media fitting mode (`"contain"` or `"cover"`). |
+| `crop` | — | Normalized source crop `{ x, y, width, height }` applied before fitting. |
+| `radius` | `0` | Corner radius normalized to `min(boxPxWidth, boxPxHeight)`; `0.5` produces a circle. |
+| `shadow` | `false` | Drop shadow for inset or picture-in-picture boxes. |
+| `background` | — | CSS hex backdrop fill behind transparent content. |
+| `enter`, `exit` | — | Layer transitions (`type`: `"fade"`, `"scale"`, `"slide-up"`, `"slide-left"`; `duration_ms`). |
+| `motion` | — | Keyframed layout and path animation (`interpolation`: `"linear"` or Catmull-Rom `"smooth"`, `keyframes[]` with `at_ms`, `box`, `x`, `y`, `crop`, `radius`, `opacity`, `scale`, `rotation_deg`, `easing`). |
 
-## Scenes
+### The four visual primitives
 
-Order `scenes` by time. Give each scene a unique `id`, a `kind` and a time interval. The kind determines the stage content.
+| `kind` | Payload | Behavior |
+| --- | --- | --- |
+| **`html`** | `src`, optional `view`, `steps: [{ at_ms, step }]`, `media: [{ target, segments }]`, `interactive_on_pause` (default `true`) | Renders an external HTML document in a pooled `<iframe>`. Give each distinct HTML app its own subfolder (e.g. `views/main/index.html`) so relative assets stay isolated. Consecutive non-overlapping layers sharing `src` reuse one kept-alive iframe; overlapping layers allocate separate pooled iframes. When paused and `interactive_on_pause` is not `false`, pointer events pass into the iframe for text selection and inspection. |
+| **`svg`** | `src` | Renders a vector `.svg` graphic at display resolution. |
+| **`image`** | `src` **or** `frames: [{ at_ms, src }]` | Renders a single raster image (`PNG`, `JPEG`, `WebP`, `AVIF`, `GIF`) or a timed frame sequence where seeking picks the latest frame with `at_ms <= t`. |
+| **`video`** | `src`, optional `segments[]`, `muted`, `volume` | Renders an `MP4` or `WebM` video layer. Conforming players support at least 3 simultaneously active video layers. If `segments[]` is provided, each segment specifies `{ start_ms, end_ms, trim_start_ms, rate, muted, volume }`; gaps before, between, or after segments freeze-hold on the nearest video frame. |
 
-| Kind | Required content |
-| --- | --- |
-| `card` | A `card` object containing the layout and text. |
-| `diagram` | A `diagram` identifier and an `svg` path. |
-| `media` | A `media` identifier and a `src` path. |
-| `html-deck` | An `adapter`, a deck `src` and a `slide` identifier. |
-| `webapp-keyframes` | A `flow`, a `beat` and a `manifest` conforming to the [keyframe flow schema](schemas/keyframe-flow.v1.json). |
+## HTML view bridge protocol (`postMessage`)
 
-## Schedule and layers
+Players communicate with `kind: "html"` iframes using framework-neutral `postMessage` events. Players **must** match `event.source === iframe.contentWindow` so concurrent HTML layers never cross-talk.
 
-Set `schedule.version` to `1` and `schedule.duration_ms` to the document duration. Supply `actions`, `media` and `annotations`, even when empty. Actions refer to scenes by ID. A `speak` action identifies its audio segment by name. Use `camera` for scheduled camera movements. Supply the root `overlays` array for timed content drawn over the stage.
+| Direction | `data.type` | Payload | Purpose |
+| --- | --- | --- | --- |
+| Player → HTML | `webvideo:step` | `{ view, step, seek, elapsedMs, playing, rate, muted, media }` | Activates view/step and syncs embedded `<video>` segments. |
+| HTML → Player | `webvideo:applied` | `{ view, step }` | Confirms async view/step mount completed. |
+| Player → HTML | `webvideo:measure` | `{ requestId, view, step, targets }` | Requests normalized bounding boxes for semantic selectors inside the view. |
+| HTML → Player | `webvideo:geometry` | `{ requestId, geometry }` | Returns measured boxes (`{ box, boxes, words }`) for same- and cross-origin views. |
+| HTML → Player | `webvideo:navigate` | `{ view, step }` | Aligns the player timeline when a viewer navigates a paused HTML view. |
+| HTML → Player | `webvideo:key` | `{ key, code }` | Forwards player keyboard shortcuts (`Space`, `[`, `]`, `T`, `F`, `/`). |
 
-## Audio and captions
+Static HTML pages without JavaScript work automatically: the player reveals the iframe after `load` and a short fallback timeout if no `webvideo:applied` message arrives.
 
-Each entry in `audio` identifies a `segment`, its `src`, its `text`, its `duration_ms` and its interval on the clock. A recording may finish before the scene changes. Use `soundtrack` for optional background audio.
+## Audio, soundtrack ducking, and captions
 
-Each entry in `captions.cues` contains an `index`, `text` and a time interval. For a silent presentation without captions, use `"audio": []` and `"captions": { "cues": [] }`.
+- **`audio[]`**: Discrete clips placed on the master clock (`id`, `kind: "speech" | "sfx"` defaulting to `"speech"`, `src`, `start_ms`, `end_ms`, `duration_ms`, optional `trim_start_ms`, `volume`, `speaker`, `text`).
+- **`soundtrack`**: Background music track (`src`, `duration_ms`, `volume`, `fade_in_ms`, `fade_out_ms`) with optional automatic **`ducking`** (`{ gain, attack_ms, release_ms }`) that attenuates the soundtrack during active `kind: "speech"` clips.
+- **`captions[]`**: Multi-language subtitle tracks (`lang`, `label`, optional `default`, `vtt`, `cues: [{ index, start_ms, end_ms, text, speaker }]`) sharing the master clock.
 
-## Chapters and companion content
+## Stage camera and vector effects
 
-Optional `chapters` provide navigation. Each chapter specifies `id`, `index`, `kind`, `title`, its interval and three arrays. Use empty arrays for absent content.
+- **`camera[]`**: Scheduled pans and zooms (`id`, `start_ms`, `end_ms`, optional `visual`, `target`, `padding`, `transition_ms`, `easing`) applied to all `space: "stage"` layers.
+- **`effects[]`**: Time-resolved vector attention overlays supporting seven kinds: `highlight` (with optional `words[]` reveal), `underline` (with optional `words[]` + wipe), `spotlight`, `laser`, `arrow`, `stamp`, and `cursor` (`samples[]` + `clicks[]`).
+  - When `visual` is set, coordinates and selectors are local (`0..1`) to that visual's `box`, and the effect composites directly above that visual, inheriting its `z`, `space`, and motion transform.
+  - When `visual` is omitted, coordinates are stage-wide (`0..1`) in `space: "stage"`, above stage visuals and below `space: "frame"` layers.
+  - `EffectTarget` accepts semantic `selector` / `text` alongside fallback `box` / `boxes` so live HTML views can re-measure dynamically while static/cross-origin layers fall back cleanly.
 
-- `transcript` groups text by segment. Timed words let a viewer jump to a word.
-- `snippets` contain copyable examples. A code example includes `kind: "code"`, `language` and `code`.
-- `links` contain a viewer-facing `label` and a destination `url`.
+## Chapters, cuts, interactions, and localization
+
+- **`chapters[]`**: Navigation entries (`id`, `index`, `title`, `start_ms`, `end_ms`, `transcript[]` with timed `words[]`, copyable `snippets[]` of kind `"code"` or `"terminal"`, and `links[]`).
+- **`cuts[]`**: Named chapter subsets (`id`, `label`, `chapters[]`) played on the same manifest by skipping excluded chapter intervals.
+- **`interactions[]`**: Timed stage overlays (`id`, `start_ms`, `end_ms`, `kind: "cta" | "hotspot" | "choice"`, optional `visual`, `pause: "start" | "end"`, `label`, `target`, `action`, `choices[]`).
+- **`locales[]`**: Alternate localized manifests (`lang`, `label`, `src`, such as sibling `webvideo.de.json`) sharing neutral `assets/` while keeping each language's own word-locked timing. Switching languages preserves the active `chapterId`.
 
 ## Playback URLs
 
-Append query parameters to the player page. For example, `index.html?scene=link&panel=1&tab=code` opens the chapter named `link` with its code panel visible.
+Append query parameters to the player page. For example, `index.html?chapter=link&panel=1&tab=code` opens the chapter named `link` with its code tab visible.
 
 | Parameter | Meaning |
 | --- | --- |
-| `scene` | Select a chapter by ID, or a scene if chapters are absent. |
-| `t` | Seek in **seconds**. Time takes precedence. If the time falls in the same whole second as the chapter start, playback cannot begin before that start. |
-| `panel` | Open (`1`) or close (`0`) the companion. |
-| `tab` | Choose `all` for the transcript, or `chapters`, `code` or `links`. |
+| `chapter` | Jump to a chapter by ID (or a visual layer ID if chapters are absent). |
+| `t` | Seek in **seconds**. Time takes precedence; if it falls in the same whole second as the selected chapter start, playback begins at or after the chapter start. |
+| `lang` | Select a localized manifest matching `locales[].lang`. |
+| `cut` | Select a named cut from `cuts[].id`. |
+| `panel` | Open (`1`) or close (`0`) the companion panel. |
+| `tab` | Choose `all` (transcript), `chapters`, `code`, or `links`. |
 | `captions` | Show (`1`) or hide (`0`) captions. |
-| `autoplay`, `muted`, `loop` | Set to `1` to request automatic playback, start muted or repeat. Browser playback policies apply. |
-| `theme`, `background` | Choose `light` or `dark`. Set `background=transparent` to clear the player background. |
+| `autoplay`, `muted`, `loop` | Set to `1` to request autoplay, start muted, or loop. |
+| `rate`, `volume` | Initial playback multiplier and volume (`0..1`). |
+| `theme`, `accent`, `background`, `controls` | `dark` or `light` theme, hex accent, `transparent` background, or `controls=hidden`. |
 
-Press `[` or `]` to step between chapters, `/` to search and `T` to toggle the companion. Select a transcript word to seek.
+## Web Component (`<webvideo-player>`)
 
-## Web Component
-
-Import `@webvideo/player` or load `embed.js` as a module. Set `src` to a directory, `index.html` or `webvideo.json`. The component opens the video’s own player page in an iframe. The embedding site must allow the frame, and the video host must permit embedding. When the page and video share an origin, the video assets require no cross-origin reads.
-
-For a manifest without a sibling page, set `player-src` to a trusted player page such as `/player/index.html`. The component passes the manifest URL in the page’s `url` parameter. A player on a different origin requires CORS and removes embedded HTML from remote SVGs. Use `aspect-ratio="4 / 3"` to size the frame and stage before the manifest loads.
+Import `@webvideo/player` or load `embed.js` as an ES module. Set `src` to a directory, `index.html`, `webvideo.json`, or a localized `webvideo.<lang>.json`. Use `player-src` for manifests hosted without a sibling player page.
 
 ```html
-<webvideo-player src="./webvideo.json" panel="open" scene="link"></webvideo-player>
+<webvideo-player src="./webvideo.json" panel="open" chapter="link"></webvideo-player>
 ```
 
-Use the `start` attribute for seconds. The element accepts `play()`, `pause()`, `restart()`, `seek(ms)`, `setRate(rate)` and `setMuted(boolean)`. Listen for bubbling, composed CustomEvents on the element.
+Supported attributes include `src`, `player-src`, `title`, `aspect-ratio`, `chapter`, `start`, `lang`, `cut`, `autoplay`, `muted`, `loop`, `rate`, `volume`, `captions`, `panel`, `tab`, `transcript`, `theme`, `accent`, `background`, and `controls`.
 
-- `webvideo:ready` signals the first playable state. `webvideo:state` reports status, elapsedMs, durationMs, sceneId, playbackRate and muted in `event.detail`.
-- `webvideo:ended` and `webvideo:error` signal completion and failure.
-- `webvideo:chapter` reports the active chapter’s sceneId, index, title and startMs.
-- `webvideo:copy` and `webvideo:link` report companion interactions.
+Methods: `play()`, `pause()`, `restart()`, `seek(ms)`, `setRate(rate)`, `setMuted(boolean)`, `setVolume(n)`, `setChapter(id)`, `setCut(id)`, and `setLang(lang)`.
+
+Bubbling, composed `CustomEvent` events dispatched on the element:
+
+- `webvideo:ready` — First playable state is ready.
+- `webvideo:state` — Playback state update (`status`, `elapsedMs`, `durationMs`, `chapterId`, `cutId`, `lang`, `playbackRate`, `muted`).
+- `webvideo:chapter` — Active chapter changed (`chapterId`, `index`, `title`, `startMs`).
+- `webvideo:copy` / `webvideo:link` — Companion snippet copied or link followed.
+- `webvideo:interaction` — Stage CTA, hotspot, or choice activated.
+- `webvideo:ended` / `webvideo:error` — Playback completed or failed.

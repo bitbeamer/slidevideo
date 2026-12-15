@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { localWebVideo, normalizeRemoteBundleUrl, serveWebVideo } from '../../dist/play-target.js';
+import { localWebVideo, normalizeRemoteWebVideoUrl, serveWebVideo } from '../../dist/webvideo/server.js';
 
 const usage = 'Usage: webvideo-play [directory | webvideo.json | https://host/video/webvideo.json] [--host address] [--port number]';
 
@@ -23,7 +23,7 @@ async function main() {
 
   const [target = '.'] = positionals;
   const remote = /^https?:\/\//i.test(target);
-  const source = remote ? normalizeRemoteBundleUrl(target) : localWebVideo(target);
+  const source = remote ? normalizeRemoteWebVideoUrl(target) : localWebVideo(target);
   if (!source) throw new Error(`No webvideo.json found at ${target}`);
   const query = remote ? new URL(target).search : '';
   await serveWebVideo({ kind: remote ? 'remote' : 'local', ...source }, port, host,

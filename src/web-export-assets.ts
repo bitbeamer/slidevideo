@@ -317,17 +317,7 @@ export function buildFlowWebPlayerHtml(title: string, viewport: Viewport, option
     : `<script>if (new URLSearchParams(location.search).get('background') === 'transparent') document.documentElement.classList.add('sv-transparent');</script>`;
   const loaderScript = options?.playerScriptUrl?.trim()
     ? `<script type="module" src="${escapeHtmlAttr(options.playerScriptUrl.trim())}"></script>`
-    : options?.offline
-      ? `<script type="module" src="./player.js"></script>`
-      : `<script type="module">
-const mode = new URLSearchParams(location.search).get('player');
-const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === '[::1]';
-if (mode === 'local' || (isLocalHost && mode !== 'live')) {
-  await import('./player.js');
-} else {
-  await import('https://webvideo.dev/player/v1/player.js').catch(() => import('./player.js'));
-}
-</script>`;
+    : `<script type="module" src="./player.js"></script>`;
   const socialTags = [
     description ? `<meta name="description" content="${description}">` : '',
     canonicalUrl ? `<link rel="canonical" href="${canonicalUrl}">` : '',
