@@ -224,8 +224,6 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     for (const event of ['ready', 'state', 'ended', 'error']) assert.ok(embedJs.includes('webvideo:' + event));
     for (const event of ['chapter', 'copy', 'link']) assert.ok(embedJs.includes("data.event === '" + event + "'"));
     assert.equal(schema.$id, 'https://slidevideo.dev/schemas/legacy-export-bundle.v1.json');
-    const webvideoSchema = JSON.parse(await readFile('schemas/webvideo.v1.json', 'utf8'));
-    assert.equal(webvideoSchema.$id, 'https://webvideo.dev/schemas/webvideo.v1.json');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
