@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label="Link to a chapter">
+  <rect width="1280" height="720" fill="#0b0f19"/>
+  <rect x="64" y="64" width="1152" height="592" rx="28" fill="#131c2b" stroke="#2a3950" stroke-width="2"/>
+  <text x="128" y="300" fill="#34d399" font-family="system-ui,sans-serif" font-size="24" font-weight="700" letter-spacing="3">DEEP LINKS</text>
+  <text x="128" y="388" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="68" font-weight="700">Link to a chapter</text>
+  <text x="128" y="454" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="30">Open Code in the companion panel to copy ?chapter=link</text>
+</svg>

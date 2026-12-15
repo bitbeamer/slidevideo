@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import Ajv from 'ajv';
 import { rolldown } from 'rolldown';
-import { buildEmbedScript, buildFlowWebPlayerHtml, buildFlowWebPlayerScript, playerRuntimeFiles } from '../../dist/web-export-assets.js';
+import { buildWebVideoPlayerHtml } from '../../dist/webvideo/html.js';
 
 const { version } = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
 assert.match(version, /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/, 'Expected a stable release version');
@@ -20,12 +20,11 @@ const example = join(sync, 'examples/basic');
 const repository = 'git+https://github.com/webvideo-dev/webvideo.git';
 const work = await mkdtemp(join(tmpdir(), 'webvideo-pack-'));
 
-async function bundle(input, platform) {
+async function bundle(input, platform, cwd = process.cwd()) {
   const build = await rolldown({
     input,
     platform,
-    // Keep temporary directory names out of the generated module comments.
-    cwd: platform === 'browser' ? work : process.cwd(),
+    cwd,
     onwarn(warning) { throw new Error(warning.message); },
   });
   try {
@@ -37,7 +36,7 @@ async function bundle(input, platform) {
     assert.equal(chunk.dynamicImports.length, 0);
     if (platform === 'node') assert.ok(chunk.code.startsWith('#!/usr/bin/env node'));
     assert(!chunk.code.includes(basename(work)));
-    assert.doesNotMatch(chunk.code, /@napi-rs|playwright|@slidevideo\/cli|edge-tts|gemini-tts|elevenlabs|slidevideo (?:build|dev)/i);
+    assert.doesNotMatch(chunk.code, /@napi-rs|playwright|@slidevideo\/cli|edge-tts|gemini-tts|elevenlabs|slidevideo/i);
     return chunk.code;
   } finally {
     await build.close();
@@ -107,38 +106,37 @@ try {
   await copyFile(join(import.meta.dirname, 'distribution.md'), join(sync, 'README.md'));
   await copyFile(join(import.meta.dirname, 'SPEC.md'), join(sync, 'SPEC.md'));
   await copyFile(join(import.meta.dirname, 'publish.yml'), join(sync, '.github/workflows/publish.yml'));
+
   const ajv = new Ajv({ strict: false });
-  for (const name of ['webvideo', 'keyframe-flow']) {
-    const file = `schemas/${name}.v1.json`;
-    const schema = JSON.parse(await readFile(file, 'utf8'));
-    assert.equal(schema.$id, 'https://webvideo.dev/' + file);
-    const validate = ajv.compile(schema);
-    if (name === 'webvideo') {
-      const data = JSON.parse(await readFile('examples/webvideo/webvideo.json', 'utf8'));
-      assert(validate(data), ajv.errorsText(validate.errors));
-      await copyFile('examples/webvideo/webvideo.json', join(example, 'webvideo.json'));
-      await writeFile(join(example, 'index.html'), buildFlowWebPlayerHtml('WebVideo', data.viewport, {
-        playerScriptUrl: '../../packages/player/player.js',
-      }));
-    }
-    await copyFile(file, join(sync, file));
-  }
+  const schemaFile = 'schemas/webvideo.v1.json';
+  const schema = JSON.parse(await readFile(schemaFile, 'utf8'));
+  assert.equal(schema.$id, 'https://webvideo.dev/' + schemaFile);
+  const validate = ajv.compile(schema);
+
+  const data = JSON.parse(await readFile('examples/webvideo/webvideo.json', 'utf8'));
+  assert(validate(data), ajv.errorsText(validate.errors));
+  await copyFile('examples/webvideo/webvideo.json', join(example, 'webvideo.json'));
+  await cp('examples/webvideo/assets', join(example, 'assets'), { recursive: true });
+  await writeFile(join(example, 'index.html'), buildWebVideoPlayerHtml(data.title || 'WebVideo', data.viewport, {
+    playerScriptUrl: '../../packages/player/player.js',
+  }));
+  await copyFile(schemaFile, join(sync, schemaFile));
+
   await writeFile(join(example, 'embed.html'), `<!doctype html>
 <title>Embedded WebVideo</title>
 <script type="module" src="../../packages/player/embed.js"></script>
 <webvideo-player src="./webvideo.json" panel="open"></webvideo-player>
 `);
-  await mkdir(join(work, 'runtime'));
-  for (const file of playerRuntimeFiles) await copyFile(join('dist', file), join(work, 'runtime', file));
-  await writeFile(join(work, 'entry.js'), buildFlowWebPlayerScript());
+
   const scripts = {
-    'player.js': await bundle(join(work, 'entry.js'), 'browser'),
-    'embed.js': buildEmbedScript({ width: 16, height: 9 }),
+    'player.js': await bundle(resolve('dist/webvideo/player.js'), 'browser'),
+    'embed.js': await bundle(resolve('dist/webvideo/embed.js'), 'browser'),
   };
-  const playerPage = buildFlowWebPlayerHtml('WebVideo', { width: 16, height: 9 }, { offline: true });
+  const playerPage = buildWebVideoPlayerHtml('WebVideo', { width: 16, height: 9 }, { offline: true });
   await pack('player', { ...scripts, 'index.html': playerPage }, {
     exports: { '.': './embed.js', './index.html': './index.html', './embed.js': './embed.js', './player.js': './player.js' },
   });
+
   // A consumer can bundle just the component entry without copying sibling scripts.
   const consumer = join(work, 'consumer');
   const installed = join(consumer, 'node_modules/@webvideo/player');
@@ -147,9 +145,10 @@ try {
     await copyFile(join(sync, 'packages/player', file), join(installed, file));
   }
   await writeFile(join(consumer, 'app.js'), "import '@webvideo/player';\n");
-  const app = await bundle(join(consumer, 'app.js'), 'browser');
+  const app = await bundle(join(consumer, 'app.js'), 'browser', consumer);
   assert.match(app, /webvideo-player/);
   assert.doesNotMatch(app, /import\.meta|player\.js|srcdoc/);
+
   const launcher = await bundle(join(import.meta.dirname, 'play.mjs'), 'node');
   await pack('play', { ...scripts, 'play.js': launcher }, {
     bin: { 'webvideo-play': './play.js' }, engines: { node: '>=22' },

@@ -284,7 +284,7 @@ const artifacts = {
     video,
     output: string,
   }, ['version', 'run_id', 'created_at', 'storyboard', 'input_hash', 'inputs', 'versions', 'stages']),
-  'webvideo': {
+  'legacy-export-bundle': {
     definitions: scheduleDefs,
     ...object({
       version: {const: 1},
@@ -309,7 +309,7 @@ const artifacts = {
 for (const [name, schema] of Object.entries(artifacts)) {
   await writeFile(
     `schemas/${name}.v1.json`,
-    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://${name === 'webvideo' ? 'webvideo' : 'slidevideo'}.dev/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
+    JSON.stringify({$schema: 'http://json-schema.org/draft-07/schema#', $id: `https://slidevideo.dev/schemas/${name}.v1.json`, ...schema}, null, 2) + '\n',
   );
 }
 

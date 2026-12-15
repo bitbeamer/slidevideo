@@ -1,6 +1,6 @@
 # WebVideo
 
-WebVideo is an open format for interactive video. A [webvideo.json manifest](examples/basic/webvideo.json) connects scenes, narration and captions to a timeline. Viewers can search a transcript, jump to a chapter, copy code or follow links while watching.
+WebVideo is an open format for interactive video. A [webvideo.json manifest](examples/basic/webvideo.json) places native browser visuals (`html`, `svg`, `image`, `video`), audio, captions, and vector effects on one timeline. Viewers can search a transcript, jump to a chapter, copy code, or follow links while watching.
 
 ## Play a video
 
@@ -24,7 +24,7 @@ To try the static examples, serve the repository root over HTTP and open [the pl
 ## Reference
 
 - [WebVideo 1.0 specification](SPEC.md)
-- [Manifest schema](schemas/webvideo.v1.json) and [keyframe flow schema](schemas/keyframe-flow.v1.json)
+- [Manifest JSON Schema](schemas/webvideo.v1.json)
 - [Player installation](packages/player/README.md) and [launcher options](packages/play/README.md)
 
 This repository contains generated distributions from [the canonical source](https://github.com/bitbeamer/slidevideo). Submit changes there. WebVideo uses the [Apache License 2.0](LICENSE).

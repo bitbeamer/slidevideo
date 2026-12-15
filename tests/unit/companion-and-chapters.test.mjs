@@ -199,7 +199,7 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     assert.equal(result.status, 'completed');
 
     const bundle = JSON.parse(await readFile(result.bundle, 'utf8'));
-    const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/webvideo.v1.json'), 'utf8'));
+    const schema = JSON.parse(await readFile(resolve(process.cwd(), 'schemas/legacy-export-bundle.v1.json'), 'utf8'));
     const validate = new Ajv({ allErrors: true }).compile(schema);
     assert.equal(validate(bundle), true, JSON.stringify(validate.errors));
     assert.equal(bundle.chapters.length, 1);
@@ -223,9 +223,9 @@ test('buildWebBundle writes schema-valid chapters, copies companion-ui.js, and e
     assert.match(embedJs, /webvideo-embed-event/);
     for (const event of ['ready', 'state', 'ended', 'error']) assert.ok(embedJs.includes('webvideo:' + event));
     for (const event of ['chapter', 'copy', 'link']) assert.ok(embedJs.includes("data.event === '" + event + "'"));
-    assert.equal(schema.$id, 'https://webvideo.dev/schemas/webvideo.v1.json');
-    const flowSchema = JSON.parse(await readFile('schemas/keyframe-flow.v1.json', 'utf8'));
-    assert.equal(flowSchema.$id, 'https://webvideo.dev/schemas/keyframe-flow.v1.json');
+    assert.equal(schema.$id, 'https://slidevideo.dev/schemas/legacy-export-bundle.v1.json');
+    const webvideoSchema = JSON.parse(await readFile('schemas/webvideo.v1.json', 'utf8'));
+    assert.equal(webvideoSchema.$id, 'https://webvideo.dev/schemas/webvideo.v1.json');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

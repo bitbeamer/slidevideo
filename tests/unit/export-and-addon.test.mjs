@@ -178,7 +178,7 @@ test('slidevideo build defaults to web and builds a unified static web bundle wi
     assert.match(embedJs, /webvideo-embed-state/);
 
     const bundle = JSON.parse(await readFile(join(outDir, 'webvideo.json'), 'utf8'));
-    const schema = JSON.parse(await readFile(join(root, 'schemas/webvideo.v1.json'), 'utf8'));
+    const schema = JSON.parse(await readFile(join(root, 'schemas/legacy-export-bundle.v1.json'), 'utf8'));
     const ajv = new Ajv({ allErrors: true, strict: false });
     const validate = ajv.compile(schema);
     assert.equal(validate(bundle), true, `Schema validation failed: ${JSON.stringify(validate.errors)}`);
