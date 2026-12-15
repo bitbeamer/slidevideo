@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Label the web player sidebar toggle `Companion` on wide viewports instead of `Copy code · Links`.
+
 ## 1.2.0
 
 - Build interactive web videos by default and choose MP4 resolution independently of the storyboard layout.

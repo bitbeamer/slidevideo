@@ -78,10 +78,10 @@ html body, #workspace, #workspace #stage-wrap { background:var(--canvas); color:
 #footer { position:relative; padding:0 14px 8px; z-index:30; border-top:1px solid var(--line); font:14px/1.4 system-ui,sans-serif }
 #bar { display:flex; align-items:center; gap:4px }
 #bar .spacer { flex:1 }
-#bar #tr-btn[data-resources] { display:flex; align-items:center; gap:5px }
+#bar #tr-btn { display:flex; align-items:center; gap:5px }
 #tr-btn[data-resources]::after { content:''; width:6px; height:6px; border-radius:50%; background:currentColor }
 @media (min-width:1200px) {
-  #tr-btn[data-resources]::after { content:attr(data-resources); width:auto; height:auto; background:none; font-size:12px; white-space:nowrap }
+  #tr-btn::after, #tr-btn[data-resources]::after { content:'Companion'; width:auto; height:auto; background:none; font-size:12px; white-space:nowrap }
 }
 #footer :is(button,select), header button, #guide button { cursor:pointer; font:inherit; border:0; color:inherit; background:transparent; border-radius:9px; padding:0 8px; min-height:38px }
 #footer option { color:CanvasText; background:Canvas }
