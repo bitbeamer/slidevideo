@@ -22,7 +22,6 @@
   ],
   "scripts": {
     "build": "tsc && node scripts/pack-addon/sync-runtime.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
-    "pack:webvideo": "node scripts/pack-webvideo/pack.mjs",
     "pack:cli": "node scripts/pack-cli/pack.mjs",
     "pack:addon": "node scripts/pack-addon/pack.mjs",
     "test": "node --test tests/fixtures/slidev/tests/production.test.mjs",

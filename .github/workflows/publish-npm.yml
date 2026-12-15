@@ -160,14 +160,6 @@ jobs:
       - name: Publish and verify npm integrity
         run: node scripts/release/npm-release.mjs "$RELEASE_ARTIFACTS/npm" "$RELEASE_VERSION" "$RELEASE_TAG" --publish
 
-  webvideo:
-    needs: [bump, publish]
-    uses: ./.github/workflows/sync-webvideo.yml
-    secrets:
-      WEBVIDEO_SYNC_TOKEN: ${{ secrets.WEBVIDEO_SYNC_TOKEN }}
-    with:
-      source_sha: ${{ needs.bump.outputs.source_sha }}
-
   record:
     needs: [bump, prepare, publish]
     env:
